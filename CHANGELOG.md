@@ -1,0 +1,89 @@
+# CHANGELOG
+
+## 2026-12-02
+
+### ドキュメント
+
+- ワークスペース共通ルール (`../AGENTS.md`) に合わせ、`AGENTS.md` を規約・検証コマンド・
+  現在の状況に整理した。冒頭に上位ルールへの参照を追加
+- 実装仕様と開発メモを `docs/` に集約した (`architecture.md`、`performance.md`、
+  `pitfalls.md`、`showcase.md`)
+- `TODO.md` を未完了のみに整理した。完了済みの起動高速化 Phase 1〜3 は本書へ移した
+
+### テスト
+
+- `tests/db*.test.ts` の除外を解除し、DB・ソート・移行テストを `npm run test:unit` と CI で
+  実行するようにした。接続漏れと存在しない `vi.setMock` を修正し、各テストは一時ライブラリを使う
+
+### 修正
+
+- 旧スキーマのライブラリ DB に `file_modified_at` が無い場合、`initSchema` で列を追加してから
+  インデックスを作るようにした (旧 DB を開くと `no such column` で失敗していた)
+
+### 監査
+
+- コードベース全体を監査し、不具合・性能・構造・クリーンアップの項目を `TODO.md` に
+  優先度付きで記録した
+
+### 不具合修正
+
+- preload に `shell.openExternal` 相当の API を追加し、設定画面の更新リンクと GitHub ボタンが
+  動くようにした (存在しない `window.electron.shell` を参照していた)
+- `en.json` の欠落キーを補完し、未使用キーを削除した。日本語ハードコードもロケールへ移した
+- WD14 ワーカーの起動タイムアウトと失敗時の reject を追加し、ハングを解消した
+- ワーカー起動失敗時に元の例外が捨てられ、`WD14 worker is not available` に置き換わる
+  問題を修正した（テストで検出）
+- サムネイル (`media://...?size=thumb`) が 403 になる問題を修正した。URL のホストは
+  小文字化されるため `media://e/...` が DB の `E:\...` と一致していなかった。
+  `normalizeMediaFilePath` でドライブレターを復元する
+- `requestSingleInstanceLock` と `before-quit` の DB クローズを追加した
+- `media://` を DB 登録済みの画像のみに制限した
+- ドラッグ用アイコンを固定画像にし、毎回元画像を読み込まないようにした
+- `App.tsx` の setState アップデータ内副作用を除去した
+- 旧スキーマ DB の `file_modified_at` 列補完を `db/schema.ts` に移した
+
+### 性能
+
+- `prepare` のキャッシュ、`INSERT OR IGNORE` 化、タグ ID のメモ化で DB の N+1 を解消した
+- タグ一覧の件数キャッシュを追加し、ページ追加ごとの取得をやめた
+- キュー監視のポーリングをワーカープールに置き換え、スキャンのサブディレクトリを並列化した
+- サムネイルの書き込みを非同期化し、スライドショーの進捗を CSS アニメーションにした
+- Watcher の削除をバルク化し、追加時に `mtime` を記録するようにした
+
+### 構造
+
+- `db.ts` を `db/{connection,schema,statements,queries,sync}.ts` に分割した
+- `scan:start` と `syncLibrary` の登録処理を `addFilesInBatches` に共通化した
+- レンダラーに型付き IPC クライアント (`lib/ipc.ts`) を追加し、`@ts-ignore` を削減した
+- `App.tsx` を `useLibraryData` / `useTagGroups` に分割し、`useIpc` の再初期化を止めた
+- `media://` URL、メタデータ取得、シャッフル、入力欄判定を共通化した
+- 型を `src/shared/types.ts` に集約し、空ディレクトリを削除した
+
+### テスト・開発環境
+
+- main 側のテストを node 環境で実行するようにし、実行時間を短縮した
+- `integrity.test.ts` を `RUN_INTEGRITY=1` の opt-in にした
+- 未使用依存 (`jimp`、`lowdb`、`clsx`、`tailwind-merge`、`@types/chokidar`) を削除した
+- 本番ビルドの詳細ログを `TAGGEDVIEWER_DEBUG` で切り替えるようにした
+- E2E を実ユーザーのライブラリから切り離した。一時ライブラリ (実 PNG とタグをシード) と
+  一時 `userData` で起動し、実データを変更しない。3 本とも 6 秒で完了する
+- E2E の Electron 起動を `node_modules/.bin/electron.cmd` から実 `electron.exe` に変更した
+  (Windows では `.cmd` 指定だと起動待ちが返らず 30 秒でタイムアウトしていた)
+
+## 0.3.0 - 2026-11-13
+
+### パフォーマンス
+
+- 起動高速化 Phase 1: `scan:resume` の非ブロッキング化、`idx_images_date` の追加、
+  タグ集計を `LEFT JOIN` + `GROUP BY` に変更
+- Phase 2: `scanDirectory` の Dirent 化と `stat` の 32 並行化、同期・削除のバッチ化
+- Phase 3: 自動同期の 3 秒遅延、進捗イベントの再取得間引き、スキャン/タグ付けの進捗表示
+
+### 変更
+
+- キュー処理から PNG メタデータのプロンプトタグ抽出を削除した。メタデータはビューアでの
+  表示のみになる
+
+### テスト
+
+- DB テストを `tests/` へ移動し、better-sqlite3 のネイティブアドオンによる CI クラッシュを回避した

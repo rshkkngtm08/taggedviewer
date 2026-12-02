@@ -1,4 +1,8 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+// @vitest-environment node
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
+import { join } from 'path'
+import { tmpdir } from 'os'
+import { existsSync, rmSync } from 'fs'
 
 // Mock Electron's app.getPath before importing db
 vi.mock('electron', () => ({
@@ -10,9 +14,21 @@ vi.mock('electron', () => ({
   },
 }))
 
-import { insertImagesBulk, getAllImages, clearDatabase } from '../src/main/db'
+import dbManager, { insertImagesBulk, getAllImages, clearDatabase } from '../src/main/db'
 
 describe('Image Sorting', () => {
+  const testLibPath = join(tmpdir(), `taggedviewer-sorting-${process.pid}`)
+
+  beforeAll(() => {
+    if (existsSync(testLibPath)) rmSync(testLibPath, { recursive: true, force: true })
+    dbManager.connect(testLibPath)
+  })
+
+  afterAll(() => {
+    dbManager.close()
+    if (existsSync(testLibPath)) rmSync(testLibPath, { recursive: true, force: true })
+  })
+
   beforeEach(async () => {
     await clearDatabase.run()
   })

@@ -52,7 +52,7 @@ describe('ImageViewer', () => {
     expect(img).toBeInTheDocument()
 
     // Find close button
-    const closeBtn = screen.getByLabelText('Close viewer')
+    const closeBtn = screen.getByLabelText('viewer.close')
     fireEvent.click(closeBtn)
     expect(onClose).toHaveBeenCalled()
   })
@@ -94,8 +94,8 @@ describe('ImageViewer', () => {
       />
     )
 
-    const prevBtn = screen.getByLabelText('Previous image')
-    const nextBtn = screen.getByLabelText('Next image')
+    const prevBtn = screen.getByLabelText('viewer.prev')
+    const nextBtn = screen.getByLabelText('viewer.next')
 
     fireEvent.click(prevBtn)
     expect(onPrev).toHaveBeenCalled()

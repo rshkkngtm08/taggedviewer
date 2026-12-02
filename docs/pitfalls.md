@@ -1,0 +1,81 @@
+# 開発時の落とし穴
+
+## SQLite の LIKE と Windows パス
+
+`ESCAPE '\'` を使うとき、検索パターン中の `\` も `\\` にしないとパス区切りが
+エスケープ文字として解釈され、一致しなくなる。
+
+```ts
+const escapeLike = (str: string) => str.replace(/[\\%_]/g, '\\$&')
+const pattern = escapeLike(libraryPath) + '%'
+db.prepare("SELECT id, filepath FROM images WHERE filepath LIKE ? ESCAPE '\\'").all(pattern)
+```
+
+## Prettier の "Delete CR"
+
+`.gitattributes` は `* text=auto eol=lf`。CRLF が混ざると Prettier が削除差分を出す。
+
+- `npm run format` または `npm run lint -- --fix` を先に実行する
+- エディタ側で CRLF を保存しない。改行コードを手で変換しない
+
+## `useEffect` 内の async
+
+`useEffect` のコールバックを `async` にしない。自己実行の非同期関数にするか、
+依存を明示したコールバックから呼ぶ。
+
+## ネイティブモジュール (better-sqlite3 / sharp / onnxruntime-node)
+
+- `electron-vite.config.ts` の `rollupOptions.external` に入れる
+- `electron-builder.yml` の `asarUnpack` に対象を追加する
+  (`onnxruntime-node/bin`、`sharp/vendor`)
+- どちらかを忘れるとパッケージ版だけ `MODULE_NOT_FOUND` になる
+
+`tests/db*.test.ts` は better-sqlite3 を Node 上で直接ロードする。v13 は Node-API の
+プリビルドを同梱しているため、`postinstall` の `electron-builder install-app-deps` 後でも
+Electron / Node の双方で動く。各テストは `os.tmpdir()` に作ったライブラリへ
+`dbManager.connect` してから実行し、`afterAll` で `close` と削除を行う。接続しないと
+`Database not connected` で落ちる (`vitest.config.ts` からは `tests/e2e/**` のみ除外)。
+
+## IPC ハンドラの登録
+
+`setupIPC` は最初のウィンドウでハンドラ登録と DB 初期化を行い、2 回目以降は
+`currentWindow` を差し替えて即 return する。ウィンドウを再生成しても `ipcMain.handle` を
+二重登録しないが、ハンドラ内では引数ではなく `currentWindow` を参照すること。
+
+## `media://` のアクセス制限
+
+`media://` は DB の `images` に登録済みのパスだけを返す (拡張子も画像に限定)。
+スキャン結果を DB に入れる前に描画しようとすると 403 になるので、
+`addFilesInBatches` の完了後に一覧を更新する。
+
+Windows では URL のホストが小文字化される (`media://e/...`)。そのまま DB の `E:\...` と比較すると
+不一致で 403 になるため、`src/main/media-path.ts` の `normalizeMediaFilePath` で
+ドライブレターを大文字に戻してから照合する。パス変換を変えるときは必ずここを通す。
+
+## UtilityProcess のワーカーモード
+
+- `src/main/index.ts` で `electron` の `app` などをトップレベル import しない
+- ワーカーのスクリプトは `out/main/index.js` を自前で fork する。開発時は
+  `process.cwd()/out/main/index.js`、パッケージ時は `__dirname/index.js`
+- ビルド前に `out/` が無いと `integrity.test.ts` が失敗する
+
+## `media://` と Windows のドライブパス
+
+`ImageViewer` は `media://${encodeURI(filepath.replace(/\\/g, '/'))}` を組み立てる。
+`main-app.ts` 側でホスト名がドライブ文字 (`C:`) の場合を復元し、先頭の `/` を落として
+`normalize` する。パスの組み立てを変えるときはこの両方を確認する。
+
+## タグ絞り込みは AND
+
+`db:getImagesByTags` は選択タグをすべて含む画像だけを返す (`HAVING COUNT(DISTINCT t.id) = ?`)。
+OR 検索を足すときはチャンネルを分け、既存の AND の意味を変えない。
+
+## サムネイルキャッシュ
+
+キャッシュキーはファイルパスの MD5 のみ。同じパスの画像を差し替えても古いサムネイルが残る。
+`<userData>/thumbnails/` を消せば再生成される。
+
+## ライブラリ切替
+
+`lib:open` / `lib:switch` は DB を閉じる前に `stopBackgroundTasks` で監視・キュー・遅延同期を
+止め、最後にウィンドウをリロードする。停止を忘れると前のライブラリへ書き込む。

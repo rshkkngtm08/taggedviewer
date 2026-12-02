@@ -1,4 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+// @vitest-environment node
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest'
+import { join } from 'path'
+import { tmpdir } from 'os'
+import { existsSync, rmSync } from 'fs'
 
 // Mock Electron's app.getPath before importing db
 vi.mock('electron', () => ({
@@ -10,15 +14,21 @@ vi.mock('electron', () => ({
   },
 }))
 
-// Mock fs to ensure we don't use real DB if possible,
-// strictly speaking better-sqlite3 writes to disk, so we use a test file
-
-// We need to ensure the module uses our test path or we clean it up
-// Since db.ts is a singleton that initializes on import, we might need to rely on the mocked app.getPath
-
-import { getAllImages, insertImagesBulk, clearDatabase } from '../src/main/db'
+import dbManager, { getAllImages, insertImagesBulk, clearDatabase } from '../src/main/db'
 
 describe('Database Tests', () => {
+  const testLibPath = join(tmpdir(), `taggedviewer-db-simple-${process.pid}`)
+
+  beforeAll(() => {
+    if (existsSync(testLibPath)) rmSync(testLibPath, { recursive: true, force: true })
+    dbManager.connect(testLibPath)
+  })
+
+  afterAll(() => {
+    dbManager.close()
+    if (existsSync(testLibPath)) rmSync(testLibPath, { recursive: true, force: true })
+  })
+
   beforeEach(async () => {
     await clearDatabase.run()
   })

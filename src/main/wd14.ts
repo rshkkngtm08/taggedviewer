@@ -2,13 +2,16 @@ import * as electron from 'electron'
 import { join } from 'path'
 import { fork } from 'child_process'
 
+const IDLE_TIMEOUT = 5 * 60 * 1000 // 5 minutes
+const STARTUP_TIMEOUT = 60 * 1000 // 60 seconds
+
 let worker: any = null
 let idleTimer: NodeJS.Timeout | null = null
-const IDLE_TIMEOUT = 5 * 60 * 1000 // 5 minutes
-
+let startupTimer: NodeJS.Timeout | null = null
 let readyResolve: ((value: any) => void) | null = null
+let readyReject: ((reason?: any) => void) | null = null
 let readyPromise: Promise<any> | null = null
-let isInitializing = false
+let isReady = false
 
 interface Request {
   resolve: (value: string[]) => void
@@ -16,13 +19,38 @@ interface Request {
 }
 const pendingRequests = new Map<string, Request>()
 
-async function spawnWorker() {
-  if (worker && readyPromise) return readyPromise
-  if (isInitializing) return readyPromise
+function clearTimers() {
+  if (idleTimer) {
+    clearTimeout(idleTimer)
+    idleTimer = null
+  }
+  if (startupTimer) {
+    clearTimeout(startupTimer)
+    startupTimer = null
+  }
+}
 
-  isInitializing = true
-  readyPromise = new Promise((resolve) => {
+/** ワーカーを破棄し、待機中のリクエストをすべて失敗させる */
+function failWorker(reason: Error, rejectReady = true) {
+  const reject = readyReject
+  clearTimers()
+  worker = null
+  readyPromise = null
+  readyResolve = null
+  readyReject = null
+  isReady = false
+  if (rejectReady && reject) reject(reason)
+  pendingRequests.forEach((req) => req.reject(reason))
+  pendingRequests.clear()
+}
+
+async function spawnWorker(): Promise<any> {
+  if (worker && isReady) return worker
+  if (readyPromise) return readyPromise
+
+  readyPromise = new Promise((resolve, reject) => {
     readyResolve = resolve
+    readyReject = reject
   })
 
   const scriptPath = electron.app?.isPackaged
@@ -33,17 +61,26 @@ async function spawnWorker() {
 
   const args = ['--worker-mode']
 
-  if (electron.utilityProcess) {
-    worker = electron.utilityProcess.fork(scriptPath, args, {
-      stdio: 'inherit',
-    })
-  } else {
-    // Fallback for test environment where utilityProcess is not available
-    console.log('[WD14 Manager] utilityProcess not available, falling back to child_process.fork')
-    worker = fork(scriptPath, args, {
-      stdio: 'inherit',
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-    })
+  try {
+    if (electron.utilityProcess) {
+      worker = electron.utilityProcess.fork(scriptPath, args, {
+        stdio: 'inherit',
+      })
+    } else {
+      // Fallback for test environment where utilityProcess is not available
+      console.log('[WD14 Manager] utilityProcess not available, falling back to child_process.fork')
+      worker = fork(scriptPath, args, {
+        stdio: 'inherit',
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      })
+    }
+  } catch (e) {
+    const err = e instanceof Error ? e : new Error(String(e))
+    // failWorker は readyPromise を null にするため、先に参照を保持する。
+    // 保持しないと reject 済み Promise が捨てられ、呼び出し側には汎用エラーだけが届く
+    const promise = readyPromise
+    failWorker(err)
+    return promise
   }
 
   const onMessage = (message: any) => {
@@ -57,8 +94,15 @@ async function spawnWorker() {
       }
     } else if (type === 'READY') {
       console.log('[WD14 Manager] Worker is READY')
-      isInitializing = false
-      if (readyResolve) readyResolve(worker)
+      isReady = true
+      if (startupTimer) {
+        clearTimeout(startupTimer)
+        startupTimer = null
+      }
+      const resolve = readyResolve
+      readyResolve = null
+      readyReject = null
+      if (resolve) resolve(worker)
     }
     resetIdleTimer()
   }
@@ -67,16 +111,23 @@ async function spawnWorker() {
     worker.on('message', onMessage)
     worker.on('error', (err: any) => {
       console.error('[WD14 Manager] Worker error:', err)
+      failWorker(err instanceof Error ? err : new Error(String(err)))
     })
     worker.on('exit', (code: number) => {
       console.log(`[WD14 Manager] Worker exited with code: ${code}`)
-      worker = null
-      readyPromise = null
-      isInitializing = false
-      pendingRequests.forEach((req) => req.reject(new Error(`Worker exited with code ${code}`)))
-      pendingRequests.clear()
+      const wasReady = isReady
+      // READY 前に落ちた場合は起動待ちを失敗させる
+      failWorker(new Error(`Worker exited with code ${code}`), !wasReady)
     })
   }
+
+  // READY が来ないまま固まるのを防ぐ
+  startupTimer = setTimeout(() => {
+    console.error('[WD14 Manager] Worker startup timed out')
+    const w = worker
+    failWorker(new Error('WD14 worker startup timed out'))
+    if (w) w.kill()
+  }, STARTUP_TIMEOUT)
 
   return readyPromise
 }
@@ -91,9 +142,9 @@ function resetIdleTimer() {
   idleTimer = setTimeout(() => {
     if (worker && pendingRequests.size === 0) {
       console.log('[WD14 Manager] Worker idle for 5 mins, terminating...')
-      worker.kill()
-      worker = null
-      readyPromise = null
+      const w = worker
+      failWorker(new Error('Worker terminated after idle timeout'), false)
+      if (w) w.kill()
     }
   }, IDLE_TIMEOUT)
 }
@@ -103,6 +154,8 @@ export async function tagImageWD14(
   customUserDataPath?: string
 ): Promise<string[]> {
   const w = await spawnWorker()
+  if (!w) throw new Error('WD14 worker is not available')
+
   const id = Math.random().toString(36).substring(7)
   const userDataPath =
     customUserDataPath ||
