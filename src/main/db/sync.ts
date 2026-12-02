@@ -1,0 +1,120 @@
+import { existsSync } from 'fs'
+import { scanDirectory, type ScannedFile } from '../scanner'
+import { dbManager } from './connection'
+import { deleteImagesBulkByPaths, getImagesInPathScope, insertImagesBulk } from './queries'
+
+let isSyncAborted = false
+
+export const abortSync = () => {
+  isSyncAborted = true
+  console.log('[DB] Library sync abortion requested.')
+}
+
+/**
+ * スキャン結果を 500 件ずつ DB へ登録する。
+ * `scan:start` と `syncLibrary` の共通処理。
+ */
+export async function addFilesInBatches(
+  files: ScannedFile[],
+  options: {
+    onProgress?: (current: number, total: number) => void
+    shouldAbort?: () => boolean
+  } = {}
+): Promise<{ added: number }> {
+  const { onProgress, shouldAbort } = options
+  const BATCH_SIZE = 500
+  let added = 0
+
+  for (let i = 0; i < files.length; i += BATCH_SIZE) {
+    if (isSyncAborted || shouldAbort?.()) break
+
+    const batch = files.slice(i, i + BATCH_SIZE)
+    const filepaths = batch.map((f) => f.path)
+    const mtimes: Record<string, string> = {}
+    for (const file of batch) {
+      mtimes[file.path] = file.mtime.toISOString()
+    }
+
+    const results = await insertImagesBulk.run(filepaths, mtimes)
+    added += results.filter((r) => r.inserted).length
+
+    onProgress?.(Math.min(i + batch.length, files.length), files.length)
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+
+  return { added }
+}
+
+const escapeLike = (str: string) => str.replace(/[!%_]/g, '!$&')
+
+export const syncLibrary = {
+  run: async (
+    mainWindow?: any,
+    options: { skipScan?: boolean; skipCleanup?: boolean } = {}
+  ): Promise<{ added: number; removed: number }> => {
+    const libPath = dbManager.getCurrentLibraryPath()
+    if (!libPath || !existsSync(libPath)) {
+      console.log('[DB] Library sync skipped: libraryPath not set or invalid.')
+      return { added: 0, removed: 0 }
+    }
+
+    const send = (channel: string, ...args: any[]) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(channel, ...args)
+      }
+    }
+
+    let files: ScannedFile[] = []
+    let filePaths = new Set<string>()
+
+    if (!options.skipScan) {
+      isSyncAborted = false
+      console.log(`[DB] Starting library sync for: ${libPath}`)
+      send('scan:start')
+      files = await scanDirectory(libPath)
+      console.log(`[DB] Scanned ${files.length} files.`)
+      filePaths = new Set(files.map((f) => f.path))
+    }
+
+    const { added } = await addFilesInBatches(files, {
+      onProgress: (current, total) => send('scan:progress', { total, current }),
+      shouldAbort: () => !!mainWindow && mainWindow.isDestroyed(),
+    })
+
+    if (options.skipCleanup) {
+      console.log(`[DB] Library sync (partial) completed. Added: ${added}`)
+      send('scan:complete')
+      return { added, removed: 0 }
+    }
+
+    // ライブラリ配下の登録済み画像だけを掃除対象にする
+    const pattern = escapeLike(libPath) + '%'
+    const imagesInScope = await getImagesInPathScope.get(pattern)
+
+    if (options.skipScan) {
+      console.log(`[DB] Scanning directory for cleanup: ${libPath}`)
+      files = await scanDirectory(libPath)
+      filePaths = new Set(files.map((f) => f.path))
+    }
+
+    const toDelete: string[] = []
+    for (const img of imagesInScope) {
+      if (!filePaths.has(img.filepath)) toDelete.push(img.filepath)
+    }
+
+    let removed = 0
+    if (toDelete.length > 0) {
+      console.log(`[DB] Sync: Removing ${toDelete.length} missing files in scope.`)
+      const DELETE_BATCH_SIZE = 500
+      for (let i = 0; i < toDelete.length; i += DELETE_BATCH_SIZE) {
+        if (isSyncAborted || (mainWindow && mainWindow.isDestroyed())) break
+        removed += await deleteImagesBulkByPaths.run(toDelete.slice(i, i + DELETE_BATCH_SIZE))
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+    }
+
+    console.log(`[DB] Library sync completed. Added: ${added}, Removed: ${removed}`)
+    send('scan:complete')
+    return { added, removed }
+  },
+}

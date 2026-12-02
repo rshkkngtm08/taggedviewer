@@ -24,10 +24,22 @@ interface SettingsModalProps {
   onSync: () => void
   onClear: () => void
   version?: string
-  updateStatus?: { available: boolean; info?: any; checking: boolean }
+  updateStatus?: {
+    available: boolean
+    info?: any
+    checking: boolean
+    downloading?: boolean
+    downloadPercent?: number
+    downloaded?: boolean
+  }
   onCheckForUpdates?: () => void
+  onDownloadUpdate?: () => void
+  onInstallUpdate?: () => void
   onSelectLibrary: () => void
 }
+
+const RELEASES_URL = 'https://github.com/yoctoseconds-i/taggedviewer/releases'
+const REPOSITORY_URL = 'https://github.com/yoctoseconds-i/taggedviewer'
 
 export const SettingsModal = ({
   show,
@@ -42,6 +54,8 @@ export const SettingsModal = ({
   version,
   updateStatus,
   onCheckForUpdates,
+  onDownloadUpdate,
+  onInstallUpdate,
   onSelectLibrary,
 }: SettingsModalProps) => {
   const { t, i18n } = useTranslation()
@@ -96,7 +110,7 @@ export const SettingsModal = ({
             <label className="text-sm font-semibold text-gray-300 flex items-center justify-between">
               {t('settings.threadCount')}
               <span className="text-indigo-400 font-mono text-xs bg-indigo-500/10 px-2 py-0.5 rounded-full border border-indigo-500/20">
-                {settings.threadCount} threads
+                {settings.threadCount}
               </span>
             </label>
             <input
@@ -108,25 +122,19 @@ export const SettingsModal = ({
               onChange={(e) => onUpdateThreadCount(parseInt(e.target.value))}
               className="w-full h-1.5 bg-gray-800 rounded-lg appearance-none cursor-pointer accent-indigo-500"
             />
-            {(window.electron as any).shell ? (
-              <div className="flex justify-between items-center bg-zinc-800/50 p-4 rounded-lg border border-zinc-700">
-                <div>
-                  <p className="text-zinc-200 font-medium">{t('settings.github')}</p>
-                  <p className="text-zinc-400 text-sm">{t('settings.githubDesc')}</p>
-                </div>
-                <button
-                  onClick={() =>
-                    (window.electron as any).shell.openExternal(
-                      'https://github.com/yoctoseconds-i/taggedviewer'
-                    )
-                  }
-                  className="flex items-center gap-2 px-4 py-2 bg-zinc-700 hover:bg-zinc-600 text-zinc-200 rounded-lg transition-colors border border-zinc-600"
-                >
-                  <Github size={18} />
-                  GitHub
-                </button>
+            <div className="flex justify-between items-center bg-zinc-800/50 p-4 rounded-lg border border-zinc-700">
+              <div>
+                <p className="text-zinc-200 font-medium">{t('settings.github')}</p>
+                <p className="text-zinc-400 text-sm">{t('settings.githubDesc')}</p>
               </div>
-            ) : null}
+              <button
+                onClick={() => window.api.openExternal(REPOSITORY_URL)}
+                className="flex items-center gap-2 px-4 py-2 bg-zinc-700 hover:bg-zinc-600 text-zinc-200 rounded-lg transition-colors border border-zinc-600"
+              >
+                <Github size={18} />
+                GitHub
+              </button>
+            </div>
             <div className="flex justify-between text-[10px] text-gray-500 font-medium">
               <span>{t('settings.singleStable')}</span>
               <span>{t('settings.faster')}</span>
@@ -158,7 +166,7 @@ export const SettingsModal = ({
                 </div>
                 <div className="px-3 py-2 bg-black/40 rounded-lg border border-gray-800/50">
                   <p className="text-[10px] text-gray-400 font-mono break-all line-clamp-2">
-                    {settings.libraryPath || 'No directory selected'}
+                    {settings.libraryPath || t('settings.noLibrary')}
                   </p>
                 </div>
                 <div className="flex items-center justify-between">
@@ -266,14 +274,21 @@ export const SettingsModal = ({
                     </p>
                   </div>
                   <button
-                    onClick={() =>
-                      (window.electron as any).shell.openExternal(
-                        'https://github.com/yoctoseconds-i/taggedviewer/releases'
-                      )
-                    }
-                    className="px-3 py-1 bg-indigo-500 hover:bg-indigo-400 text-white text-[10px] font-bold rounded-md shadow-lg shadow-indigo-500/20 transition-all active:scale-95 whitespace-nowrap"
+                    onClick={() => {
+                      if (updateStatus.downloaded) onInstallUpdate?.()
+                      else if (onDownloadUpdate) onDownloadUpdate()
+                      else window.api.openExternal(RELEASES_URL)
+                    }}
+                    disabled={updateStatus.downloading}
+                    className="px-3 py-1 bg-indigo-500 hover:bg-indigo-400 disabled:opacity-60 text-white text-[10px] font-bold rounded-md shadow-lg shadow-indigo-500/20 transition-all active:scale-95 whitespace-nowrap"
                   >
-                    {t('settings.updateStatus.getUpdate')}
+                    {updateStatus.downloaded
+                      ? t('settings.updateBanner.restart')
+                      : updateStatus.downloading
+                        ? t('settings.updateBanner.downloading', {
+                            percent: Math.round(updateStatus.downloadPercent ?? 0),
+                          })
+                        : t('settings.updateStatus.getUpdate')}
                   </button>
                 </div>
               )}

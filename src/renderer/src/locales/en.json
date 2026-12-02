@@ -1,7 +1,5 @@
 {
   "app": {
-    "title": "Tagged",
-    "titleSuffix": "Viewer",
     "emptyLibrary": "Your library is empty",
     "selectFolder": "Select Folder to Scan"
   },
@@ -15,16 +13,23 @@
     "createGroup": "Create Tag Group",
     "editGroup": "Edit Group",
     "settings": "Settings",
-    "toggleSort": "Toggle Sort Order"
+    "toggleSort": "Toggle Sort Order",
+    "noLibrary": "No library open",
+    "openLibrary": "Open Library",
+    "showHidden": "Show hidden tags",
+    "addFavorite": "Add to favorites",
+    "removeFavorite": "Remove from favorites",
+    "hideTag": "Hide tag",
+    "unhideTag": "Unhide tag"
   },
   "settings": {
     "title": "Settings",
     "language": "Language",
-    "threadCount": "Worker Threads",
-    "performance": "Performance",
+    "threadCount": "Parallel Jobs",
     "library": "Library",
     "libraryPath": "Library Directory",
     "setLibrary": "Set Library Path",
+    "noLibrary": "No directory selected",
     "autoSync": "Auto Sync",
     "autoSyncDesc": "Automatically sync on startup and file changes.",
     "rescan": "Rebuild Library",
@@ -32,21 +37,18 @@
     "sync": "Sync Library",
     "syncDesc": "Import new files and remove deleted files.",
     "clear": "Clear Database",
-    "clearDesc": "Remove all images and tags (Cannot be undone)",
-    "version": "Version",
+    "clearConfirm": "Delete all images and tag data in this library?\nThis cannot be undone.",
     "updateStatus": {
-      "checking": "Checking for updates...",
-      "available": "Update available",
-      "latest": "Latest version installed",
-      "error": "Error checking for updates",
       "newVersion": "New Version Available: v",
       "download": "Go to GitHub to download the latest installer.",
       "getUpdate": "Get Update"
     },
     "updateBanner": {
       "title": "New Version Available",
-      "version": "Version {{version}} is released",
       "viewRelease": "View on GitHub",
+      "download": "Download Update",
+      "downloading": "Downloading {{percent}}%",
+      "restart": "Restart & Install",
       "showNotes": "View Release Notes",
       "hideNotes": "Hide Release Notes",
       "dismiss": "Dismiss"
@@ -55,7 +57,9 @@
     "softwareUpdates": "Software Updates",
     "softwareUpdatesDesc": "Check for latest versions on GitHub.",
     "appInfo": "App Information",
-    "threadCountDesc": "Determines how many images are analyzed simultaneously. Higher values speed up scanning but consume more GPU/CPU resources.",
+    "github": "GitHub",
+    "githubDesc": "Source code and releases",
+    "threadCountDesc": "Determines how many images are sent to the tagger at once. Higher values keep the GPU busier but consume more memory.",
     "singleStable": "Single (Stable)",
     "faster": "Faster",
     "aggressive": "Aggressive",
@@ -63,18 +67,22 @@
     "dangerZoneDesc": "Destructive action. Resets all tags and associations."
   },
   "viewer": {
+    "path": "Path",
+    "resolution": "Resolution",
+    "format": "Format",
+    "size": "Size",
+    "prev": "Previous image",
+    "next": "Next image",
     "fileInfo": "File Information",
     "showInExplorer": "Show in Explorer",
     "tags": "Tags",
     "showPrompt": "Show Prompt",
     "promptTitle": "Generation Prompt",
-    "noPrompt": "No prompt metadata found",
     "close": "Close"
   },
   "gallery": {
-    "loadMore": "Load More",
-    "endOfLibrary": "End of library",
-    "selected": "Selected",
+    "noImages": "No images found",
+    "noImagesHint": "Try selecting a different tag or folder",
     "clearAll": "Clear All",
     "sortBy": "Sort by",
     "date": "Date",
@@ -91,8 +99,8 @@
     "delete": "Delete",
     "confirmDelete": "Are you sure you want to delete this group?",
     "create": "Create",
-    "edit": "Edit",
-    "remove": "Remove"
+    "clear": "Clear",
+    "copy": "Copy"
   },
   "groupModal": {
     "newTitle": "New Tag Group",
@@ -107,13 +115,7 @@
     "start": "Start Slideshow",
     "play": "Play",
     "pause": "Pause",
-    "prev": "Previous",
-    "next": "Next",
     "order": "Order",
-    "orderNormal": "Normal",
-    "orderRandom": "Random",
-    "interval": "Interval",
-    "loop": "Loop",
     "loopOn": "Loop: On",
     "loopOff": "Loop: Off",
     "info": "Info",

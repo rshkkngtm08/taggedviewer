@@ -33,7 +33,7 @@ describe('SettingsModal', () => {
     render(<SettingsModal {...defaultProps} />)
     expect(screen.getByText('settings.title')).toBeInTheDocument()
     expect(screen.getByText('settings.threadCount')).toBeInTheDocument()
-    expect(screen.getByText(/2 threads/i)).toBeInTheDocument()
+    expect(screen.getByRole('slider')).toHaveValue('2')
   })
 
   it('calls onClose when close button is clicked', () => {

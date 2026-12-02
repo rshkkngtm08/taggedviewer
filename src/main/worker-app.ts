@@ -3,6 +3,10 @@ import { existsSync, mkdirSync, createWriteStream, readFileSync, unlinkSync } fr
 import { get } from 'https'
 
 export async function startWorkerMode() {
+  if (process.env.NODE_ENV === 'production' && process.env.TAGGEDVIEWER_DEBUG !== '1') {
+    console.log = () => {}
+  }
+
   // parentPort is available in UtilityProcess, process is available in normal fork
   const port = (process as any).parentPort || process
 

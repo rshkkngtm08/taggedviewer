@@ -91,7 +91,7 @@ export const Sidebar = ({
             e.stopPropagation()
             onToggleFavorite(tag.id)
           }}
-          aria-label={tag.is_favorite ? 'Remove from favorites' : 'Add to favorites'}
+          aria-label={tag.is_favorite ? t('sidebar.removeFavorite') : t('sidebar.addFavorite')}
           className={`px-2 py-2 transition-colors flex items-center justify-center ${
             tag.is_favorite
               ? 'opacity-100 text-amber-400'
@@ -129,11 +129,11 @@ export const Sidebar = ({
           <button
             onClick={onOpenLibrary}
             className="text-[10px] text-gray-500 hover:text-indigo-400 truncate text-left transition-colors flex items-center gap-1"
-            title={libraryPath || 'No Library Open'}
+            title={libraryPath || t('sidebar.noLibrary')}
           >
             <Layers className="w-3 h-3 shrink-0" />
             <span className="truncate">
-              {libraryPath ? libraryPath.split(/[\\/]/).pop() : 'Open Library'}
+              {libraryPath ? libraryPath.split(/[\\/]/).pop() : t('sidebar.openLibrary')}
             </span>
           </button>
         </div>

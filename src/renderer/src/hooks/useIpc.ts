@@ -1,5 +1,7 @@
 import { Image, Tag } from '../types'
 import { useState, useEffect, useRef, useCallback } from 'react'
+import i18n from '../i18n'
+import { ipc, on, removeAllListeners } from '../lib/ipc'
 
 export interface UpdateStatus {
   available: boolean
@@ -11,6 +13,9 @@ export interface UpdateStatus {
   info?: any
   checking: boolean
   dismissed?: boolean
+  downloading?: boolean
+  downloadPercent?: number
+  downloaded?: boolean
 }
 
 export interface ScanProgress {
@@ -34,11 +39,16 @@ export const useIpc = (loadData: () => void) => {
   })
   const lastReloadRef = useRef<number>(0)
 
-  const checkForUpdates = async () => {
+  // loadData はフィルタやソートで作り直されるため、リスナー登録を再実行しないよう ref 経由で呼ぶ
+  const loadDataRef = useRef(loadData)
+  useEffect(() => {
+    loadDataRef.current = loadData
+  }, [loadData])
+
+  const checkForUpdates = useCallback(async () => {
     setUpdateStatus((s) => ({ ...s, checking: true }))
     try {
-      // @ts-ignore
-      const result = await window.electron.ipcRenderer.invoke('app:checkForUpdates')
+      const result = await ipc.app.checkForUpdates()
       if (result) {
         setUpdateStatus({
           available: !!result.available,
@@ -57,43 +67,39 @@ export const useIpc = (loadData: () => void) => {
     } catch {
       setUpdateStatus((s) => ({ ...s, checking: false }))
     }
-  }
+  }, [])
 
   const dismissUpdate = () => {
     setUpdateStatus((s) => ({ ...s, dismissed: true }))
   }
 
   useEffect(() => {
-    // @ts-ignore
-    window.electron.ipcRenderer.on(
+    on(
       'scan:progress',
-      (_, data: { total: number; current: number; image?: Image; tags?: Tag[] }) => {
+      (_: unknown, data: { total: number; current: number; image?: Image; tags?: Tag[] }) => {
         const phase = data.image ? 'tagging' : 'scanning'
         setScanProgress({ total: data.total, current: data.current, phase })
         setIsScanning(data.current < data.total)
 
-        // Throttle data reload during scan: 進行中は2秒間隔、または完了時に即時リロード
+        // 進行中は2秒間隔、完了時は即時リロード
         const now = Date.now()
         if (now - lastReloadRef.current > 2000 || data.current === data.total) {
           lastReloadRef.current = now
-          loadData()
+          loadDataRef.current()
         }
       }
     )
 
-    // @ts-ignore
-    window.electron.ipcRenderer.on('scan:start', () => {
+    on('scan:start', () => {
       setIsScanning(true)
     })
 
-    // @ts-ignore
-    window.electron.ipcRenderer.on('scan:complete', () => {
+    on('scan:complete', () => {
       setIsScanning(false)
-      loadData()
+      loadDataRef.current()
     })
 
-    // @ts-ignore
-    window.electron.ipcRenderer.on('app:update-available', (_, info) => {
+    on('app:update-available', (_: unknown, info: any) => {
       setUpdateStatus({
         available: true,
         version: info?.version,
@@ -104,110 +110,95 @@ export const useIpc = (loadData: () => void) => {
       })
     })
 
-    // @ts-ignore
-    window.electron.ipcRenderer.on('app:update-not-available', () => {
+    on('app:update-not-available', () => {
       setUpdateStatus({ available: false, checking: false, dismissed: false })
     })
 
+    on('app:download-progress', (_: unknown, percent: number) => {
+      setUpdateStatus((s) => ({ ...s, downloading: true, downloadPercent: percent }))
+    })
+
+    on('app:update-downloaded', (_: unknown, info: any) => {
+      setUpdateStatus((s) => ({
+        ...s,
+        available: true,
+        downloading: false,
+        downloaded: true,
+        info: info ?? s.info,
+      }))
+    })
+
     const init = async () => {
-      // @ts-ignore
-      const v = await window.electron.ipcRenderer.invoke('app:getVersion')
-      setVersion(v)
-      // Check updates on startup
+      setVersion(await ipc.app.getVersion())
       checkForUpdates()
     }
     init()
 
     return () => {
-      // @ts-ignore
-      window.electron.ipcRenderer.removeAllListeners('scan:progress')
-      // @ts-ignore
-      window.electron.ipcRenderer.removeAllListeners('app:update-available')
-      // @ts-ignore
-      window.electron.ipcRenderer.removeAllListeners('app:update-not-available')
-      // @ts-ignore
-      window.electron.ipcRenderer.removeAllListeners('scan:start')
-      // @ts-ignore
-      window.electron.ipcRenderer.removeAllListeners('scan:complete')
+      removeAllListeners('scan:progress')
+      removeAllListeners('app:update-available')
+      removeAllListeners('app:update-not-available')
+      removeAllListeners('app:download-progress')
+      removeAllListeners('app:update-downloaded')
+      removeAllListeners('scan:start')
+      removeAllListeners('scan:complete')
     }
-  }, [loadData])
+  }, [checkForUpdates])
 
   const openFolder = async () => {
-    // @ts-ignore
-    const dir = await window.electron.ipcRenderer.invoke('dialog:openDirectory')
+    const dir = await ipc.dialog.openDirectory()
     if (dir) {
       setIsScanning(true)
-      // @ts-ignore
-      await window.electron.ipcRenderer.invoke('scan:start', dir)
+      await ipc.scan.start(dir)
       setIsScanning(false)
-      loadData()
+      loadDataRef.current()
     }
   }
 
   const toggleFavorite = async (id: number) => {
-    // @ts-ignore
-    await window.electron.ipcRenderer.invoke('db:toggleFavoriteTag', id)
-    loadData()
+    await ipc.db.toggleFavoriteTag(id)
+    loadDataRef.current()
   }
 
   const toggleHidden = async (id: number) => {
-    // @ts-ignore
-    await window.electron.ipcRenderer.invoke('db:toggleHiddenTag', id)
-    loadData()
+    await ipc.db.toggleHiddenTag(id)
+    loadDataRef.current()
   }
 
   const showItemInFolder = async (filepath: string) => {
-    // @ts-ignore
-    await window.electron.ipcRenderer.invoke('shell:showItemInFolder', filepath)
+    await ipc.shell.showItemInFolder(filepath)
   }
 
   const clearLibrary = async () => {
-    if (
-      !confirm(
-        'ライブラリ内のすべての画像とタグ情報を完全に削除しますか？\nこの操作は取り消せません。'
-      )
-    )
-      return
-    // @ts-ignore
-    await window.electron.ipcRenderer.invoke('db:clear')
-    loadData()
+    if (!confirm(i18n.t('settings.clearConfirm'))) return
+    await ipc.db.clear()
+    loadDataRef.current()
   }
 
   const rescanLibrary = async () => {
     setIsScanning(true)
-    // @ts-ignore
-    await window.electron.ipcRenderer.invoke('lib:rescan')
+    await ipc.library.rescan()
     setIsScanning(false)
-    loadData()
+    loadDataRef.current()
   }
 
   const syncLibrary = async () => {
     setIsScanning(true)
-    // @ts-ignore
-    await window.electron.ipcRenderer.invoke('lib:sync')
+    await ipc.library.sync()
     setIsScanning(false)
-    loadData()
+    loadDataRef.current()
   }
 
-  const openLibrary = useCallback(async () => {
-    // @ts-ignore
-    return await window.electron.ipcRenderer.invoke('lib:open')
+  const downloadUpdate = useCallback(async () => {
+    setUpdateStatus((s) => ({ ...s, downloading: true, downloadPercent: 0 }))
+    const res = await ipc.app.downloadUpdate()
+    if (!res?.success) setUpdateStatus((s) => ({ ...s, downloading: false }))
   }, [])
 
-  const switchLibrary = useCallback(async (path: string) => {
-    // @ts-ignore
-    return await window.electron.ipcRenderer.invoke('lib:switch', path)
-  }, [])
+  const installUpdate = useCallback(() => ipc.app.installUpdate(), [])
 
-  const getRecentLibraries = useCallback(async () => {
-    // @ts-ignore
-    return (await window.electron.ipcRenderer.invoke('lib:getRecent')) as string[]
-  }, [])
-
-  const getCurrentLibrary = useCallback(async () => {
-    // @ts-ignore
-    return (await window.electron.ipcRenderer.invoke('lib:current')) as string | null
-  }, [])
+  const openLibrary = useCallback(() => ipc.library.open(), [])
+  const getCurrentLibrary = useCallback(() => ipc.library.current(), [])
 
   return {
     isScanning,
@@ -224,10 +215,10 @@ export const useIpc = (loadData: () => void) => {
     version,
     updateStatus,
     dismissUpdate,
+    downloadUpdate,
+    installUpdate,
     rescanLibrary,
     openLibrary,
-    switchLibrary,
-    getRecentLibraries,
     getCurrentLibrary,
   }
 }

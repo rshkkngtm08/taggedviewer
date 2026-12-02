@@ -1,41 +1,43 @@
-import { _electron as electron } from '@playwright/test'
 import { test, expect } from '@playwright/test'
+import { launchApp } from './launch'
+import { createTestLibrary, switchToLibrary } from './fixtures'
 
 test('should load images successfully', async () => {
-  const electronApp = await electron.launch({
-    args: ['.'],
-    executablePath: process.platform === 'win32' ? 'node_modules/.bin/electron.cmd' : undefined,
-  })
+  const lib = await createTestLibrary()
+  const electronApp = await launchApp({ userData: lib.userData })
 
-  const window = await electronApp.firstWindow()
+  try {
+    const window = await electronApp.firstWindow()
+    await switchToLibrary(window, lib.root)
 
-  // Wait for the app to load images
-  await window.waitForSelector('img', { timeout: 15000 }).catch(() => {})
+    await window.waitForSelector('img[src^="media://"]', { timeout: 20000 })
 
-  // Small delay for rendering
-  await window.waitForTimeout(2000)
+    // 仮想リストは再描画で要素が差し替わるため、ElementHandle ではなく一括で評価する
+    await window
+      .waitForFunction(
+        () => {
+          const imgs = Array.from(document.querySelectorAll('img[src^="media://"]'))
+          return imgs.length >= 2 && imgs.every((img) => (img as HTMLImageElement).complete)
+        },
+        { timeout: 20000 }
+      )
+      .catch(() => {})
 
-  const images = await window.locator('img').all()
-  console.log(`Found ${images.length} images`)
-
-  let mediaImageCount = 0
-  for (const img of images) {
-    const src = await img.getAttribute('src')
-    if (src && src.startsWith('media://')) {
-      mediaImageCount++
-      const imgInfo = await img.evaluate((node: HTMLImageElement) => {
-        return {
-          complete: node.complete,
-          naturalWidth: node.naturalWidth,
-          src: node.src,
-        }
+    const infos = await window.locator('img[src^="media://"]').evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const img = node as HTMLImageElement
+        return { complete: img.complete, naturalWidth: img.naturalWidth, src: img.src }
       })
+    )
 
-      console.log(`Checking image: ${imgInfo.src} - Width: ${imgInfo.naturalWidth}`)
-      expect(imgInfo.naturalWidth, `Image failed to load (Width 0): ${src}`).toBeGreaterThan(0)
+    console.log(`Found ${infos.length} media images`)
+    expect(infos.length).toBeGreaterThanOrEqual(2)
+    for (const info of infos) {
+      expect(info.naturalWidth, `Image failed to load (Width 0): ${info.src}`).toBeGreaterThan(0)
     }
+  } finally {
+    // 失敗してもアプリを残さない (単一インスタンスロックで後続テストが道連れになる)
+    await electronApp.close().catch(() => {})
+    lib.cleanup()
   }
-
-  console.log(`Verified ${mediaImageCount} media images`)
-  await electronApp.close()
 })
