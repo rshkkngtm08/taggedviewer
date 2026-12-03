@@ -109,7 +109,9 @@ npm run test:e2e
 
 # パフォーマンス計測 (合成ライブラリ、実データは使わない)
 npm run bench:db
+npm run bench:thumb
 npm run bench:launch
+npm run bench:scroll
 ```
 
 ---
