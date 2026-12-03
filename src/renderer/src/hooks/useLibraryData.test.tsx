@@ -72,6 +72,47 @@ describe('useLibraryData', () => {
     expect(ipc.db.getTags).toHaveBeenCalledTimes(2)
   })
 
+  it('filters tags case-insensitively and keeps the current sort order', async () => {
+    vi.mocked(ipc.db.getImages).mockResolvedValue([])
+    vi.mocked(ipc.db.getImageCount).mockResolvedValue(0)
+    vi.mocked(ipc.db.getTags).mockResolvedValue([
+      { name: 'Cat', count: 2 },
+      { name: 'cat-dog', count: 9 },
+      { name: 'bird', count: 5 },
+    ] as any)
+
+    const { result } = renderHook(() => useLibraryData())
+    await waitFor(() => expect(result.current.tags).toHaveLength(3))
+
+    // 件数の多い順 (既定) のまま、大文字小文字を無視して絞り込む
+    act(() => result.current.setTagSearchTerm('CAT'))
+    expect(result.current.filteredTags.map((t) => t.name)).toEqual(['cat-dog', 'Cat'])
+
+    act(() => result.current.setTagSearchTerm(''))
+    expect(result.current.filteredTags.map((t) => t.name)).toEqual(['cat-dog', 'bird', 'Cat'])
+  })
+
+  it('re-sorts tags when the sort mode changes', async () => {
+    vi.mocked(ipc.db.getImages).mockResolvedValue([])
+    vi.mocked(ipc.db.getImageCount).mockResolvedValue(0)
+    vi.mocked(ipc.db.getTags).mockResolvedValue([
+      { name: 'alpha', count: 1 },
+      { name: 'beta', count: 2 },
+    ] as any)
+
+    const { result } = renderHook(() => useLibraryData())
+    await waitFor(() => expect(result.current.tags).toHaveLength(2))
+    // 既定は件数の多い順
+    expect(result.current.filteredTags.map((t) => t.name)).toEqual(['beta', 'alpha'])
+
+    act(() => result.current.setTagSort('name'))
+    expect(result.current.filteredTags.map((t) => t.name)).toEqual(['alpha', 'beta'])
+
+    // 絞り込んでも名前順のまま
+    act(() => result.current.setTagSearchTerm('ALP'))
+    expect(result.current.filteredTags.map((t) => t.name)).toEqual(['alpha'])
+  })
+
   it('decides hasMore from the total returned with the tag page', async () => {
     vi.mocked(ipc.db.getImages).mockResolvedValue([image(1)])
     vi.mocked(ipc.db.getImageCount).mockResolvedValue(5)
