@@ -19,6 +19,8 @@
     "bench:launch": "npm run build && playwright test --config bench/playwright.bench.config.ts launch.spec",
     "bench:scroll": "npm run build && playwright test --config bench/playwright.bench.config.ts scroll.spec",
     "bench:tags": "npm run build && playwright test --config bench/playwright.bench.config.ts tags.spec",
+    "bench:real": "vitest run --config bench/vitest.bench.config.ts real.bench",
+    "bench:real:launch": "npm run build && playwright test --config bench/playwright.bench.config.ts real-launch.spec",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "format": "prettier --write ."
