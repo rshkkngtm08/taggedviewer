@@ -2,6 +2,13 @@
 
 ## 2026-12-03
 
+### 性能
+
+- 拡張子ソートを `GetExtension` UDF から `images.extension` (生成列) + 索引
+  `idx_images_extension` に置き換えた。10,000 枚で 22.2 → 0.08 ms。既存ライブラリは
+  起動時の `ALTER TABLE` で列が増えるため再構築は不要。索引の分だけ DB が約 1 MB
+  (10,000 枚) 増える
+
 ### 計測
 
 - 合成ライブラリを使う計測を追加した (`bench/`)。`npm run bench:db` で DB・スキャン・クエリを
