@@ -73,7 +73,28 @@ describe('DB behaviour', () => {
     ])
 
     const both = await getImagesByTags.get({ tagNames: ['cat', 'dog'] })
-    expect(both.map((i) => i.filepath)).toEqual(['both.png'])
+    expect(both.images.map((i) => i.filepath)).toEqual(['both.png'])
+    expect(both.total).toBe(1)
+  })
+
+  it('returns the total count with every page of tag results', async () => {
+    const images = await insertImagesBulk.run(['1.png', '2.png', '3.png', '4.png'])
+    await processImageResultsBulk.run(
+      images.map((img) => ({ imageId: img.id, tagNames: ['many'] }))
+    )
+
+    const first = await getImagesByTags.get({ tagNames: ['many'], limit: 2, offset: 0 })
+    const second = await getImagesByTags.get({ tagNames: ['many'], limit: 2, offset: 2 })
+
+    expect(first.images).toHaveLength(2)
+    expect(first.total).toBe(4)
+    expect(second.images).toHaveLength(2)
+    expect(second.total).toBe(4)
+  })
+
+  it('returns no rows and a zero total when no image matches', async () => {
+    const result = await getImagesByTags.get({ tagNames: ['missing-tag'] })
+    expect(result).toEqual({ images: [], total: 0 })
   })
 
   it('deletes images in bulk and drops their tag associations', async () => {

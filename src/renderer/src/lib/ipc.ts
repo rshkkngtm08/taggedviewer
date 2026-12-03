@@ -54,9 +54,15 @@ export const ipc = {
       offset: number,
       sortBy: string,
       order: string
-    ) => invoke<Image[]>('db:getImagesByTags', tagNames, limit, offset, sortBy, order),
-    getImagesByTagsCount: (tagNames: string[]) =>
-      invoke<number>('db:getImagesByTagsCount', tagNames),
+    ) =>
+      invoke<{ images: Image[]; total: number }>(
+        'db:getImagesByTags',
+        tagNames,
+        limit,
+        offset,
+        sortBy,
+        order
+      ),
     getTagsForImage: (imageId: number) => invoke<Tag[]>('db:getTagsForImage', imageId),
     toggleFavoriteTag: (id: number) => invoke<Tag>('db:toggleFavoriteTag', id),
     toggleHiddenTag: (id: number) => invoke<Tag>('db:toggleHiddenTag', id),

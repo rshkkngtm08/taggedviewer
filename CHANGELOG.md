@@ -4,6 +4,9 @@
 
 ### 性能
 
+- タグ絞り込みの一覧と件数を 1 クエリに統合した (`COUNT(*) OVER ()`)。10,000 枚・3 タグで
+  旧 2 往復 70.0 ms → 62.7 ms。`db:getImagesByTags` は `{ images, total }` を返し、
+  不要になった `db:getImagesByTagsCount` を削除した
 - 拡張子ソートを `GetExtension` UDF から `images.extension` (生成列) + 索引
   `idx_images_extension` に置き換えた。10,000 枚で 22.2 → 0.08 ms。既存ライブラリは
   起動時の `ALTER TABLE` で列が増えるため再構築は不要。索引の分だけ DB が約 1 MB
