@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi } from 'vitest'
 import { existsSync } from 'fs'
 import { join } from 'path'
@@ -20,7 +21,10 @@ vi.mock('better-sqlite3', () => {
   return mockDb
 })
 
-describe('Build Integrity & Runtime Check', () => {
+// 実モデルの推論とビルド成果物が必要なため、既定では実行しない
+const describeIntegrity = process.env.RUN_INTEGRITY === '1' ? describe : describe.skip
+
+describeIntegrity('Build Integrity & Runtime Check', () => {
   const projectRoot = join(__dirname, '..', '..')
   const outPath = join(projectRoot, 'out', 'main', 'index.js')
 

@@ -1,27 +1,17 @@
-import { _electron as electron } from '@playwright/test'
 import { test, expect } from '@playwright/test'
-import { promises as fs } from 'fs'
-import { join } from 'path'
-import { tmpdir } from 'os'
+import { launchApp } from './launch'
+import { createTestLibrary, switchToLibrary } from './fixtures'
 
 test('library manual sync should work', async () => {
-  // Setup a temporary library folder
-  const testLibDir = join(tmpdir(), `taggedviewer-test-lib-${Date.now()}`)
-  await fs.mkdir(testLibDir, { recursive: true })
-
-  const testImg1 = join(testLibDir, 'image1.jpg')
-  await fs.writeFile(testImg1, 'fake jpg data')
-
-  const electronApp = await electron.launch({
-    args: ['.'],
-    executablePath: process.platform === 'win32' ? 'node_modules/.bin/electron.cmd' : undefined,
-  })
-
-  const window = await electronApp.firstWindow()
+  const lib = await createTestLibrary()
+  const electronApp = await launchApp({ userData: lib.userData })
 
   try {
-    // 1. Open settings
-    await window.click('button:has-text("Settings"), button:has-text("設定")')
+    const window = await electronApp.firstWindow()
+    await switchToLibrary(window, lib.root)
+
+    // 1. Open settings (ボタンはアイコンのみで title にラベルを持つ)
+    await window.click('button[title="Settings"], button[title="設定"]')
 
     // 2. Check if manual sync buttons are visible (supporting both EN and JA)
     const syncButton = window.locator(
@@ -30,22 +20,23 @@ test('library manual sync should work', async () => {
     await expect(syncButton).toBeVisible()
 
     const rescanButton = window.locator(
-      'button:has-text("Force Rescan"), button:has-text("強制再読み込み")'
+      'button:has-text("Rebuild Library"), button:has-text("ライブラリを再構築")'
     )
     await expect(rescanButton).toBeVisible()
 
     // 3. Trigger sync - it shouldn't crash with SqliteError
-    await syncButton.click()
-
-    // Give it a moment to run
+    // 座標クリックだとレイアウト変化でオーバーレイに当たりモーダルが閉じてしまうため、
+    // 要素自体の click() を発火させる
+    await syncButton.evaluate((el) => (el as HTMLButtonElement).click())
     await window.waitForTimeout(2000)
 
-    // Ensure the app is still responsive (can close settings)
-    await window.click(
-      'button:has(svg.lucide-x), button:has-text("Cancel"), button:has-text("キャンセル")'
-    )
+    // 4. Ensure the app is still responsive (can close settings)
+    const cancelButton = window.locator('button:has-text("Cancel"), button:has-text("キャンセル")')
+    await cancelButton.last().evaluate((el) => (el as HTMLButtonElement).click())
+    await expect(syncButton).not.toBeVisible()
+    await expect(window.locator('img[src^="media://"]').first()).toBeVisible({ timeout: 10000 })
   } finally {
-    await electronApp.close()
-    await fs.rm(testLibDir, { recursive: true, force: true }).catch(() => {})
+    await electronApp.close().catch(() => {})
+    lib.cleanup()
   }
 })

@@ -12,6 +12,10 @@ import {
 } from 'lucide-react'
 import { Image as ImageType } from '../../types'
 import { useTranslation } from 'react-i18next'
+import { mediaUrl } from '../../lib/media'
+import { useImageMetadata } from '../../hooks/useImageMetadata'
+import { shuffledOrder } from '../../lib/shuffle'
+import { isTypingTarget } from '../../lib/keyboard'
 
 interface SlideshowProps {
   images: ImageType[]
@@ -29,7 +33,6 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
   const [isLoop, setIsLoop] = useState(true)
   const [showInfo, setShowInfo] = useState(false)
   const [isControlsVisible, setIsControlsVisible] = useState(true)
-  const [metadata, setMetadata] = useState<any>(null)
 
   // Random playback history / order
   const [shuffledIndices, setShuffledIndices] = useState<number[]>([])
@@ -42,51 +45,18 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
   }, [currentIndex])
 
   const controlsTimeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const progressStartRef = useRef<number>(0)
-  const [progressWidth, setProgressWidth] = useState(0)
-  const animationFrameRef = useRef<number | null>(null)
 
   const currentImage = images[currentIndex]
 
+  const metadata = useImageMetadata(currentImage?.filepath, showInfo)
+
   // Initialize and handle playOrder changes
   useEffect(() => {
-    if (playOrder === 'random') {
-      const indices = Array.from({ length: images.length }, (_, i) => i)
-      // Fisher-Yates Shuffle
-      for (let i = indices.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1))
-        ;[indices[i], indices[j]] = [indices[j], indices[i]]
-      }
-      // Put currently selected index at the start so we don't jump immediately
-      const activeIdx = currentIndexRef.current
-      const currentPosInShuffled = indices.indexOf(activeIdx)
-      if (currentPosInShuffled !== -1) {
-        indices.splice(currentPosInShuffled, 1)
-        indices.unshift(activeIdx)
-      }
-      setShuffledIndices(indices)
-      setShuffledPosition(0)
-    }
+    if (playOrder !== 'random') return
+    // 現在の画像を先頭にして、すぐには切り替わらないようにする
+    setShuffledIndices(shuffledOrder(images.length, currentIndexRef.current))
+    setShuffledPosition(0)
   }, [playOrder, images.length])
-
-  // Fetch metadata when image changes
-  useEffect(() => {
-    if (!currentImage) return
-    const fetchMetadata = async () => {
-      try {
-        // @ts-ignore
-        const meta = await window.electron.ipcRenderer.invoke(
-          'image:getMetadata',
-          currentImage.filepath
-        )
-        setMetadata(meta)
-      } catch (err) {
-        console.error('Failed to load metadata', err)
-        setMetadata(null)
-      }
-    }
-    fetchMetadata()
-  }, [currentImage])
 
   // Reset controls hide timer on move
   const handleMouseMove = useCallback(() => {
@@ -107,11 +77,7 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
       if (nextPos >= shuffledIndices.length) {
         if (isLoop) {
           // Reshuffle
-          const indices = Array.from({ length: images.length }, (_, i) => i)
-          for (let i = indices.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1))
-            ;[indices[i], indices[j]] = [indices[j], indices[i]]
-          }
+          const indices = shuffledOrder(images.length, -1)
           setShuffledIndices(indices)
           setShuffledPosition(0)
           setCurrentIndex(indices[0])
@@ -134,7 +100,6 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
         setCurrentIndex(nextIndex)
       }
     }
-    progressStartRef.current = Date.now()
   }, [currentIndex, images.length, playOrder, shuffledIndices, shuffledPosition, isLoop])
 
   const handlePrev = useCallback(() => {
@@ -163,48 +128,19 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
         setCurrentIndex(prevIndex)
       }
     }
-    progressStartRef.current = Date.now()
   }, [currentIndex, images.length, playOrder, shuffledIndices, shuffledPosition, isLoop])
 
-  // Timer & Progress Animation Frame
+  // 一定時間で次へ進む。進捗バーは CSS アニメーションに任せる
   useEffect(() => {
-    if (!isPlaying) {
-      setProgressWidth(0)
-      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current)
-      return
-    }
-
-    progressStartRef.current = Date.now()
-    const limitMs = intervalSeconds * 1000
-
-    const updateProgress = () => {
-      const elapsed = Date.now() - progressStartRef.current
-      const pct = Math.min((elapsed / limitMs) * 100, 100)
-      setProgressWidth(pct)
-
-      if (elapsed >= limitMs) {
-        handleNext()
-      } else {
-        animationFrameRef.current = requestAnimationFrame(updateProgress)
-      }
-    }
-
-    animationFrameRef.current = requestAnimationFrame(updateProgress)
-
-    return () => {
-      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current)
-    }
+    if (!isPlaying) return
+    const timer = setTimeout(() => handleNext(), intervalSeconds * 1000)
+    return () => clearTimeout(timer)
   }, [isPlaying, intervalSeconds, handleNext])
 
   // Keyboard Shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        document.activeElement?.tagName === 'INPUT' ||
-        document.activeElement?.tagName === 'TEXTAREA'
-      ) {
-        return
-      }
+      if (isTypingTarget(document.activeElement)) return
 
       switch (e.key) {
         case ' ':
@@ -250,8 +186,8 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
       >
         <img
           key={currentImage.filepath}
-          src={`media://${encodeURI(currentImage.filepath.replace(/\\/g, '/'))}`}
-          className="max-h-full max-w-full object-contain shadow-2xl transition-opacity duration-500 animate-in fade-in zoom-in-95 duration-500"
+          src={mediaUrl(currentImage.filepath)}
+          className="slideshow-image max-h-full max-w-full object-contain shadow-2xl"
           alt=""
         />
 
@@ -313,20 +249,22 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
             </h4>
             <div className="space-y-1 text-xs text-gray-300">
               <p className="truncate">
-                <span className="text-gray-500 font-medium">Path:</span> {currentImage.filepath}
+                <span className="text-gray-500 font-medium">{t('viewer.path')}:</span>{' '}
+                {currentImage.filepath}
               </p>
               {metadata && (
                 <>
                   <p>
-                    <span className="text-gray-500 font-medium">Resolution:</span> {metadata.width}{' '}
-                    x {metadata.height}
+                    <span className="text-gray-500 font-medium">{t('viewer.resolution')}:</span>{' '}
+                    {metadata.width} x {metadata.height}
                   </p>
                   <p>
-                    <span className="text-gray-500 font-medium">Format:</span> {metadata.format}
+                    <span className="text-gray-500 font-medium">{t('viewer.format')}:</span>{' '}
+                    {metadata.format}
                   </p>
                   <p>
-                    <span className="text-gray-500 font-medium">Size:</span>{' '}
-                    {(metadata.size / 1024 / 1024).toFixed(2)} MB
+                    <span className="text-gray-500 font-medium">{t('viewer.size')}:</span>{' '}
+                    {((metadata.size ?? 0) / 1024 / 1024).toFixed(2)} MB
                   </p>
                 </>
               )}
@@ -420,8 +358,9 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
         {isPlaying && (
           <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/10 z-30">
             <div
-              className="h-full bg-indigo-500 transition-all duration-100 ease-linear"
-              style={{ width: `${progressWidth}%` }}
+              key={`${currentIndex}-${intervalSeconds}`}
+              className="h-full bg-indigo-500 slideshow-progress"
+              style={{ animationDuration: `${intervalSeconds}s` }}
             />
           </div>
         )}

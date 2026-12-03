@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { processQueue, setTargetThreads } from './QueueService'
 import * as db from '../db'
@@ -44,6 +45,29 @@ describe('QueueService', () => {
     // processImageResultsBulk.run is called at least once (at the end of workersPromise)
     expect(db.processImageResultsBulk.run).toHaveBeenCalled()
     expect(mockWin.webContents.send).toHaveBeenCalledWith('scan:progress', expect.anything())
+  })
+
+  it('開始時点でタグ付けフェーズだと分かるよう phase を送る', async () => {
+    const mockImages = [
+      { id: 1, filepath: 'test1.jpg' },
+      { id: 2, filepath: 'test2.jpg' },
+    ]
+    ;(db.getUnprocessedImages.get as any).mockResolvedValue(mockImages)
+    ;(db.getSettings.get as any).mockResolvedValue({ threadCount: 1 })
+    ;(tagger.generateTags as any).mockResolvedValue(['tag'])
+
+    await processQueue(mockWin as BrowserWindow)
+
+    const events = (mockWin.webContents.send as any).mock.calls
+      .filter((call: any[]) => call[0] === 'scan:progress')
+      .map((call: any[]) => call[1])
+
+    // 最初のイベントは image を持たないので、phase がないとスキャンと区別できない
+    expect(events[0]).toEqual({ total: 2, current: 0, phase: 'tagging' })
+    // すべてのイベントがタグ付けフェーズで、画像付きの進捗も含まれる
+    // (進捗は 200ms でスロットリングされるため、枚数は固定しない)
+    expect(events.every((e: any) => e.phase === 'tagging')).toBe(true)
+    expect(events.some((e: any) => e.image && e.tags)).toBe(true)
   })
 
   it('should stop when thread count is reduced', async () => {

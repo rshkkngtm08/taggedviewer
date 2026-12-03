@@ -15,7 +15,7 @@ function isVersionNewer(current: string, latest: string): boolean {
 }
 import { scanDirectory } from './scanner'
 import dbManager, {
-  insertImagesBulk,
+  addFilesInBatches,
   getAllImages,
   getAllTags,
   clearDatabase,
@@ -33,10 +33,18 @@ import dbManager, {
   updateTagGroup,
 } from './db'
 import { processQueue, setTargetThreads, stopQueue } from './services/QueueService'
+import { setThumbnailQuality } from './thumbnail-os'
 import { globalSettings } from './GlobalSettings'
 import { watcherService } from './services/WatcherService'
 
 let autoSyncTimer: NodeJS.Timeout | null = null
+let currentWindow: BrowserWindow
+let ipcHandlersRegistered = false
+
+// ドラッグ中に元画像を読み込まないよう固定の小さなアイコンを使う
+const DRAG_ICON = nativeImage.createFromDataURL(
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAHUlEQVR4nGNITvv4nxLMMGrA/9Ew+DgaBmnDIgwA72q5HynWD28AAAAASUVORK5CYII='
+)
 
 async function stopBackgroundTasks() {
   console.log('[IPC] Stopping all background tasks...')
@@ -52,14 +60,22 @@ async function stopBackgroundTasks() {
   await new Promise((resolve) => setTimeout(resolve, 100))
 }
 
-export function setupIPC(mainWindow: BrowserWindow) {
+export function setupIPC(win: BrowserWindow) {
+  currentWindow = win
+  watcherService.setMainWindow(currentWindow)
+
+  // ハンドラ登録と DB 初期化は最初のウィンドウで 1 回だけ行う
+  if (ipcHandlersRegistered) return
+  ipcHandlersRegistered = true
+
   // Initialization: Try to migrate or open last library
-  watcherService.setMainWindow(mainWindow)
 
   const checkAutoSync = async (libPath: string) => {
     console.log(`[AutoSync] Checking for ${libPath}...`)
     try {
       const settings = await getSettings.get()
+      // 最初のサムネイル要求はレンダラーの settings:get より先に来るので、ここで反映する
+      setThumbnailQuality(settings.thumbnailQuality ?? 'fast')
       console.log(`[AutoSync] Settings: watchEnabled=${settings.watchEnabled}`)
       if (settings.watchEnabled) {
         console.log(`[AutoSync] Enabled for ${libPath}, starting sync and watch...`)
@@ -69,12 +85,12 @@ export function setupIPC(mainWindow: BrowserWindow) {
           autoSyncTimer = setTimeout(() => {
             console.log(`[AutoSync] Starting delayed sync for ${libPath}...`)
             syncLibrary
-              .run(mainWindow)
+              .run(currentWindow)
               .then((res) => {
                 console.log(
                   `[AutoSync] Background sync completed. Added: ${res.added}, Removed: ${res.removed}`
                 )
-                if (res.added > 0) processQueue(mainWindow)
+                if (res.added > 0) processQueue(currentWindow)
               })
               .catch((err) => {
                 console.error(`[AutoSync] Background sync failed:`, err)
@@ -82,9 +98,9 @@ export function setupIPC(mainWindow: BrowserWindow) {
           }, 3000)
         }
 
-        if (mainWindow.webContents.isLoading()) {
+        if (currentWindow.webContents.isLoading()) {
           console.log(`[AutoSync] Window loading, waiting for did-finish-load...`)
-          mainWindow.webContents.once('did-finish-load', scheduleSync)
+          currentWindow.webContents.once('did-finish-load', scheduleSync)
         } else {
           scheduleSync()
         }
@@ -127,7 +143,7 @@ export function setupIPC(mainWindow: BrowserWindow) {
   // --- Library Management IPC ---
 
   ipcMain.handle('lib:open', async () => {
-    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+    const { canceled, filePaths } = await dialog.showOpenDialog(currentWindow, {
       properties: ['openDirectory'],
     })
     if (canceled || filePaths.length === 0) return null
@@ -139,7 +155,7 @@ export function setupIPC(mainWindow: BrowserWindow) {
       globalSettings.addRecentLibrary(libPath)
       checkAutoSync(libPath)
       // Reload UI to refresh everything
-      mainWindow.reload()
+      currentWindow.reload()
       return libPath
     } catch (e) {
       console.error('Failed to open library', e)
@@ -153,7 +169,7 @@ export function setupIPC(mainWindow: BrowserWindow) {
       dbManager.connect(libPath)
       globalSettings.addRecentLibrary(libPath)
       checkAutoSync(libPath)
-      mainWindow.reload()
+      currentWindow.reload()
       return true
     } catch (e) {
       console.error('Failed to switch library', e)
@@ -180,53 +196,36 @@ export function setupIPC(mainWindow: BrowserWindow) {
   })
 
   ipcMain.handle('dialog:openDirectory', async () => {
-    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+    const { canceled, filePaths } = await dialog.showOpenDialog(currentWindow, {
       properties: ['openDirectory'],
     })
     if (canceled) return null
     return filePaths[0]
   })
 
-  ipcMain.handle('scan:start', async (_, dirPath: string) => {
-    // Phase 1: Registration (Bulk)
-    // Note: scan:start in legacy used to take dirPath, which WAS the library path usually.
-    // Now library path is fixed. Scanning subdirs is fine.
-    // However, usually we scan the ROOT of the library.
+  ipcMain.handle('scan:start', async (_, dirPath?: string) => {
+    const target = dirPath || dbManager.getCurrentLibraryPath()
+    if (!target) throw new Error('No library open')
 
-    // If dirPath is provided, we scan it.
-    console.log(`Starting scan for ${dirPath}`)
-    const files = await scanDirectory(dirPath)
+    console.log(`Starting scan for ${target}`)
+    const files = await scanDirectory(target)
 
     if (!dbManager.isOpen()) throw new Error('No library open')
 
-    const BATCH_SIZE = 500
-    for (let i = 0; i < files.length; i += BATCH_SIZE) {
-      if (mainWindow.isDestroyed()) return { success: false, count: 0 }
-      const batch = files.slice(i, i + BATCH_SIZE)
+    await addFilesInBatches(files, {
+      onProgress: (current, total) => {
+        if (!currentWindow.isDestroyed()) {
+          currentWindow.webContents.send('scan:progress', { total, current })
+        }
+      },
+      shouldAbort: () => currentWindow.isDestroyed(),
+    })
 
-      const filepaths = batch.map((f) => f.path)
-      const mtimes = batch.reduce(
-        (acc, f) => {
-          acc[f.path] = f.mtime.toISOString()
-          return acc
-        },
-        {} as Record<string, string>
-      )
-
-      await insertImagesBulk.run(filepaths, mtimes)
-      mainWindow.webContents.send('scan:progress', {
-        total: files.length,
-        current: Math.min(i + batch.length, files.length),
-      })
-      // Yield to event loop
-      await new Promise((resolve) => setImmediate(resolve))
-    }
-
-    return await processQueue(mainWindow)
+    return await processQueue(currentWindow)
   })
 
   ipcMain.handle('scan:resume', async () => {
-    return await processQueue(mainWindow)
+    return await processQueue(currentWindow)
   })
 
   ipcMain.handle(
@@ -264,12 +263,6 @@ export function setupIPC(mainWindow: BrowserWindow) {
     }
   )
 
-  ipcMain.handle('db:getImagesByTagsCount', async (_, tagNames: string[]) => {
-    if (!dbManager.isOpen()) return 0
-    const { getImagesByTagsCount } = await import('./db')
-    return await getImagesByTagsCount.get({ tagNames })
-  })
-
   ipcMain.handle('db:clear', async () => {
     if (!dbManager.isOpen()) return false
     console.log('[IPC] Database clear requested. Stopping background tasks...')
@@ -281,8 +274,8 @@ export function setupIPC(mainWindow: BrowserWindow) {
     await clearDatabase.run()
 
     // 4. Notify UI to reset progress states
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('scan:complete')
+    if (currentWindow && !currentWindow.isDestroyed()) {
+      currentWindow.webContents.send('scan:complete')
     }
 
     console.log('[IPC] Database cleared.')
@@ -306,10 +299,22 @@ export function setupIPC(mainWindow: BrowserWindow) {
     return true
   })
 
+  ipcMain.handle('shell:openExternal', async (_, url: string) => {
+    try {
+      const parsed = new URL(url)
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false
+      await shell.openExternal(url)
+      return true
+    } catch {
+      return false
+    }
+  })
+
   ipcMain.handle('settings:get', async () => {
-    if (!dbManager.isOpen()) return { threadCount: 2, language: 'en' }
+    if (!dbManager.isOpen()) return { threadCount: 2, language: 'en', thumbnailQuality: 'fast' }
     const settings = await getSettings.get()
     setTargetThreads(settings.threadCount)
+    setThumbnailQuality(settings.thumbnailQuality ?? 'fast')
     return settings
   })
 
@@ -318,6 +323,7 @@ export function setupIPC(mainWindow: BrowserWindow) {
       setTargetThreads(settings.threadCount)
     }
     const newSettings = await updateSettings.run(settings)
+    setThumbnailQuality(newSettings.thumbnailQuality ?? 'fast')
 
     // Handle watcher toggle
     if (settings.watchEnabled !== undefined) {
@@ -338,25 +344,24 @@ export function setupIPC(mainWindow: BrowserWindow) {
 
   ipcMain.handle('lib:rescan', async () => {
     if (!dbManager.isOpen()) return { success: false }
-    const res = await syncLibrary.run(mainWindow)
+    const res = await syncLibrary.run(currentWindow)
     await resetProcessed.run()
-    processQueue(mainWindow)
+    processQueue(currentWindow)
     return { success: true, removedCount: res.removed, addedCount: res.added }
   })
 
   ipcMain.handle('lib:sync', async (_, options?: { skipScan?: boolean; skipCleanup?: boolean }) => {
     if (!dbManager.isOpen()) return { added: 0, removed: 0 }
-    if (!dbManager.isOpen()) return { added: 0, removed: 0 }
-    const res = await syncLibrary.run(mainWindow, options)
+    const res = await syncLibrary.run(currentWindow, options)
     if (res.added > 0) {
-      processQueue(mainWindow)
+      processQueue(currentWindow)
     }
     return res
   })
 
   ipcMain.handle('lib:cleanup', async () => {
     if (!dbManager.isOpen()) return { added: 0, removed: 0 }
-    return await syncLibrary.run(mainWindow, { skipScan: true, skipCleanup: false })
+    return await syncLibrary.run(currentWindow, { skipScan: true, skipCleanup: false })
   })
 
   ipcMain.handle('app:getVersion', () => {
@@ -418,6 +423,24 @@ export function setupIPC(mainWindow: BrowserWindow) {
     }
   })
 
+  ipcMain.handle('app:downloadUpdate', async () => {
+    if (!app.isPackaged)
+      return { success: false, error: 'Updates are only available in packaged builds' }
+    try {
+      await autoUpdater.downloadUpdate()
+      return { success: true }
+    } catch (error) {
+      console.error('[IPC] Download update error:', error)
+      return { success: false, error: String(error) }
+    }
+  })
+
+  ipcMain.handle('app:installUpdate', () => {
+    // ダウンロード済みの更新を適用して再起動する
+    autoUpdater.quitAndInstall()
+    return true
+  })
+
   ipcMain.handle('db:maintenance:fixDates', async () => {
     if (!dbManager.isOpen()) return { count: 0 }
     console.log('[IPC] Starting date backfill...')
@@ -458,7 +481,7 @@ export function setupIPC(mainWindow: BrowserWindow) {
   ipcMain.on('ondragstart', (event, filePath: string) => {
     event.sender.startDrag({
       file: filePath,
-      icon: nativeImage.createFromPath(filePath),
+      icon: DRAG_ICON,
     })
   })
 }

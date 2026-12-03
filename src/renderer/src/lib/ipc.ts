@@ -1,0 +1,87 @@
+import type { Image, Settings, Tag, TagGroup } from '../types'
+
+// contextBridge で公開された ipcRenderer は型が緩いので、ここだけで吸収する
+const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> =>
+  // @ts-ignore ElectronAPI の invoke は可変長引数
+  window.electron.ipcRenderer.invoke(channel, ...args)
+
+export const on = (channel: string, listener: (...args: any[]) => void) => {
+  // @ts-ignore ElectronAPI の on
+  window.electron.ipcRenderer.on(channel, listener)
+}
+
+export const removeAllListeners = (channel: string) => {
+  // @ts-ignore ElectronAPI の removeAllListeners
+  window.electron.ipcRenderer.removeAllListeners(channel)
+}
+
+export const startDrag = (filepath: string) => {
+  // @ts-ignore ElectronAPI の send
+  window.electron.ipcRenderer.send('ondragstart', filepath)
+}
+
+export const ipc = {
+  app: {
+    getVersion: () => invoke<string>('app:getVersion'),
+    checkForUpdates: () => invoke<any>('app:checkForUpdates'),
+    downloadUpdate: () => invoke<{ success: boolean; error?: string }>('app:downloadUpdate'),
+    installUpdate: () => invoke<boolean>('app:installUpdate'),
+  },
+  settings: {
+    get: () => invoke<Settings>('settings:get'),
+    set: (settings: Partial<Settings>) => invoke<Settings>('settings:set', settings),
+  },
+  library: {
+    open: () => invoke<string | null>('lib:open'),
+    switch: (path: string) => invoke<boolean>('lib:switch', path),
+    getRecent: () => invoke<string[]>('lib:getRecent'),
+    current: () => invoke<string | null>('lib:current'),
+    rescan: () => invoke<{ success: boolean }>('lib:rescan'),
+    sync: () => invoke<{ added: number; removed: number }>('lib:sync'),
+  },
+  scan: {
+    start: (dirPath?: string) => invoke<unknown>('scan:start', dirPath),
+    resume: () => invoke<unknown>('scan:resume'),
+  },
+  db: {
+    getImages: (limit: number, offset: number, sortBy: string, order: string) =>
+      invoke<Image[]>('db:getImages', limit, offset, sortBy, order),
+    getImageCount: () => invoke<number>('db:getImageCount'),
+    getTags: () => invoke<Tag[]>('db:getTags'),
+    getImagesByTags: (
+      tagNames: string[],
+      limit: number,
+      offset: number,
+      sortBy: string,
+      order: string
+    ) =>
+      invoke<{ images: Image[]; total: number }>(
+        'db:getImagesByTags',
+        tagNames,
+        limit,
+        offset,
+        sortBy,
+        order
+      ),
+    getTagsForImage: (imageId: number) => invoke<Tag[]>('db:getTagsForImage', imageId),
+    toggleFavoriteTag: (id: number) => invoke<Tag>('db:toggleFavoriteTag', id),
+    toggleHiddenTag: (id: number) => invoke<Tag>('db:toggleHiddenTag', id),
+    clear: () => invoke<boolean>('db:clear'),
+    createTagGroup: (name: string, tagIds: number[]) =>
+      invoke<TagGroup[]>('db:createTagGroup', { name, tagIds }),
+    updateTagGroup: (id: number, name: string, tagIds: number[]) =>
+      invoke<TagGroup[]>('db:updateTagGroup', { id, name, tagIds }),
+    deleteTagGroup: (id: number) => invoke<TagGroup[]>('db:deleteTagGroup', { id }),
+    getTagGroups: () => invoke<TagGroup[]>('db:getTagGroups'),
+  },
+  dialog: {
+    openDirectory: () => invoke<string | null>('dialog:openDirectory'),
+  },
+  shell: {
+    showItemInFolder: (filepath: string) => invoke<boolean>('shell:showItemInFolder', filepath),
+  },
+  image: {
+    getMetadata: (filepath: string) => invoke<any>('image:getMetadata', filepath),
+  },
+  startDrag,
+}

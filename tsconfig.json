@@ -17,5 +17,5 @@
       "@renderer/*": ["src/*"]
     }
   },
-  "include": ["src", "electron"]
+  "include": ["src"]
 }
