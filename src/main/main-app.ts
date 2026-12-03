@@ -9,6 +9,7 @@ import { createHash } from 'crypto'
 import { autoUpdater } from 'electron-updater'
 import dbManager from './db'
 import { normalizeMediaFilePath } from './media-path'
+import { createThumbnailBuffer } from './thumbnail'
 
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'])
 
@@ -151,11 +152,7 @@ export function startMainApp() {
             return net.fetch(pathToFileURL(cachePath).toString())
           }
 
-          const sharp = require('sharp')
-          const buffer = await sharp(filePath)
-            .resize(256, 256, { fit: 'cover', position: 'center' })
-            .jpeg({ quality: 80 })
-            .toBuffer()
+          const buffer = await createThumbnailBuffer(filePath)
 
           try {
             await mkdir(cacheDir, { recursive: true })
@@ -164,7 +161,8 @@ export function startMainApp() {
             console.error('[Thumbnail Cache Error]', err)
           }
 
-          return new Response(buffer, {
+          // Node の Response は Buffer をそのまま受け取れる (DOM の型定義とはずれる)
+          return new Response(buffer as unknown as BodyInit, {
             headers: { 'Content-Type': 'image/jpeg' },
           })
         }

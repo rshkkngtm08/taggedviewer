@@ -14,8 +14,10 @@
     "test:coverage": "npm run lint && npm run typecheck && vitest run --coverage",
     "test:watch": "vitest",
     "test:e2e": "npm run lint && npm run typecheck && playwright test",
-    "bench:db": "vitest run --config bench/vitest.bench.config.ts",
-    "bench:launch": "npm run build && playwright test --config bench/playwright.bench.config.ts",
+    "bench:db": "vitest run --config bench/vitest.bench.config.ts db.bench",
+    "bench:thumb": "vitest run --config bench/vitest.bench.config.ts thumbnail.bench",
+    "bench:launch": "npm run build && playwright test --config bench/playwright.bench.config.ts launch.spec",
+    "bench:scroll": "npm run build && playwright test --config bench/playwright.bench.config.ts scroll.spec",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "format": "prettier --write ."
