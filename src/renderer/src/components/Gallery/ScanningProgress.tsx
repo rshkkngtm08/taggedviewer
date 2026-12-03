@@ -1,5 +1,6 @@
 import { Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { etaParts, estimateTaggingRemainingMs } from '../../lib/eta'
 
 interface ScanningProgressProps {
   current: number
@@ -11,6 +12,11 @@ export const ScanningProgress = ({ current, total, phase = 'scanning' }: Scannin
   const { t } = useTranslation()
   const progress = total > 0 ? (current / total) * 100 : 0
   const title = phase === 'tagging' ? t('gallery.tagging') : t('gallery.scanning')
+
+  // タグ付け中は残り枚数と、実測ペース (1 枚約 0.4 秒) からの目安時間を出す
+  const remaining = Math.max(0, total - current)
+  const showEta = phase === 'tagging' && total > 0 && remaining > 0
+  const eta = etaParts(estimateTaggingRemainingMs(remaining))
 
   return (
     <div className="fixed bottom-6 right-6 z-40 animate-in slide-in-from-bottom-10 duration-500">
@@ -34,6 +40,14 @@ export const ScanningProgress = ({ current, total, phase = 'scanning' }: Scannin
               style={{ width: `${progress}%` }}
             />
           </div>
+          {showEta && (
+            <p className="text-[10px] text-gray-400 mt-1.5">
+              {t('gallery.etaLine', {
+                remaining: remaining.toLocaleString(),
+                time: t(eta.key, eta.params),
+              })}
+            </p>
+          )}
         </div>
       </div>
     </div>

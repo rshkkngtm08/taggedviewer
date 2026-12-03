@@ -95,7 +95,11 @@
     "random": "Random",
     "filters": "Filters:",
     "scanning": "Scanning Library",
-    "tagging": "Generating Tags"
+    "tagging": "Generating Tags",
+    "etaLine": "{{remaining}} left · {{time}} to finish",
+    "etaMinutes": "about {{minutes}} min",
+    "etaHours": "about {{hours}} h {{minutes}} min",
+    "etaLessThanMinute": "less than a minute"
   },
   "common": {
     "cancel": "Cancel",
