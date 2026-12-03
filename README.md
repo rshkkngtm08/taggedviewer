@@ -113,6 +113,10 @@ npm run bench:thumb
 npm run bench:launch
 npm run bench:scroll
 npm run bench:tags
+
+# 実在のライブラリで測る (パスは読み取りのみ / アプリ計測は DB を作る)
+BENCH_LIBRARY=<パス> npm run bench:real
+BENCH_LIBRARY=<パス> npm run bench:real:launch
 ```
 
 ---
