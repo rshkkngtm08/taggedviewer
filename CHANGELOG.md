@@ -31,6 +31,9 @@
 
 ### 計測
 
+- タグ生成を CPU 実行にしたときの ONNX Runtime スレッド数を振った。DML の 405 ms/枚が
+  最速で、CPU は既定 435 ms、`intraOpNumThreads` を下げると遅くなる (8 で 564 ms)。
+  CPU 側に伸びしろはなかった
 - 実在ライブラリ用の計測を追加した (`BENCH_LIBRARY=<パス> npm run bench:real` /
   `bench:real:launch`)。実データ 7,433 枚 (PNG 2〜3.6 MB) でスキャン 265 ms、一覧 0 ms、
   サムネイル生成 36 ms/枚 (並列 10.8 ms)。アプリは起動 → 最初のサムネイル 809 ms、
