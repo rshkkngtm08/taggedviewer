@@ -83,14 +83,21 @@ export const useLibraryData = () => {
     )
   }, [])
 
+  // 並べ替えと小文字化はタグ一覧・並び順が変わったときだけ行う。
+  // 検索の 1 文字ごとに 10,000 件を sort / toLowerCase しないための分離
+  const sortedTags = useMemo(() => {
+    const sorted = [...tags].sort((a, b) => {
+      if (tagSort === 'name') return a.name.localeCompare(b.name)
+      return (b.count || 0) - (a.count || 0)
+    })
+    return sorted.map((tag) => ({ tag, lower: tag.name.toLowerCase() }))
+  }, [tags, tagSort])
+
   const filteredTags = useMemo(() => {
-    return tags
-      .filter((t) => t.name.toLowerCase().includes(tagSearchTerm.toLowerCase()))
-      .sort((a, b) => {
-        if (tagSort === 'name') return a.name.localeCompare(b.name)
-        return (b.count || 0) - (a.count || 0)
-      })
-  }, [tags, tagSort, tagSearchTerm])
+    const term = tagSearchTerm.toLowerCase()
+    if (!term) return sortedTags.map((entry) => entry.tag)
+    return sortedTags.filter((entry) => entry.lower.includes(term)).map((entry) => entry.tag)
+  }, [sortedTags, tagSearchTerm])
 
   return {
     images,
