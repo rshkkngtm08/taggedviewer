@@ -95,7 +95,11 @@
     "random": "ランダム",
     "filters": "フィルタ:",
     "scanning": "ライブラリをスキャン中",
-    "tagging": "AIタグを生成中"
+    "tagging": "AIタグを生成中",
+    "etaLine": "残り {{remaining}} 枚 ・ {{time}} で完了",
+    "etaMinutes": "約 {{minutes}} 分",
+    "etaHours": "約 {{hours}} 時間 {{minutes}} 分",
+    "etaLessThanMinute": "1 分未満"
   },
   "common": {
     "cancel": "キャンセル",

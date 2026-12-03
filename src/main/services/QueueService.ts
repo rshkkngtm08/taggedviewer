@@ -33,7 +33,8 @@ export async function processQueue(win: BrowserWindow) {
     if (totalToProcess === 0) return { success: true, count: 0 }
 
     if (!win.isDestroyed()) {
-      win.webContents.send('scan:progress', { total: totalToProcess, current: 0 })
+      // 最初のイベントは image を持たないので、タグ付けだと分かるよう phase を付ける
+      win.webContents.send('scan:progress', { total: totalToProcess, current: 0, phase: 'tagging' })
     }
 
     let processedCount = 0
@@ -61,6 +62,7 @@ export async function processQueue(win: BrowserWindow) {
             current: processedCount,
             image,
             tags: tags.map((t) => ({ name: t })),
+            phase: 'tagging',
           })
         }
       }

@@ -109,7 +109,8 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
    サブディレクトリは 4 並行)
 2. 500 件ずつ `addFilesInBatches` で登録し、`scan:progress` を送る
 3. `processQueue` が未処理画像を単一ワーカーへ `threadCount` 件ずつ同時投入して処理する
-   (設定上の表示は「並列処理数」。ONNX の推論自体はワーカー内で直列)
+   (設定上の表示は「並列処理数」)。進捗は `phase: 'tagging'` 付きの `scan:progress` で送り、
+   UI は残り枚数と 1 枚 400 ms の実測値から完了までの目安時間を出す (`lib/eta.ts`)
 4. `tagger.ts` → `wd14.ts` → UtilityProcess が 448x448 に変換して推論し、スコア 0.35 超のタグを返す
 5. 結果は 10 件ごとに `processImageResultsBulk` でまとめて書き込み、`processed=1` にする
 
