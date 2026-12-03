@@ -9,11 +9,15 @@ import { createHash } from 'crypto'
 import { autoUpdater } from 'electron-updater'
 import dbManager from './db'
 import { normalizeMediaFilePath } from './media-path'
-import { createThumbnailBuffer } from './thumbnail'
+import { ThumbnailService } from './thumbnail-service'
+import { spawnThumbnailWorker } from './thumbnail-worker-host'
 
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'])
 
 let mainWindow: BrowserWindow | null = null
+
+// サムネイル生成はワーカープロセスで行う (起動しない場合はメインプロセスで生成)
+const thumbnailService = new ThumbnailService({ spawn: spawnThumbnailWorker })
 
 /** media:// は DB に登録済みの画像だけを返す */
 function isAllowedMediaPath(filePath: string): boolean {
@@ -49,6 +53,7 @@ export function startMainApp() {
 
   // WAL を確実にチェックポイントする
   app.on('before-quit', () => {
+    thumbnailService.dispose()
     dbManager.close()
   })
 
@@ -152,7 +157,7 @@ export function startMainApp() {
             return net.fetch(pathToFileURL(cachePath).toString())
           }
 
-          const buffer = await createThumbnailBuffer(filePath)
+          const buffer = await thumbnailService.createThumbnail(filePath)
 
           try {
             await mkdir(cacheDir, { recursive: true })

@@ -4,12 +4,13 @@ TaggedViewer の現行構成 (v0.3.0) をまとめる。実装の一次情報は
 
 ## プロセス構成
 
-Electron のメイン・レンダラー・プリロードに加え、推論専用の UtilityProcess で動く。
+Electron のメイン・レンダラー・プリロードに加え、推論とサムネイル生成専用の UtilityProcess で動く。
 
 | プロセス         | 入口                                            | 役割                                           |
 | :--------------- | :---------------------------------------------- | :--------------------------------------------- |
 | メイン           | `src/main/index.ts` → `main-app.ts`             | ウィンドウ、DB、スキャン、IPC、更新確認        |
 | 推論ワーカー     | `src/main/index.ts --worker-mode` → `worker-app.ts` | WD14 の ONNX 推論と画像前処理                  |
+| サムネイルワーカー | `src/main/index.ts --thumbnail-worker` → `thumbnail-worker.ts` | `sharp` による 256px JPEG の生成 |
 | レンダラー       | `src/renderer/src/main.tsx` → `App.tsx`         | React UI                                       |
 | プリロード       | `src/preload/index.ts`                          | `@electron-toolkit/preload` の `electronAPI` を公開 |
 
@@ -19,14 +20,17 @@ Electron のメイン・レンダラー・プリロードに加え、推論専�
   テスト環境では `child_process.fork` にフォールバックする
 - ワーカーは 5 分間アイドルで終了する。モデルは初回に Hugging Face
   (`SmilingWolf/wd-v1-4-convnext-tagger-v2`) から取得する
+- サムネイルワーカーは `src/main/thumbnail-service.ts` が初回要求時に起動し、60 秒アイドルで
+  終了する。起動失敗・異常終了・応答なしのときはメインプロセス内の `sharp` で生成して返す
+  (UI を壊さないためのフォールバック)
 
 ### 画像の表示
 
 独自プロトコル `media://` を使う (`src/main/main-app.ts`)。
 
 - `media://<path>` はファイルをそのまま返す
-- `?size=thumb` は 256x256 の JPEG を返す。`sharp` で生成し、
-  `<userData>/thumbnails/<md5 の先頭 2 文字>/<md5>.jpg` にキャッシュする
+- `?size=thumb` は 256x256 の JPEG を返す。生成はサムネイルワーカーに依頼し
+  (`ThumbnailService`)、`<userData>/thumbnails/<md5 の先頭 2 文字>/<md5>.jpg` にキャッシュする
 - キャッシュキーはファイルパスのみ。同じパスで画像の中身が変わっても古いサムネイルが返る
 
 ## データの置き場所
