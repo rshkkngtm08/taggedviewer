@@ -1,10 +1,10 @@
 import { watch, FSWatcher } from 'chokidar'
 import { BrowserWindow } from 'electron'
-import { insertImagesBulk, deleteImageByPath } from '../db'
-import { processQueue } from './QueueService'
+import { promises as fs } from 'fs'
 import { extname } from 'path'
-
-const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'])
+import { insertImagesBulk, deleteImagesBulkByPaths } from '../db'
+import { IMAGE_EXTENSIONS } from '../scanner'
+import { processQueue } from './QueueService'
 
 class WatcherService {
   private watcher: FSWatcher | null = null
@@ -22,7 +22,7 @@ class WatcherService {
     console.log(`[Watcher] Starting watch on ${dirPath}`)
 
     this.watcher = watch(dirPath, {
-      ignored: /(^|[\/\\])\../, // ignore dotfiles
+      ignored: /(^|[\\/\\\\])\../, // ignore dotfiles
       persistent: true,
       ignoreInitial: true,
       awaitWriteFinish: {
@@ -50,7 +50,6 @@ class WatcherService {
   }
 
   private queueAction(action: 'add' | 'remove', filepath: string) {
-    // Basic filter
     if (!this.isImage(filepath)) return
 
     if (action === 'add') {
@@ -76,22 +75,26 @@ class WatcherService {
     try {
       if (removed.length > 0) {
         console.log(`[Watcher] Processing ${removed.length} removed files`)
-        for (const path of removed) {
-          await deleteImageByPath.run({ filepath: path })
-        }
+        await deleteImagesBulkByPaths.run(removed)
       }
 
       if (added.length > 0) {
         console.log(`[Watcher] Processing ${added.length} added files`)
-        await insertImagesBulk.run(added)
+        const mtimes: Record<string, string> = {}
+        for (const filepath of added) {
+          try {
+            mtimes[filepath] = (await fs.stat(filepath)).mtime.toISOString()
+          } catch {
+            // 消えていれば DB 側で除外される
+          }
+        }
+        await insertImagesBulk.run(added, mtimes)
       }
 
       if (this.mainWindow && !this.mainWindow.isDestroyed()) {
-        // Just reload the grid or notify
-        this.mainWindow.webContents.send('scan:complete') // Or a specific event?
+        this.mainWindow.webContents.send('scan:complete')
 
         if (added.length > 0) {
-          // Trigger processing for new files
           processQueue(this.mainWindow)
         }
       }

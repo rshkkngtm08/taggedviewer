@@ -6,11 +6,15 @@ import { UpdateStatus } from '../../hooks/useIpc'
 interface UpdateNotificationProps {
   updateStatus: UpdateStatus
   onDismiss: () => void
+  onDownload?: () => void
+  onInstall?: () => void
 }
 
 export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
   updateStatus,
   onDismiss,
+  onDownload,
+  onInstall,
 }) => {
   const { t } = useTranslation()
   const [showNotes, setShowNotes] = useState(false)
@@ -21,11 +25,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
 
   const handleOpenRelease = () => {
     const url = updateStatus.htmlUrl || 'https://github.com/yoctoseconds-i/taggedviewer/releases'
-    if ((window as any).electron?.shell) {
-      ;(window as any).electron.shell.openExternal(url)
-    } else {
-      window.open(url, '_blank')
-    }
+    window.api.openExternal(url).catch(() => window.open(url, '_blank'))
   }
 
   return (
@@ -81,6 +81,20 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
             >
               <span>{t('settings.updateBanner.viewRelease')}</span>
               <ExternalLink className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              onClick={() => (updateStatus.downloaded ? onInstall?.() : onDownload?.())}
+              disabled={updateStatus.downloading}
+              className="px-3 py-1 text-xs font-bold bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-white rounded-md shadow-md shadow-emerald-500/20 transition-all flex items-center gap-1.5 active:scale-95"
+            >
+              {updateStatus.downloaded
+                ? t('settings.updateBanner.restart')
+                : updateStatus.downloading
+                  ? t('settings.updateBanner.downloading', {
+                      percent: Math.round(updateStatus.downloadPercent ?? 0),
+                    })
+                  : t('settings.updateBanner.download')}
             </button>
 
             <button

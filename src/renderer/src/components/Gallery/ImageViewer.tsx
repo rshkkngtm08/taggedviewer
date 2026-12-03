@@ -2,6 +2,9 @@ import { X, FolderOpen, Star, ChevronLeft, ChevronRight, Info, Copy } from 'luci
 import { Image as ImageType, Tag } from '../../types'
 import { useTranslation } from 'react-i18next'
 import { useState, useEffect, useRef } from 'react'
+import { mediaUrl } from '../../lib/media'
+import { useImageMetadata } from '../../hooks/useImageMetadata'
+import { isTypingTarget } from '../../lib/keyboard'
 
 interface ImageViewerProps {
   image: ImageType
@@ -28,7 +31,7 @@ export const ImageViewer = ({
   const [isDetailVisible, setIsDetailVisible] = useState(false)
   const [isControlsVisible, setIsControlsVisible] = useState(true)
   const [showPromptModal, setShowPromptModal] = useState(false)
-  const [metadata, setMetadata] = useState<any>(null)
+  const metadata = useImageMetadata(image.filepath)
   const controlsTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
   useEffect(() => {
@@ -41,12 +44,7 @@ export const ImageViewer = ({
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        document.activeElement?.tagName === 'INPUT' ||
-        document.activeElement?.tagName === 'TEXTAREA'
-      ) {
-        return
-      }
+      if (isTypingTarget(document.activeElement)) return
       if (e.key === 'Escape') onClose()
       if (e.key === 'ArrowLeft' && onPrev) onPrev()
       if (e.key === 'ArrowRight' && onNext) onNext()
@@ -61,15 +59,6 @@ export const ImageViewer = ({
     }
   }, [onClose, onPrev, onNext])
 
-  useEffect(() => {
-    const fetchMetadata = async () => {
-      // @ts-ignore
-      const meta = await window.electron.ipcRenderer.invoke('image:getMetadata', image.filepath)
-      setMetadata(meta)
-    }
-    fetchMetadata()
-  }, [image.filepath])
-
   return (
     <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex animate-in fade-in duration-300">
       {/* Navigation Arrows */}
@@ -82,7 +71,7 @@ export const ImageViewer = ({
           className={`fixed left-4 top-1/2 -translate-y-1/2 z-[60] p-4 bg-black/20 hover:bg-black/40 text-white rounded-full transition-all duration-300 ${
             isControlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
-          aria-label="Previous image"
+          aria-label={t('viewer.prev')}
           title={t('viewer.prev')}
         >
           <ChevronLeft className="w-8 h-8" />
@@ -98,7 +87,7 @@ export const ImageViewer = ({
           className={`fixed right-4 top-1/2 -translate-y-1/2 z-[60] p-4 bg-black/20 hover:bg-black/40 text-white rounded-full transition-all duration-300 ${
             isControlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
           } ${isDetailVisible ? 'mr-80' : ''}`}
-          aria-label="Next image"
+          aria-label={t('viewer.next')}
           title={t('viewer.next')}
         >
           <ChevronRight className="w-8 h-8" />
@@ -112,7 +101,7 @@ export const ImageViewer = ({
       >
         <img
           key={image.filepath}
-          src={`media://${encodeURI(image.filepath.replace(/\\/g, '/'))}`}
+          src={mediaUrl(image.filepath)}
           className="max-h-full max-w-full object-contain shadow-2xl rounded-lg animate-in zoom-in-95 duration-500"
           alt=""
           onClick={(e) => e.stopPropagation()}
@@ -124,7 +113,7 @@ export const ImageViewer = ({
           className={`absolute top-6 left-6 p-2 bg-gray-900/50 hover:bg-gray-800 border border-gray-800 rounded-full text-white transition-all hover:rotate-90 active:scale-95 z-[60] ${
             isControlsVisible ? 'opacity-100' : 'opacity-0'
           }`}
-          aria-label="Close viewer"
+          aria-label={t('viewer.close')}
           title={t('viewer.close')}
         >
           <X className="w-6 h-6" />
@@ -140,7 +129,7 @@ export const ImageViewer = ({
             className={`absolute bottom-6 right-6 p-3 bg-indigo-600/50 hover:bg-indigo-600 text-white rounded-full transition-all z-[60] ${
               isControlsVisible ? 'opacity-100' : 'opacity-0'
             }`}
-            aria-label="Show info"
+            aria-label={t('viewer.fileInfo')}
             title={t('viewer.fileInfo')}
           >
             <Info className="w-6 h-6" />
@@ -252,7 +241,7 @@ export const ImageViewer = ({
 
             <div className="flex-1 overflow-y-auto custom-scrollbar bg-black/50 rounded-xl p-4 border border-white/5">
               <div className="text-gray-300 text-sm font-mono leading-relaxed space-y-4">
-                {Object.entries(metadata.text).map(([key, value]) => (
+                {Object.entries(metadata?.text ?? {}).map(([key, value]) => (
                   <div key={key} className="group">
                     <div className="text-[10px] font-black text-indigo-500 uppercase tracking-widest mb-1 opacity-70">
                       {key}
@@ -270,7 +259,7 @@ export const ImageViewer = ({
             <div className="mt-6 flex justify-end gap-3">
               <button
                 onClick={() => {
-                  const textToCopy = Object.entries(metadata.text)
+                  const textToCopy = Object.entries(metadata?.text ?? {})
                     .map(([key, value]) => {
                       const formattedValue =
                         typeof value === 'string'
@@ -284,7 +273,7 @@ export const ImageViewer = ({
                 className="flex items-center gap-2 px-4 py-2 bg-white/5 hover:bg-white/10 text-white rounded-xl text-sm transition-all"
               >
                 <Copy className="w-4 h-4" />
-                Copy
+                {t('common.copy')}
               </button>
               <button
                 onClick={() => setShowPromptModal(false)}

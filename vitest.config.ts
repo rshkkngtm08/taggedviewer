@@ -13,7 +13,7 @@ export default defineConfig({
       'src/main/**/*.{test,spec}.ts',
       'tests/**/*.{test,spec}.ts',
     ],
-    exclude: ['**/node_modules/**', '**/dist/**', '**/out/**', 'tests/**'],
+    exclude: ['**/node_modules/**', '**/dist/**', '**/out/**', 'tests/e2e/**'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],

@@ -1,18 +1,65 @@
 import { app, shell, BrowserWindow, protocol, net } from 'electron'
-import { join, normalize } from 'path'
+import { join, extname } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { setupIPC } from './ipc'
 import { pathToFileURL } from 'url'
-import { existsSync, mkdirSync, writeFileSync } from 'fs'
+import { existsSync } from 'fs'
+import { mkdir, writeFile } from 'fs/promises'
 import { createHash } from 'crypto'
 import { autoUpdater } from 'electron-updater'
+import dbManager from './db'
+import { normalizeMediaFilePath } from './media-path'
+import { ThumbnailService } from './thumbnail-service'
+import { spawnThumbnailWorker } from './thumbnail-worker-host'
+import { createOsThumbnailBuffer, getThumbnailQuality } from './thumbnail-os'
+
+const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'])
+
+let mainWindow: BrowserWindow | null = null
+
+// サムネイル生成はワーカープロセスで行う (起動しない場合はメインプロセスで生成)
+const thumbnailService = new ThumbnailService({ spawn: spawnThumbnailWorker })
+
+/** media:// は DB に登録済みの画像だけを返す */
+function isAllowedMediaPath(filePath: string): boolean {
+  if (!IMAGE_EXTENSIONS.has(extname(filePath).toLowerCase())) return false
+  if (!dbManager.isOpen()) return false
+  try {
+    return !!dbManager.db.prepare('SELECT 1 FROM images WHERE filepath = ?').get(filePath)
+  } catch {
+    return false
+  }
+}
 
 export function startMainApp() {
+  // 同じライブラリ DB を複数プロセスで開かないようにする
+  if (!app.requestSingleInstanceLock()) {
+    app.quit()
+    return
+  }
+
   // Configure autoUpdater
   autoUpdater.autoDownload = false
 
+  // 本番ビルドでは詳細ログを止める (TAGGEDVIEWER_DEBUG=1 で有効)
+  if (app.isPackaged && process.env.TAGGEDVIEWER_DEBUG !== '1') {
+    console.log = () => {}
+  }
+
+  app.on('second-instance', () => {
+    if (!mainWindow) return
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.focus()
+  })
+
+  // WAL を確実にチェックポイントする
+  app.on('before-quit', () => {
+    thumbnailService.dispose()
+    dbManager.close()
+  })
+
   function createWindow(): void {
-    const mainWindow = new BrowserWindow({
+    mainWindow = new BrowserWindow({
       width: 900,
       height: 670,
       show: false,
@@ -23,34 +70,49 @@ export function startMainApp() {
         contextIsolation: true,
       },
     })
+    const win = mainWindow
 
-    setupIPC(mainWindow)
+    setupIPC(win)
 
     autoUpdater.on('update-available', (info) => {
-      mainWindow.webContents.send('app:update-available', info)
+      if (!win.isDestroyed()) win.webContents.send('app:update-available', info)
     })
 
     autoUpdater.on('update-not-available', () => {
-      mainWindow.webContents.send('app:update-not-available')
+      if (!win.isDestroyed()) win.webContents.send('app:update-not-available')
+    })
+
+    autoUpdater.on('download-progress', (progress) => {
+      if (!win.isDestroyed()) win.webContents.send('app:download-progress', progress.percent)
+    })
+
+    autoUpdater.on('update-downloaded', (info) => {
+      if (!win.isDestroyed()) win.webContents.send('app:update-downloaded', info)
     })
 
     if (app.isPackaged) {
       autoUpdater.checkForUpdatesAndNotify()
     }
 
-    mainWindow.on('ready-to-show', () => {
-      mainWindow.show()
+    win.on('ready-to-show', () => {
+      win.show()
     })
 
-    mainWindow.webContents.setWindowOpenHandler((details) => {
-      shell.openExternal(details.url)
+    win.on('closed', () => {
+      mainWindow = null
+    })
+
+    win.webContents.setWindowOpenHandler((details) => {
+      if (details.url.startsWith('https://') || details.url.startsWith('http://')) {
+        shell.openExternal(details.url)
+      }
       return { action: 'deny' }
     })
 
     if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-      mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+      win.loadURL(process.env['ELECTRON_RENDERER_URL'])
     } else {
-      mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+      win.loadFile(join(__dirname, '../renderer/index.html'))
     }
   }
 
@@ -76,17 +138,16 @@ export function startMainApp() {
           filePath = p
         }
 
-        if (process.platform === 'win32') {
-          if (filePath.startsWith('/') && !filePath.startsWith('//')) {
-            filePath = filePath.slice(1)
-          }
-          filePath = normalize(filePath)
-        }
-        filePath = filePath.normalize('NFC')
+        filePath = normalizeMediaFilePath(filePath)
 
-        if (!existsSync(filePath)) {
+        const nfcPath = filePath.normalize('NFC')
+        if (!existsSync(nfcPath)) {
           return new Response('File not found', { status: 404 })
         }
+        if (!isAllowedMediaPath(filePath) && !isAllowedMediaPath(nfcPath)) {
+          return new Response('Forbidden', { status: 403 })
+        }
+        filePath = nfcPath
 
         if (size === 'thumb') {
           const hash = createHash('md5').update(filePath).digest('hex')
@@ -97,20 +158,21 @@ export function startMainApp() {
             return net.fetch(pathToFileURL(cachePath).toString())
           }
 
-          const sharp = require('sharp')
-          const buffer = await sharp(filePath)
-            .resize(256, 256, { fit: 'cover', position: 'center' })
-            .jpeg({ quality: 80 })
-            .toBuffer()
+          // 高速生成 (既定) は OS のサムネイル生成を使う (sharp より 1.7 倍速い)。
+          // 高画質の設定・使えない環境・失敗時はワーカー (sharp) に任せる
+          const buffer =
+            (getThumbnailQuality() === 'fast' ? await createOsThumbnailBuffer(filePath) : null) ??
+            (await thumbnailService.createThumbnail(filePath))
 
           try {
-            mkdirSync(cacheDir, { recursive: true })
-            writeFileSync(cachePath, buffer)
+            await mkdir(cacheDir, { recursive: true })
+            await writeFile(cachePath, buffer)
           } catch (err) {
             console.error('[Thumbnail Cache Error]', err)
           }
 
-          return new Response(buffer, {
+          // Node の Response は Buffer をそのまま受け取れる (DOM の型定義とはずれる)
+          return new Response(buffer as unknown as BodyInit, {
             headers: { 'Content-Type': 'image/jpeg' },
           })
         }
@@ -122,7 +184,7 @@ export function startMainApp() {
       }
     })
 
-    electronApp.setAppUserModelId('com.electron')
+    electronApp.setAppUserModelId('com.antigravity.taggedviewer')
     app.on('browser-window-created', (_, window) => {
       optimizer.watchWindowShortcuts(window)
     })

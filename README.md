@@ -17,8 +17,8 @@
 
 ### 1. 🤖 完全ローカル AI 自動タグ付け (WD14 Tagger)
 
-- **プライバシー完全重視**: 外部 API やクラウドを使わず、PC ローカル上で ONNX Runtime (WD14 ViT V2) を実行。
-- **マルチスレッド調整**: ご使用の PC スペックに合わせてスレッド数を自由調整（シングル〜アグレッシブ高速スキャン）。
+- **プライバシー完全重視**: 外部 API やクラウドを使わず、PC ローカル上で ONNX Runtime (WD14 Tagger / ConvNeXt) を実行。
+- **並列処理数の調整**: ご使用の PC スペックに合わせて、推論ワーカーへ同時に投入する処理数を調整（省電力〜高速スキャン）。
 
 ### 2. 📝 AI 生成プロンプトの自動抽出 (PNG Info)
 
@@ -27,7 +27,7 @@
 ### 3. 🔍 超高速タグ検索 ＆ タググループ
 
 - アニメ特徴・ポーズ・背景など、お好みのタグをまとめた**「カスタムタググループ」**を作成可能。
-- お気に入りタグのピン留め、非表示タグのフィルタリング、高速 AND/OR 検索に対応。
+- お気に入りタグのピン留め、非表示タグのフィルタリング、高速 AND 検索に対応。
 
 ### 4. 🎬 ダイナミック Lightbox ＆ スライドショー
 
@@ -52,7 +52,7 @@
 
 ```bash
 # リポジトリのクローン
-git clone https://github.com/yoctoseconds/taggedviewer.git
+git clone https://github.com/yoctoseconds-i/taggedviewer.git
 cd taggedviewer
 
 # 依存関係のインストール
@@ -74,13 +74,24 @@ npm run dist
 
 ## 🛠️ 技術スタック
 
-| レイヤー                  | 使用技術 / ライブリ                              |
+| レイヤー                  | 使用技術 / ライブラリ                            |
 | :------------------------ | :----------------------------------------------- |
 | **Frontend**              | React, Tailwind CSS, Lucide Icons, react-i18next |
 | **Desktop Shell**         | Electron, Vite, electron-vite                    |
-| **AI / Machine Learning** | ONNX Runtime (WD14 ViT V2 Model)                 |
-| **Database / Metadata**   | SQLite / LowDB                                   |
-| **Image Processing**      | Jimp                                             |
+| **AI / Machine Learning** | ONNX Runtime (WD14 Tagger / ConvNeXt Model)       |
+| **Database / Metadata**   | SQLite (better-sqlite3)                          |
+| **Image Processing**      | sharp                                            |
+
+---
+
+## 📚 ドキュメント
+
+- 構成・DB・IPC: [docs/architecture.md](docs/architecture.md)
+- 起動高速化の仕様: [docs/performance.md](docs/performance.md)
+- 開発時の落とし穴: [docs/pitfalls.md](docs/pitfalls.md)
+- 変更履歴: [CHANGELOG.md](CHANGELOG.md)
+- 未完了の作業: [TODO.md](TODO.md)
+- 紹介ページ用の素材: [docs/showcase.md](docs/showcase.md)
 
 ---
 
@@ -95,6 +106,17 @@ npm run test:unit
 
 # E2Eテスト (Playwright)
 npm run test:e2e
+
+# パフォーマンス計測 (合成ライブラリ、実データは使わない)
+npm run bench:db
+npm run bench:thumb
+npm run bench:launch
+npm run bench:scroll
+npm run bench:tags
+
+# 実在のライブラリで測る (パスは読み取りのみ / アプリ計測は DB を作る)
+BENCH_LIBRARY=<パス> npm run bench:real
+BENCH_LIBRARY=<パス> npm run bench:real:launch
 ```
 
 ---

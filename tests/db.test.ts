@@ -1,5 +1,7 @@
+// @vitest-environment node
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import { join } from 'path'
+import { tmpdir } from 'os'
 import { rmSync, existsSync } from 'fs'
 
 // Mock Electron's app.getPath before importing db
@@ -23,7 +25,7 @@ import dbManager, {
 } from '../src/main/db'
 
 describe('Database Phase 1 Performance & Query Tests', () => {
-  const testLibPath = join(process.cwd(), 'out', 'test-lib-phase1')
+  const testLibPath = join(tmpdir(), `taggedviewer-db-${process.pid}`)
 
   beforeAll(() => {
     if (existsSync(testLibPath)) {

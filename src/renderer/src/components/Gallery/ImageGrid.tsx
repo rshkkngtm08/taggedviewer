@@ -2,6 +2,9 @@ import { ImageIcon } from 'lucide-react'
 import { Image as ImageType } from '../../types'
 import { VirtuosoGrid } from 'react-virtuoso'
 import { forwardRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import { mediaUrl } from '../../lib/media'
+import { startDrag } from '../../lib/ipc'
 
 interface ImageGridProps {
   images: ImageType[]
@@ -28,10 +31,11 @@ const ItemContainer = ({ children, ...props }: any) => (
 )
 
 export const ImageGrid = ({ images, onImageClick, loadMore, hasMore }: ImageGridProps) => {
+  const { t } = useTranslation()
+
   const handleDragStart = (e: React.DragEvent, filepath: string) => {
     e.preventDefault()
-    // @ts-ignore
-    window.electron.ipcRenderer.send('ondragstart', filepath)
+    startDrag(filepath)
   }
 
   if (images.length === 0) {
@@ -41,8 +45,8 @@ export const ImageGrid = ({ images, onImageClick, loadMore, hasMore }: ImageGrid
           <ImageIcon className="w-12 h-12 text-gray-700" />
         </div>
         <div className="text-center">
-          <p className="text-sm font-medium text-gray-500">No images found</p>
-          <p className="text-xs text-gray-600 mt-1">Try selecting a different tag or folder</p>
+          <p className="text-sm font-medium text-gray-500">{t('gallery.noImages')}</p>
+          <p className="text-xs text-gray-600 mt-1">{t('gallery.noImagesHint')}</p>
         </div>
       </div>
     )
@@ -72,7 +76,7 @@ export const ImageGrid = ({ images, onImageClick, loadMore, hasMore }: ImageGrid
             className="w-full h-full relative group bg-gray-900 rounded-xl overflow-hidden cursor-pointer border border-gray-800 hover:border-indigo-500/50 shadow-lg hover:shadow-indigo-500/10 transition-all duration-300 active:scale-95"
           >
             <img
-              src={`media://${encodeURI(img.filepath.replace(/\\/g, '/'))}?size=thumb`}
+              src={mediaUrl(img.filepath, 'thumb')}
               alt=""
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
               loading="lazy"

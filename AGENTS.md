@@ -1,67 +1,103 @@
 # AGENTS.md
 
-このドキュメントは、`taggedviewer` の開発に携わるエージェントおよび開発者のための規約、ワークフロー、および重要な注意点をまとめたものです。
+## 上位ルール (ワークスペース共通)
+
+このプロジェクトは `F:\codes\freebuff` 配下にある。作業開始前に `../AGENTS.md`
+(ワークスペース共通ルール) を必ず読み、従う。
+
+- ファイルツールがプロジェクト外を読めない場合は、ターミナルで `cat ../AGENTS.md` を実行して読む
+- 共通ルールの範囲: 出力言語・原始人モード・ファイル編集の作法・長時間コマンドの待ち方・TDD・履歴と現状の分離・新規プロジェクト手順・共有ナレッジ
+- 競合時: ワークスペース共通の規約は共通ルールが優先。プロジェクト固有の実務 (検証コマンド・構成・引き継ぎ) は本文書が優先
 
 ## プロジェクト概要
 
-`taggedviewer` は、ローカルLLMを用いたタグ付け機能を持つElectronベースの画像ビューアです。フロントエンドにはReact、データストレージにはSQLiteを使用しています。
+`taggedviewer` はローカル AI (WD14 Tagger / ONNX Runtime) で画像を自動タグ付けする
+Electron 製の画像ビューア。画像は外部へ送信しない。ライブラリ (フォルダ) ごとに
+`.taggedviewer/taggedviewer.sqlite` を持つ。
 
-## ワークフロー
+- 構成・DB・IPC の全体像: `docs/architecture.md`
+- 起動高速化の設計と現状: `docs/performance.md`
+- 開発時の落とし穴: `docs/pitfalls.md`
+- 紹介ページ用の素材: `docs/showcase.md`
 
-### テストとLint
+## 検証コマンド
 
-- **Linting**: ESLintとPrettierを使用して厳格なLintを行っています。
-  - `npm run lint`: エラーチェックを実行します。
-  - `npm run lint -- --fix`: フォーマットの問題を自動修正します。
-  - **重要**: `npm run lint` は、テストコマンド（`test:unit`, `test:e2e`）の前に自動的に実行されます。これをバイパスしないでください。
-  - Prettierのエラーが発生した場合は、先に `npm run format` を実行してください。
+```bash
+npm run lint        # ESLint + Prettier (--max-warnings 0)
+npm run typecheck   # tsc --noEmit
+npm run test:unit   # lint + typecheck + vitest
+npm run build       # typecheck + electron-vite build
+npm run test:e2e    # lint + typecheck + Playwright (out/ のビルドが必要)
+npm run bench:db    # DB・スキャン・クエリの計測 (合成ライブラリ、1,000 / 10,000 枚)
+npm run bench:thumb # サムネイル生成 (sharp) の 1 枚あたりと並列時
+npm run bench:launch # build + 起動〜最初のサムネイルの計測 (10,000 枚)
+npm run bench:scroll # build + グリッドをスクロールしたときのフレーム時間
+npm run bench:tags   # build + 10,000 タグでのサイドバー描画・検索・クリック応答
+BENCH_LIBRARY=<パス> npm run bench:real         # 実在ライブラリの走査とサムネイル (読むだけ)
+BENCH_LIBRARY=<パス> npm run bench:real:launch  # 実在ライブラリをアプリで開いて計測
+npm run dist        # build + electron-builder (Windows)
+```
 
-- **単体テスト (Unit Tests)**:
-  - `npm run test:unit` (Vitestを使用) を実行します。
-  - テストファイルはソースファイルと同じ場所に配置されています（例：`App.test.tsx`）。
-  - **ポリシー**: 変更や機能追加を行う際は、適切にテストを用意してください。また、修正した箇所のテストカバレッジを向上させるよう努めてください。
-  - コンポーネントを変更した際は、関連するテストが通ることを確認してください。
-
-- **E2Eテスト**:
-  - `npm run test:e2e` (Playwrightを使用) を実行します。
-  - ビルドに依存するテストがある場合、実行前にアプリケーションが正しくビルドされていることを確認してください。
-
-### ビルド
-
-- **開発モード**: `npm run dev` でElectron + Viteの開発サーバーを起動します。
-- **本番ビルド**: `npm run dist` でWindows用の実行可能ファイルをビルドします。
-  - **注意**: `npm run dist` は内部で `npm run build` を実行します。
+- `test:unit` / `test:e2e` は内部で lint と typecheck を実行する。個別に飛ばさない
+- 実モデル推論と `out/` を使う `integrity.test.ts` は既定で skip。`RUN_INTEGRITY=1` で有効になる
+- 時間のかかるコマンドは親ルール「長時間コマンドの待ち方」に従う (BACKGROUND + ログ)
+- E2E は `tests/e2e/fixtures.ts` が作る一時ライブラリと一時 `userData` で起動する。
+  実ユーザーのライブラリ・設定は変更しない。Windows の起動には実 `electron.exe` を使う
+- CI (`.github/workflows/ci.yml`) は lint → build → `npm run test` の順。警告 1 件でも失敗する
 
 ## コード規約
 
-### 命名規則
+### 命名
 
-- **ファイル**: ReactコンポーネントはPascalCase（`ImageGrid.tsx`）、ユーティリティ/フックはcamelCase（`useIpc.ts`）、設定ファイルはkebab-case。
-- **変数/関数**: camelCase。
-- **インターフェース/型**: PascalCase。
+- React コンポーネント: PascalCase (`ImageGrid.tsx`)
+- フック・ユーティリティ: camelCase (`useIpc.ts`)
+- 設定ファイル: kebab-case
+- 変数・関数: camelCase、型・インターフェース: PascalCase
 
-### 構造
+### 配置
 
-- `src/main`: Electronメインプロセスのコード。
-- `src/preload`: Electronプリロードスクリプト。
-- `src/renderer`: Reactフロントエンドコード。
-  - `components`: 再利用可能なUIコンポーネント。
-  - `hooks`: カスタムReactフック。
-  - `i18n.ts`: 国際化設定。
+- `src/main`: Electron メインプロセス (DB、スキャン、IPC、推論ワーカー)
+- `src/preload`: contextBridge
+- `src/renderer/src`: React UI (`components`、`hooks`、`locales`、`i18n.ts`)
 
-## 開発上の注意点
+## 開発ルール
 
-- **IPC**: メインプロセスとレンダラープロセスの通信は `ipcRenderer.invoke` で行われます。
-  - レンダラー側の抽象化については `src/renderer/src/hooks/useIpc.ts` を参照してください。
-  - メイン側のハンドラについては `src/main/ipc.ts` （または類似ファイル）を参照してください。
-- **データベース**: 画像のメタデータとタグの保存にはSQLiteを使用しています。スキーマの変更は慎重に行ってください（現在は `src/main/db.ts` で管理）。
-- **国際化 (I18n)**: ユーザー向けの文字列はすべて `react-i18next` を使用して国際化する必要があります。
-  - 翻訳キーは `src/renderer/src/i18n.ts` （またはロードされるリソース）にあります。
+- **TDD**: 新機能・不具合修正はテストを先に書く。既存テストの削除・assert 緩和・skip で通さない
+- **IPC**: レンダラーからは `src/renderer/src/lib/ipc.ts` の型付きクライアントを経由する。
+  チャンネルを増やすときは `src/main/ipc.ts` と `lib/ipc.ts` の両方に追加する。
+  一覧は `docs/architecture.md`。ハンドラ登録は `setupIPC` で 1 回だけ行う
+- **DB**: スキーマ変更は `src/main/db/schema.ts` の `initSchema` に追加する。既存ライブラリを
+  壊さない (`CREATE IF NOT EXISTS` と後方互換を保つ)。クエリは `db/queries.ts` に置き、
+  タグを書き換えたら `invalidateTagsCache()` を呼ぶ
+- **i18n**: ユーザー向け文字列は `react-i18next` 経由。`src/renderer/src/locales/ja.json` と
+  `en.json` の両方にキーを追加する
+- **Effect 内の非同期処理**: `useEffect` 内は自己実行非同期関数か、依存を明示したコールバックで書く
+- **ネイティブモジュール**: `better-sqlite3` / `sharp` / `onnxruntime-node` は Vite の external と
+  `electron-builder.yml` の `asarUnpack` の両方に登録が必要 (`docs/pitfalls.md`)
 
-## よくある落とし穴
+## 現在の状況と引き継ぎ
 
-- **CIでのLint**: CIはLintの警告やエラーが一つでもあると失敗します（`--max-warnings 0`）。必ずローカルで問題を解決してください。
-- **Effect内のAsync/Await**: `useEffect` 内では、自己実行非同期関数を適切に使用してください。
-- **Prettier**: "Delete CR" や奇妙なフォーマットエラーが発生した場合は、`npm run lint -- --fix` または `npm run format` を実行してください。
-- **SQLite LIKE句とWindowsパス**: Windows環境のパス（バックスラッシュを含む）をSQLiteの `LIKE` 句で検索する場合、`ESCAPE` 指定子を使用する際はバックスラッシュ自体もエスケープする必要があります。
-  - 例: `filepath LIKE ? ESCAPE '\'` を使う場合、検索パターンの `\` を `\\` に置換する必要があります。これを怠ると、Windowsのパス区切り文字がエスケープ文字として誤認され、検索に失敗します。
+最終更新: 2026-12-02
+
+- バージョン 0.3.0 (2026-11-13、タグ `v0.3.0`)。Antigravity から
+  `F:\codes\freebuff\taggedviewer` へ移設済み
+- 動くもの: ライブラリ選択・切替、スキャン (Dirent + 並行 stat)、WD14 タグ付け (UtilityProcess)、
+  タグ AND 検索、タググループ、お気に入り・非表示、Lightbox、スライドショー、自動同期
+  (chokidar)、手動同期・再構築、PNG メタデータ表示、更新通知、i18n (ja/en)
+- 起動高速化 Phase 1〜3 は実装済み (`docs/performance.md`)。実測値は未記録
+- DB テスト (`tests/db*.test.ts`) は `npm run test:unit` と CI の対象。各テストは
+  `os.tmpdir()` のライブラリへ接続してから実行する (`docs/pitfalls.md`)
+- 2026-12-02 の監査で挙げた項目は実装済み: preload の `shell` 公開、i18n キー補完、
+  `media://` の許可制、単一インスタンス化、DB モジュール分割とステートメントキャッシュ、
+  `db.ts` の N+1 解消、スキャンの並列化、IPC 型付きクライアント、App のフック分割、
+  自動アップデートのダウンロード・適用 (`app:downloadUpdate` / `app:installUpdate`)
+- 残り: `TODO.md` 参照。自動アップデートはパッケージ版での実機確認が必要
+- 本番ビルドでは main / worker の詳細ログを止める。`TAGGEDVIEWER_DEBUG=1` で有効
+- 次の一手: `TODO.md` の「パフォーマンス」節。計測基盤は `bench/` にあり、実測値は
+  `docs/performance.md`。DB・スキャンは 10,000 枚で十分速く、残りは UI 側 (スクロールと
+  サムネイル生成)。拡張子ソートは `images.extension` (生成列) + 索引、タグ絞り込みの
+  総件数は一覧クエリの `total` に同梱済み。DB・スキャン変更時は `npm run test:unit` と
+  E2E の両方を確認する
+- E2E は 3 本 (画像読込・手動同期・お気に入り) が約 6 秒で通る。実データは触らない
+- 触るときの注意: ライブラリ DB はユーザーデータ。`clear` / `rescan` 系の破壊範囲を確認する。
+  Electron は CVE 対応で更新されているため、勝手にバージョンを下げない

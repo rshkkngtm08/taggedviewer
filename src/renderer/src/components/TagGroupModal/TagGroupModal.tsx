@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { X, Search, Check, Plus, Tag as TagIcon, Trash2 } from 'lucide-react'
 import { Tag, TagGroup } from '../../types'
 import { useTranslation } from 'react-i18next'
@@ -26,42 +26,18 @@ export const TagGroupModal = ({
   const [name, setName] = useState('')
   const [selectedTagIds, setSelectedTagIds] = useState<Set<number>>(new Set())
   const [searchTerm, setSearchTerm] = useState('')
-  const hasInitialized = useRef(false)
 
+  // 開いたタイミングで編集対象または現在の選択から初期化する
   useEffect(() => {
-    if (isOpen) {
-      if (groupToEdit) {
-        setName(groupToEdit.name)
-        setSelectedTagIds(new Set(groupToEdit.tags.map((t) => t.id)))
-      } else {
-        // Initializing with empty state for new group
-        setName('')
-      }
-    }
-  }, [isOpen, groupToEdit, setName, setSelectedTagIds]) // Only run when isOpen or groupToEdit changes
-
-  useEffect(() => {
-    if (isOpen && !groupToEdit && name === '' && selectedTagIds.size === 0) {
+    if (!isOpen) return
+    if (groupToEdit) {
+      setName(groupToEdit.name)
+      setSelectedTagIds(new Set(groupToEdit.tags.map((t) => t.id)))
+    } else {
+      setName('')
       setSelectedTagIds(new Set(initialTags.map((t) => t.id)))
     }
-  }, [isOpen, initialTags, groupToEdit, name, selectedTagIds.size, setSelectedTagIds])
-
-  useEffect(() => {
-    if (isOpen) {
-      if (!hasInitialized.current) {
-        if (groupToEdit) {
-          setName(groupToEdit.name)
-          setSelectedTagIds(new Set(groupToEdit.tags.map((t) => t.id)))
-        } else {
-          setName('')
-          setSelectedTagIds(new Set(initialTags.map((t) => t.id)))
-        }
-        setSearchTerm('')
-        hasInitialized.current = true
-      }
-    } else {
-      hasInitialized.current = false
-    }
+    setSearchTerm('')
   }, [isOpen, groupToEdit, initialTags])
 
   const filteredTags = useMemo(() => {

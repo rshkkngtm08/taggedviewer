@@ -14,3 +14,4 @@ test-results/
 lint_errors.txt
 *.sqlite
 *.sqlite-journal
+temp/
