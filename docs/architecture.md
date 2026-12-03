@@ -68,7 +68,8 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
 | `tag_groups`     | `id`, `name` (UNIQUE)                                                            |
 | `tag_group_tags` | `group_id`, `tag_id`                                                             |
 
-- 設定キー: `threadCount`、`language`、`libraryPath`、`watchEnabled`
+- 設定キー: `threadCount`、`language`、`libraryPath`、`watchEnabled`、`thumbnailQuality`
+  (`fast` = OS のサムネイル生成、`high` = sharp。既定は `fast`)
 - 並び順: `date` (`COALESCE(file_modified_at, scanned_at)`)、`name`、`ext`、`random`
 - タグ絞り込みは AND。選択タグ数と `COUNT(DISTINCT tag_id)` の一致で判定する
 - 主なインデックス: `idx_images_date` (式インデックス)、`idx_images_file_modified_at`、

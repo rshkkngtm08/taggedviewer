@@ -9,7 +9,12 @@ vi.mock('electron', () => ({
   },
 }))
 
-import { createOsThumbnailBuffer, OS_THUMB_SIZE } from '../src/main/thumbnail-os'
+import {
+  createOsThumbnailBuffer,
+  getThumbnailQuality,
+  OS_THUMB_SIZE,
+  setThumbnailQuality,
+} from '../src/main/thumbnail-os'
 
 let realJpeg: Buffer
 
@@ -86,5 +91,23 @@ describe('createOsThumbnailBuffer', () => {
 
     await expect(createOsThumbnailBuffer('/lib/a.png')).resolves.toBeNull()
     expect(createThumbnailFromPath).not.toHaveBeenCalled()
+  })
+})
+
+describe('サムネイル生成の方針', () => {
+  afterEach(() => {
+    setThumbnailQuality('fast')
+  })
+
+  it('既定は高速生成 (fast)', () => {
+    expect(getThumbnailQuality()).toBe('fast')
+  })
+
+  it('高画質 (high) と高速 (fast) を切り替えられる', () => {
+    setThumbnailQuality('high')
+    expect(getThumbnailQuality()).toBe('high')
+
+    setThumbnailQuality('fast')
+    expect(getThumbnailQuality()).toBe('fast')
   })
 })

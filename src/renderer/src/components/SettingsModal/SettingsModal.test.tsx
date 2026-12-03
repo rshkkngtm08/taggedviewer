@@ -16,10 +16,11 @@ describe('SettingsModal', () => {
   const defaultProps = {
     show: true,
     onClose: vi.fn(),
-    settings: { threadCount: 2 },
+    settings: { threadCount: 2, thumbnailQuality: 'fast' as const },
     onUpdateThreadCount: vi.fn(),
     onUpdateLanguage: vi.fn(),
     onUpdateWatch: vi.fn(),
+    onUpdateThumbnailQuality: vi.fn(),
     onSync: vi.fn(),
     onSelectLibrary: vi.fn(),
     onRescan: vi.fn(),
@@ -48,6 +49,20 @@ describe('SettingsModal', () => {
     const slider = screen.getByRole('slider')
     fireEvent.change(slider, { target: { value: '4' } })
     expect(defaultProps.onUpdateThreadCount).toHaveBeenCalledWith(4)
+  })
+
+  it('calls onUpdateThumbnailQuality when 高画質 is selected', () => {
+    render(<SettingsModal {...defaultProps} />)
+
+    // 高速生成が既定で選ばれている
+    expect(screen.getByText('settings.thumbnailQuality')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'settings.thumbnailFast' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'settings.thumbnailHigh' }))
+    expect(defaultProps.onUpdateThumbnailQuality).toHaveBeenCalledWith('high')
   })
 
   it('calls onRescan and onClear when buttons are clicked', () => {

@@ -9,6 +9,7 @@ import {
   FolderOpen,
   FolderSync,
   Github,
+  Image as ImageIcon,
 } from 'lucide-react'
 import { Settings } from '../../types'
 import { useTranslation } from 'react-i18next'
@@ -20,6 +21,7 @@ interface SettingsModalProps {
   onUpdateThreadCount: (count: number) => void
   onUpdateLanguage: (lang: string) => void
   onUpdateWatch: (enabled: boolean) => void
+  onUpdateThumbnailQuality: (quality: 'fast' | 'high') => void
   onRescan: () => void
   onSync: () => void
   onClear: () => void
@@ -48,6 +50,7 @@ export const SettingsModal = ({
   onUpdateThreadCount,
   onUpdateLanguage,
   onUpdateWatch,
+  onUpdateThumbnailQuality,
   onRescan,
   onSync,
   onClear,
@@ -104,6 +107,36 @@ export const SettingsModal = ({
                 <option value="ja">日本語 (JP)</option>
               </select>
             </label>
+          </div>
+
+          <div className="space-y-3">
+            <label className="text-sm font-semibold text-gray-300 flex items-center gap-2">
+              <ImageIcon className="w-4 h-4 text-indigo-400" />
+              {t('settings.thumbnailQuality')}
+            </label>
+            <div className="flex gap-2">
+              {(['fast', 'high'] as const).map((quality) => {
+                const active = (settings.thumbnailQuality ?? 'fast') === quality
+                return (
+                  <button
+                    key={quality}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onUpdateThumbnailQuality(quality)}
+                    className={`flex-1 px-3 py-2 rounded-lg text-xs font-semibold border transition-colors ${
+                      active
+                        ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30'
+                        : 'bg-gray-800 text-gray-400 border-gray-700 hover:text-gray-200'
+                    }`}
+                  >
+                    {quality === 'fast' ? t('settings.thumbnailFast') : t('settings.thumbnailHigh')}
+                  </button>
+                )
+              })}
+            </div>
+            <p className="text-xs text-gray-500 leading-relaxed bg-gray-950/50 p-3 rounded-lg border border-gray-800">
+              {t('settings.thumbnailQualityDesc')}
+            </p>
           </div>
 
           <div className="space-y-3">

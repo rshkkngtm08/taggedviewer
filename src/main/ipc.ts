@@ -33,6 +33,7 @@ import dbManager, {
   updateTagGroup,
 } from './db'
 import { processQueue, setTargetThreads, stopQueue } from './services/QueueService'
+import { setThumbnailQuality } from './thumbnail-os'
 import { globalSettings } from './GlobalSettings'
 import { watcherService } from './services/WatcherService'
 
@@ -73,6 +74,8 @@ export function setupIPC(win: BrowserWindow) {
     console.log(`[AutoSync] Checking for ${libPath}...`)
     try {
       const settings = await getSettings.get()
+      // 最初のサムネイル要求はレンダラーの settings:get より先に来るので、ここで反映する
+      setThumbnailQuality(settings.thumbnailQuality ?? 'fast')
       console.log(`[AutoSync] Settings: watchEnabled=${settings.watchEnabled}`)
       if (settings.watchEnabled) {
         console.log(`[AutoSync] Enabled for ${libPath}, starting sync and watch...`)
@@ -308,9 +311,10 @@ export function setupIPC(win: BrowserWindow) {
   })
 
   ipcMain.handle('settings:get', async () => {
-    if (!dbManager.isOpen()) return { threadCount: 2, language: 'en' }
+    if (!dbManager.isOpen()) return { threadCount: 2, language: 'en', thumbnailQuality: 'fast' }
     const settings = await getSettings.get()
     setTargetThreads(settings.threadCount)
+    setThumbnailQuality(settings.thumbnailQuality ?? 'fast')
     return settings
   })
 
@@ -319,6 +323,7 @@ export function setupIPC(win: BrowserWindow) {
       setTargetThreads(settings.threadCount)
     }
     const newSettings = await updateSettings.run(settings)
+    setThumbnailQuality(newSettings.thumbnailQuality ?? 'fast')
 
     // Handle watcher toggle
     if (settings.watchEnabled !== undefined) {

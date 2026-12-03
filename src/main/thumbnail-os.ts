@@ -3,8 +3,20 @@ import { nativeImage } from 'electron'
 /** OS のサムネイル生成に要求する一辺 (px) */
 export const OS_THUMB_SIZE = 256
 
-/** OS のサムネイルは眠いので、sharp のアンシャープで鮮锐さを戻す */
+/** OS のサムネイルは眠いので、sharp のアンシャープで鮮鋭さを戻す */
 export const OS_THUMB_SHARPEN_SIGMA = 0.8
+
+/** サムネイル生成の方針。既定は高速生成 (OS のサムネイル生成) */
+export type ThumbnailQuality = 'fast' | 'high'
+
+let currentQuality: ThumbnailQuality = 'fast'
+
+/** 現在のサムネイル生成の方針。設定 (settings:get / settings:set) で更新する */
+export const getThumbnailQuality = (): ThumbnailQuality => currentQuality
+
+export const setThumbnailQuality = (quality: ThumbnailQuality) => {
+  currentQuality = quality === 'high' ? 'high' : 'fast'
+}
 
 /** OS のサムネイル API は Windows (WIC) と macOS (QuickLook) だけ */
 const isOsThumbnailSupported = () => process.platform === 'win32' || process.platform === 'darwin'
@@ -14,8 +26,9 @@ const isOsThumbnailSupported = () => process.platform === 'win32' || process.pla
  * 呼び出し側が sharp (ワーカー) に任せる。
  *
  * 実測 (PNG 2〜3.6 MB, 7,433 枚のライブラリ): OS は 1 枚 5.2 ms、sharp は 12.5 ms。
- * OS の出力はそのままでは眠いので、アンシャープをかけて鮮锐さを戻す (7.3 ms、
- * 鮮锐さは sharp 以上)。生成は非同期でメインスレッドを止めない (遅延 0 ms)。
+ * OS の出力はそのままでは眠いので、アンシャープをかけて鮮鋭さを戻す (7.3 ms、
+ * 鮮鋭さは sharp 以上)。生成は非同期でメインスレッドを止めない (遅延 0 ms)。
+ * 拡大すると細部は sharp より眠いので、設定で high (sharp) に切り替えられる。
  */
 export const createOsThumbnailBuffer = async (filePath: string): Promise<Buffer | null> => {
   if (!isOsThumbnailSupported()) return null
