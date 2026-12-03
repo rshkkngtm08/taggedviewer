@@ -112,6 +112,7 @@ npm run bench:db
 npm run bench:thumb
 npm run bench:launch
 npm run bench:scroll
+npm run bench:tags
 ```
 
 ---

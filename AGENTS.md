@@ -32,6 +32,7 @@ npm run bench:db    # DB・スキャン・クエリの計測 (合成ライブラ
 npm run bench:thumb # サムネイル生成 (sharp) の 1 枚あたりと並列時
 npm run bench:launch # build + 起動〜最初のサムネイルの計測 (10,000 枚)
 npm run bench:scroll # build + グリッドをスクロールしたときのフレーム時間
+npm run bench:tags   # build + 10,000 タグでのサイドバー描画・検索・クリック応答
 npm run dist        # build + electron-builder (Windows)
 ```
 
