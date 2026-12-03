@@ -6,13 +6,13 @@ TaggedViewer の現行構成 (v0.3.0) をまとめる。実装の一次情報は
 
 Electron のメイン・レンダラー・プリロードに加え、推論とサムネイル生成専用の UtilityProcess で動く。
 
-| プロセス         | 入口                                            | 役割                                           |
-| :--------------- | :---------------------------------------------- | :--------------------------------------------- |
-| メイン           | `src/main/index.ts` → `main-app.ts`             | ウィンドウ、DB、スキャン、IPC、更新確認        |
-| 推論ワーカー     | `src/main/index.ts --worker-mode` → `worker-app.ts` | WD14 の ONNX 推論と画像前処理                  |
-| サムネイルワーカー | `src/main/index.ts --thumbnail-worker` → `thumbnail-worker.ts` | `sharp` による 256px JPEG の生成 |
-| レンダラー       | `src/renderer/src/main.tsx` → `App.tsx`         | React UI                                       |
-| プリロード       | `src/preload/index.ts`                          | `@electron-toolkit/preload` の `electronAPI` を公開 |
+| プロセス           | 入口                                                           | 役割                                                |
+| :----------------- | :------------------------------------------------------------- | :-------------------------------------------------- |
+| メイン             | `src/main/index.ts` → `main-app.ts`                            | ウィンドウ、DB、スキャン、IPC、更新確認             |
+| 推論ワーカー       | `src/main/index.ts --worker-mode` → `worker-app.ts`            | WD14 の ONNX 推論と画像前処理                       |
+| サムネイルワーカー | `src/main/index.ts --thumbnail-worker` → `thumbnail-worker.ts` | `sharp` による 256px JPEG の生成                    |
+| レンダラー         | `src/renderer/src/main.tsx` → `App.tsx`                        | React UI                                            |
+| プリロード         | `src/preload/index.ts`                                         | `@electron-toolkit/preload` の `electronAPI` を公開 |
 
 - `index.ts` は `electron` の `app` などをトップレベル import しない。`--worker-mode` のときだけ
   `worker-app.ts` を動的 import する (UtilityProcess でのクラッシュ回避)
@@ -29,18 +29,21 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
 独自プロトコル `media://` を使う (`src/main/main-app.ts`)。
 
 - `media://<path>` はファイルをそのまま返す
-- `?size=thumb` は 256x256 の JPEG を返す。生成はサムネイルワーカーに依頼し
+- `?size=thumb` はサムネイルの JPEG を返す。まず OS のサムネイル生成 (Windows は
+  WIC、macOS は QuickLook) を使い (`createOsThumbnailBuffer`)、眠いので sharp の
+  アンシャープをかける。使えない環境・形式・失敗時はサムネイルワーカーに依頼し
   (`ThumbnailService`)、`<userData>/thumbnails/<md5 の先頭 2 文字>/<md5>.jpg` にキャッシュする
+- サムネイルは元画像の縦横比を保ったまま最大 256 px で生成する (グリッドは `object-cover` で表示)
 - キャッシュキーはファイルパスのみ。同じパスで画像の中身が変わっても古いサムネイルが返る
 
 ## データの置き場所
 
-| パス                                                | 内容                                                     |
-| :-------------------------------------------------- | :------------------------------------------------------- |
-| `<ライブラリ>/.taggedviewer/taggedviewer.sqlite`    | 画像・タグ・設定・タググループ (ライブラリごと)          |
-| `<userData>/global-settings.json`                   | 最近開いたライブラリ、最後に開いたライブラリ             |
-| `<userData>/models/`                                | WD14 の `model.onnx` と `selected_tags.csv`              |
-| `<userData>/thumbnails/`                            | サムネイルキャッシュ                                     |
+| パス                                             | 内容                                            |
+| :----------------------------------------------- | :---------------------------------------------- |
+| `<ライブラリ>/.taggedviewer/taggedviewer.sqlite` | 画像・タグ・設定・タググループ (ライブラリごと) |
+| `<userData>/global-settings.json`                | 最近開いたライブラリ、最後に開いたライブラリ    |
+| `<userData>/models/`                             | WD14 の `model.onnx` と `selected_tags.csv`     |
+| `<userData>/thumbnails/`                         | サムネイルキャッシュ                            |
 
 旧バージョンの `<userData>/taggedviewer-db-v2.sqlite` があれば、起動時にライブラリへコピーし、
 元ファイルを `.migrated` にリネームする (`dbManager.tryMigrateLegacy`)。
@@ -56,14 +59,14 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
   書き込み時に `invalidateTagsCache()` で捨てる
 - `db/sync.ts`: スキャン結果の登録 (`addFilesInBatches`) と `syncLibrary`
 
-| テーブル         | 列                                                                     |
-| :--------------- | :--------------------------------------------------------------------- |
+| テーブル         | 列                                                                               |
+| :--------------- | :------------------------------------------------------------------------------- |
 | `images`         | `id`, `filepath` (UNIQUE), `hash`, `scanned_at`, `file_modified_at`, `processed` |
-| `tags`           | `id`, `name` (UNIQUE), `is_favorite`, `is_hidden`                      |
-| `image_tags`     | `image_id`, `tag_id`, `score` (PK: image_id + tag_id)                  |
-| `settings`       | `key`, `value` (JSON 文字列)                                           |
-| `tag_groups`     | `id`, `name` (UNIQUE)                                                  |
-| `tag_group_tags` | `group_id`, `tag_id`                                                   |
+| `tags`           | `id`, `name` (UNIQUE), `is_favorite`, `is_hidden`                                |
+| `image_tags`     | `image_id`, `tag_id`, `score` (PK: image_id + tag_id)                            |
+| `settings`       | `key`, `value` (JSON 文字列)                                                     |
+| `tag_groups`     | `id`, `name` (UNIQUE)                                                            |
+| `tag_group_tags` | `group_id`, `tag_id`                                                             |
 
 - 設定キー: `threadCount`、`language`、`libraryPath`、`watchEnabled`
 - 並び順: `date` (`COALESCE(file_modified_at, scanned_at)`)、`name`、`ext`、`random`
@@ -78,15 +81,15 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
 呼び、`useIpc.ts` がイベント購読とスキャン状態を持つ。ハンドラ登録は最初のウィンドウで
 1 回だけ行い、以降は `currentWindow` を差し替える。
 
-| 分類           | チャンネル                                                                                                                                    |
-| :------------- | :-------------------------------------------------------------------------------------------------------------------------------------------- |
-| ライブラリ     | `lib:open`, `lib:switch`, `lib:getRecent`, `lib:current`, `lib:sync`, `lib:rescan`, `lib:cleanup`                                              |
-| スキャン       | `scan:start`, `scan:resume`                                                                                                                   |
-| 画像・タグ     | `db:getImages`, `db:getImageCount`, `db:getTags`, `db:getImagesByTags` (一覧と総件数を返す), `db:getTagsForImage`, `db:toggleFavoriteTag`, `db:toggleHiddenTag`, `db:clear`, `db:resetProcessed`, `db:maintenance:fixDates` |
-| タググループ   | `db:createTagGroup`, `db:updateTagGroup`, `db:deleteTagGroup`, `db:getTagGroups`                                                              |
-| 設定・その他   | `settings:get`, `settings:set`, `dialog:openDirectory`, `shell:showItemInFolder`, `shell:openExternal`, `image:getMetadata`, `app:getVersion`, `app:checkForUpdates` |
-| 更新           | `app:downloadUpdate`, `app:installUpdate`                                                                                                    |
-| メイン → UI    | `scan:start`, `scan:progress`, `scan:complete`, `app:update-available`, `app:update-not-available`, `app:download-progress`, `app:update-downloaded` |
+| 分類         | チャンネル                                                                                                                                                                                                                  |
+| :----------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ライブラリ   | `lib:open`, `lib:switch`, `lib:getRecent`, `lib:current`, `lib:sync`, `lib:rescan`, `lib:cleanup`                                                                                                                           |
+| スキャン     | `scan:start`, `scan:resume`                                                                                                                                                                                                 |
+| 画像・タグ   | `db:getImages`, `db:getImageCount`, `db:getTags`, `db:getImagesByTags` (一覧と総件数を返す), `db:getTagsForImage`, `db:toggleFavoriteTag`, `db:toggleHiddenTag`, `db:clear`, `db:resetProcessed`, `db:maintenance:fixDates` |
+| タググループ | `db:createTagGroup`, `db:updateTagGroup`, `db:deleteTagGroup`, `db:getTagGroups`                                                                                                                                            |
+| 設定・その他 | `settings:get`, `settings:set`, `dialog:openDirectory`, `shell:showItemInFolder`, `shell:openExternal`, `image:getMetadata`, `app:getVersion`, `app:checkForUpdates`                                                        |
+| 更新         | `app:downloadUpdate`, `app:installUpdate`                                                                                                                                                                                   |
+| メイン → UI  | `scan:start`, `scan:progress`, `scan:complete`, `app:update-available`, `app:update-not-available`, `app:download-progress`, `app:update-downloaded`                                                                        |
 
 `ondragstart` だけは `ipcRenderer.send` (メイン側は `ipcMain.on`)。
 

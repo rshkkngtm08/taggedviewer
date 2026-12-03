@@ -11,6 +11,7 @@ import dbManager from './db'
 import { normalizeMediaFilePath } from './media-path'
 import { ThumbnailService } from './thumbnail-service'
 import { spawnThumbnailWorker } from './thumbnail-worker-host'
+import { createOsThumbnailBuffer } from './thumbnail-os'
 
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'])
 
@@ -157,7 +158,11 @@ export function startMainApp() {
             return net.fetch(pathToFileURL(cachePath).toString())
           }
 
-          const buffer = await thumbnailService.createThumbnail(filePath)
+          // OS のサムネイル生成が使えればそちら (sharp より 5 倍以上速い)。
+          // 使えない環境や失敗時だけワーカー (sharp) に任せる
+          const buffer =
+            (await createOsThumbnailBuffer(filePath)) ??
+            (await thumbnailService.createThumbnail(filePath))
 
           try {
             await mkdir(cacheDir, { recursive: true })

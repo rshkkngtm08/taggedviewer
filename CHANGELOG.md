@@ -18,6 +18,12 @@
   起動時の `ALTER TABLE` で列が増えるため再構築は不要。索引の分だけ DB が約 1 MB
   (10,000 枚) 増える
 
+### 改善
+
+- サムネイル生成で OS のサムネイル (Windows は WIC、macOS は QuickLook) を先に使うようにした。
+  sharp の 12.5 ms/枚 → 7.3 ms/枚 (8 並列) になり、cold スクロール中のサムネイルが
+  0/28 → 28/28 枚になった。Linux・非対応の形式・失敗時は sharp にフォールバックする
+
 ### 計測
 
 - 実在ライブラリ用の計測を追加した (`BENCH_LIBRARY=<パス> npm run bench:real` /
