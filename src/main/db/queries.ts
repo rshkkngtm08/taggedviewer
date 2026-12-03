@@ -5,13 +5,14 @@ import { prepare } from './statements'
 
 const db = () => dbManager.db
 
-const getOrderByClause = (sortBy: string = 'date', order: 'asc' | 'desc' = 'desc') => {
+export const getOrderByClause = (sortBy: string = 'date', order: 'asc' | 'desc' = 'desc') => {
   const dir = order === 'asc' ? 'ASC' : 'DESC'
   switch (sortBy) {
     case 'name':
       return `ORDER BY i.filepath ${dir}`
     case 'ext':
-      return `ORDER BY GetExtension(i.filepath) ${dir}, i.filepath ${dir}`
+      // extension は生成列。idx_images_extension (extension, filepath) がそのまま効く
+      return `ORDER BY i.extension ${dir}, i.filepath ${dir}`
     case 'random':
       return 'ORDER BY RANDOM()'
     case 'date':

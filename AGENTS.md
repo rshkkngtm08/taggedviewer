@@ -89,8 +89,9 @@ npm run dist        # build + electron-builder (Windows)
 - 残り: `TODO.md` 参照。自動アップデートはパッケージ版での実機確認が必要
 - 本番ビルドでは main / worker の詳細ログを止める。`TAGGEDVIEWER_DEBUG=1` で有効
 - 次の一手: `TODO.md` の「パフォーマンス」節。計測基盤は `bench/` にあり、実測値は
-  `docs/performance.md`。DB・スキャンは 10,000 枚で十分速く、残りは UI 側と拡張子ソート /
-  タグ件数クエリ。DB・スキャン変更時は `npm run test:unit` と E2E の両方を確認する
+  `docs/performance.md`。DB・スキャンは 10,000 枚で十分速く、残りは UI 側とタグ件数クエリ。
+  拡張子ソートは `images.extension` (生成列) + 索引で 0.08 ms まで下がっている。
+  DB・スキャン変更時は `npm run test:unit` と E2E の両方を確認する
 - E2E は 3 本 (画像読込・手動同期・お気に入り) が約 6 秒で通る。実データは触らない
 - 触るときの注意: ライブラリ DB はユーザーデータ。`clear` / `rescan` 系の破壊範囲を確認する。
   Electron は CVE 対応で更新されているため、勝手にバージョンを下げない
