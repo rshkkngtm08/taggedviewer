@@ -24,22 +24,34 @@ export const useLibraryData = () => {
 
       try {
         const offset = offsetOverride ?? 0
-        const imgs =
-          selectedTags.length > 0
-            ? await ipc.db.getImagesByTags(selectedTags, PAGE_SIZE, offset, sortKey, sortOrder)
-            : await ipc.db.getImages(PAGE_SIZE, offset, sortKey, sortOrder)
+        const tagged = selectedTags.length > 0
 
         if (isInitial) {
-          setImages(imgs)
-          const count =
-            selectedTags.length > 0
-              ? await ipc.db.getImagesByTagsCount(selectedTags)
-              : await ipc.db.getImageCount()
-          setHasMore(imgs.length < count)
+          if (tagged) {
+            // 一覧と総件数は同じクエリから返る (件数用の 2 往復目をなくす)
+            const page = await ipc.db.getImagesByTags(
+              selectedTags,
+              PAGE_SIZE,
+              offset,
+              sortKey,
+              sortOrder
+            )
+            setImages(page.images)
+            setHasMore(page.images.length < page.total)
+          } else {
+            const imgs = await ipc.db.getImages(PAGE_SIZE, offset, sortKey, sortOrder)
+            setImages(imgs)
+            setHasMore(imgs.length < (await ipc.db.getImageCount()))
+          }
 
           // タグ一覧は件数集計が重いので、初回読み込みとスキャン完了時だけ更新する
           setTags(await ipc.db.getTags())
         } else {
+          const imgs = tagged
+            ? (await ipc.db.getImagesByTags(selectedTags, PAGE_SIZE, offset, sortKey, sortOrder))
+                .images
+            : await ipc.db.getImages(PAGE_SIZE, offset, sortKey, sortOrder)
+
           setImages((prev) => [...prev, ...imgs])
           setHasMore(imgs.length === PAGE_SIZE)
         }

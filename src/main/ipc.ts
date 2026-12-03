@@ -260,12 +260,6 @@ export function setupIPC(win: BrowserWindow) {
     }
   )
 
-  ipcMain.handle('db:getImagesByTagsCount', async (_, tagNames: string[]) => {
-    if (!dbManager.isOpen()) return 0
-    const { getImagesByTagsCount } = await import('./db')
-    return await getImagesByTagsCount.get({ tagNames })
-  })
-
   ipcMain.handle('db:clear', async () => {
     if (!dbManager.isOpen()) return false
     console.log('[IPC] Database clear requested. Stopping background tasks...')

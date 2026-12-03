@@ -247,12 +247,14 @@ export const getImagesByTags = {
     offset?: number
     sortBy?: string
     order?: 'asc' | 'desc'
-  }) => {
-    if (!pt.tagNames || pt.tagNames.length === 0) return []
+  }): Promise<{ images: Image[]; total: number }> => {
+    if (!pt.tagNames || pt.tagNames.length === 0) return { images: [], total: 0 }
 
     const placeholders = pt.tagNames.map(() => '?').join(',')
+    // COUNT(*) OVER () は LIMIT の前に評価されるので、絞り込み全体の件数を
+    // 一覧と同じクエリで受け取れる (件数取得の 2 往復目をなくすため)
     const sql = `
-      SELECT i.* FROM images i
+      SELECT i.*, COUNT(*) OVER () as total FROM images i
       JOIN image_tags it ON i.id = it.image_id
       JOIN tags t ON it.tag_id = t.id
       WHERE t.name IN (${placeholders})
@@ -261,32 +263,22 @@ export const getImagesByTags = {
       ${getOrderByClause(pt.sortBy, pt.order)}
       LIMIT ? OFFSET ?
     `
-    return prepare(db(), sql).all(
+    const rows = prepare(db(), sql).all(
       ...pt.tagNames,
       pt.tagNames.length,
       pt.limit || 100,
       pt.offset || 0
-    ) as Image[]
-  },
-}
+    ) as (Image & { total: number })[]
 
-export const getImagesByTagsCount = {
-  get: async (pt: { tagNames: string[] }) => {
-    if (!pt.tagNames || pt.tagNames.length === 0) return 0
+    if (rows.length === 0) return { images: [], total: 0 }
 
-    const placeholders = pt.tagNames.map(() => '?').join(',')
-    const sql = `
-      SELECT COUNT(*) as count FROM (
-        SELECT i.id FROM images i
-        JOIN image_tags it ON i.id = it.image_id
-        JOIN tags t ON it.tag_id = t.id
-        WHERE t.name IN (${placeholders})
-        GROUP BY i.id
-        HAVING COUNT(DISTINCT t.id) = ?
-      )
-    `
-    const res = prepare(db(), sql).get(...pt.tagNames, pt.tagNames.length) as any
-    return res?.count || 0
+    const total = rows[0].total
+    const images = rows.map((row) => {
+      const image = { ...row } as Image & { total?: number }
+      delete image.total
+      return image as Image
+    })
+    return { images, total }
   },
 }
 

@@ -16,7 +16,6 @@ import dbManager, {
   getAllImages,
   getAllTags,
   getImagesByTags,
-  getImagesByTagsCount,
   getTagsForImage,
   invalidateTagsCache,
   processImageResultsBulk,
@@ -149,17 +148,11 @@ const runScale = async (scale: number, scaleIndex: number) => {
       scaleIndex,
       await median(() => getImagesByTags.get({ tagNames: ['popular-0'] }))
     )
+    // 一覧と総件数を 1 クエリで取るようになったので、件数はこの行に含まれる
     record(
-      'タグ絞り込み 3 タグ AND',
+      'タグ絞り込み 3 タグ AND (一覧+件数)',
       scaleIndex,
       await median(() => getImagesByTags.get({ tagNames: ['popular-0', 'popular-1', 'popular-2'] }))
-    )
-    record(
-      'タグ絞り込み件数',
-      scaleIndex,
-      await median(() =>
-        getImagesByTagsCount.get({ tagNames: ['popular-0', 'popular-1', 'popular-2'] })
-      )
     )
 
     const sample = await getAllImages.all(100, 0)

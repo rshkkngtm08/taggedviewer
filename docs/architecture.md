@@ -78,7 +78,7 @@ Electron のメイン・レンダラー・プリロードに加え、推論専�
 | :------------- | :-------------------------------------------------------------------------------------------------------------------------------------------- |
 | ライブラリ     | `lib:open`, `lib:switch`, `lib:getRecent`, `lib:current`, `lib:sync`, `lib:rescan`, `lib:cleanup`                                              |
 | スキャン       | `scan:start`, `scan:resume`                                                                                                                   |
-| 画像・タグ     | `db:getImages`, `db:getImageCount`, `db:getTags`, `db:getImagesByTags`, `db:getImagesByTagsCount`, `db:getTagsForImage`, `db:toggleFavoriteTag`, `db:toggleHiddenTag`, `db:clear`, `db:resetProcessed`, `db:maintenance:fixDates` |
+| 画像・タグ     | `db:getImages`, `db:getImageCount`, `db:getTags`, `db:getImagesByTags` (一覧と総件数を返す), `db:getTagsForImage`, `db:toggleFavoriteTag`, `db:toggleHiddenTag`, `db:clear`, `db:resetProcessed`, `db:maintenance:fixDates` |
 | タググループ   | `db:createTagGroup`, `db:updateTagGroup`, `db:deleteTagGroup`, `db:getTagGroups`                                                              |
 | 設定・その他   | `settings:get`, `settings:set`, `dialog:openDirectory`, `shell:showItemInFolder`, `shell:openExternal`, `image:getMetadata`, `app:getVersion`, `app:checkForUpdates` |
 | 更新           | `app:downloadUpdate`, `app:installUpdate`                                                                                                    |

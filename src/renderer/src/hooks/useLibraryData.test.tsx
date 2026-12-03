@@ -8,7 +8,6 @@ vi.mock('../lib/ipc', () => ({
       getImageCount: vi.fn(),
       getTags: vi.fn(),
       getImagesByTags: vi.fn(),
-      getImagesByTagsCount: vi.fn(),
     },
   },
 }))
@@ -25,7 +24,6 @@ describe('useLibraryData', () => {
     vi.mocked(ipc.db.getImageCount).mockReset()
     vi.mocked(ipc.db.getTags).mockReset()
     vi.mocked(ipc.db.getImagesByTags).mockReset()
-    vi.mocked(ipc.db.getImagesByTagsCount).mockReset()
   })
 
   it('loads the first page and the tag list once', async () => {
@@ -61,8 +59,7 @@ describe('useLibraryData', () => {
     vi.mocked(ipc.db.getImages).mockResolvedValue([image(1)])
     vi.mocked(ipc.db.getImageCount).mockResolvedValue(1)
     vi.mocked(ipc.db.getTags).mockResolvedValue([])
-    vi.mocked(ipc.db.getImagesByTags).mockResolvedValue([image(1)])
-    vi.mocked(ipc.db.getImagesByTagsCount).mockResolvedValue(1)
+    vi.mocked(ipc.db.getImagesByTags).mockResolvedValue({ images: [image(1)], total: 7 })
 
     const { result } = renderHook(() => useLibraryData())
     await waitFor(() => expect(result.current.images).toHaveLength(1))
@@ -73,5 +70,22 @@ describe('useLibraryData', () => {
       expect(ipc.db.getImagesByTags).toHaveBeenCalledWith(['cat'], 100, 0, 'date', 'desc')
     )
     expect(ipc.db.getTags).toHaveBeenCalledTimes(2)
+  })
+
+  it('decides hasMore from the total returned with the tag page', async () => {
+    vi.mocked(ipc.db.getImages).mockResolvedValue([image(1)])
+    vi.mocked(ipc.db.getImageCount).mockResolvedValue(5)
+    vi.mocked(ipc.db.getTags).mockResolvedValue([])
+    vi.mocked(ipc.db.getImagesByTags).mockResolvedValue({ images: [image(1)], total: 1 })
+
+    const { result } = renderHook(() => useLibraryData())
+    await waitFor(() => expect(result.current.images).toHaveLength(1))
+    expect(result.current.hasMore).toBe(true)
+
+    act(() => result.current.toggleTag('cat'))
+
+    await waitFor(() => expect(result.current.hasMore).toBe(false))
+    // 件数は一覧クエリに同梱されるので、件数用の追加呼び出しは起きない
+    expect(ipc.db.getImageCount).toHaveBeenCalledTimes(1)
   })
 })
