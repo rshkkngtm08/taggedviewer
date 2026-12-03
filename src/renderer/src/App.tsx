@@ -271,6 +271,7 @@ function App(): JSX.Element {
           onUpdateThreadCount={(count) => updateSettings({ threadCount: count })}
           onUpdateLanguage={(lang) => updateSettings({ language: lang })}
           onUpdateWatch={(enabled) => updateSettings({ watchEnabled: enabled })}
+          onUpdateThumbnailQuality={(quality) => updateSettings({ thumbnailQuality: quality })}
           onRescan={rescanLibrary}
           onSync={syncLibrary}
           onClear={clearLibrary}

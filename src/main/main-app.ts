@@ -11,7 +11,7 @@ import dbManager from './db'
 import { normalizeMediaFilePath } from './media-path'
 import { ThumbnailService } from './thumbnail-service'
 import { spawnThumbnailWorker } from './thumbnail-worker-host'
-import { createOsThumbnailBuffer } from './thumbnail-os'
+import { createOsThumbnailBuffer, getThumbnailQuality } from './thumbnail-os'
 
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'])
 
@@ -158,10 +158,10 @@ export function startMainApp() {
             return net.fetch(pathToFileURL(cachePath).toString())
           }
 
-          // OS のサムネイル生成が使えればそちら (sharp より 5 倍以上速い)。
-          // 使えない環境や失敗時だけワーカー (sharp) に任せる
+          // 高速生成 (既定) は OS のサムネイル生成を使う (sharp より 1.7 倍速い)。
+          // 高画質の設定・使えない環境・失敗時はワーカー (sharp) に任せる
           const buffer =
-            (await createOsThumbnailBuffer(filePath)) ??
+            (getThumbnailQuality() === 'fast' ? await createOsThumbnailBuffer(filePath) : null) ??
             (await thumbnailService.createThumbnail(filePath))
 
           try {

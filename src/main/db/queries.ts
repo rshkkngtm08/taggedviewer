@@ -307,12 +307,14 @@ export const getSettings = {
     const langRow = getValue('language')
     const libRow = getValue('libraryPath')
     const watchRow = getValue('watchEnabled')
+    const qualityRow = getValue('thumbnailQuality')
 
     return {
       threadCount: threadRow ? JSON.parse(threadRow.value) : 2,
       language: langRow ? JSON.parse(langRow.value) : 'en',
       libraryPath: libRow ? JSON.parse(libRow.value) : undefined,
       watchEnabled: watchRow ? JSON.parse(watchRow.value) : false,
+      thumbnailQuality: qualityRow && JSON.parse(qualityRow.value) === 'high' ? 'high' : 'fast',
     }
   },
 }
@@ -321,7 +323,13 @@ export const updateSettings = {
   run: async (settings: Partial<Settings>) => {
     const database = db()
     const upsert = prepare(database, 'INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)')
-    for (const key of ['threadCount', 'language', 'libraryPath', 'watchEnabled'] as const) {
+    for (const key of [
+      'threadCount',
+      'language',
+      'libraryPath',
+      'watchEnabled',
+      'thumbnailQuality',
+    ] as const) {
       if (settings[key] !== undefined) upsert.run(key, JSON.stringify(settings[key]))
     }
     return getSettings.get()

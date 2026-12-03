@@ -32,4 +32,6 @@ export interface Settings {
   language?: string
   libraryPath?: string
   watchEnabled?: boolean
+  /** サムネイル生成の方針。fast = OS のサムネイル生成、high = sharp でデコード */
+  thumbnailQuality?: 'fast' | 'high'
 }
