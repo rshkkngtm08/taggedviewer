@@ -11,6 +11,10 @@ async function bootstrap() {
     // are never loaded in this process.
     const { startWorkerMode } = await import('./worker-app')
     await startWorkerMode()
+  } else if (process.argv.includes('--thumbnail-worker')) {
+    // サムネイル生成専用プロセス (sharp をメインから追い出す)
+    const { startThumbnailWorker } = await import('./thumbnail-worker')
+    await startThumbnailWorker()
   } else {
     // Main UI Branch
     const { startMainApp } = await import('./main-app')
