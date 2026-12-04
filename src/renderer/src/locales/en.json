@@ -81,6 +81,7 @@
     "showInExplorer": "Show in Explorer",
     "tags": "Tags",
     "showPrompt": "Show Prompt",
+    "samePrompt": "Find Same Prompt",
     "promptTitle": "Generation Prompt",
     "close": "Close"
   },
@@ -96,10 +97,14 @@
     "filters": "Filters:",
     "scanning": "Scanning Library",
     "tagging": "Generating Tags",
+    "indexing": "Indexing Prompts",
     "etaLine": "{{remaining}} left · {{time}} to finish",
     "etaMinutes": "about {{minutes}} min",
     "etaHours": "about {{hours}} h {{minutes}} min",
-    "etaLessThanMinute": "less than a minute"
+    "etaLessThanMinute": "less than a minute",
+    "promptSearchPlaceholder": "Search prompts (2+ chars)",
+    "promptSearchCount": "{{count}} images",
+    "promptSearchClear": "Clear prompt search"
   },
   "common": {
     "cancel": "Cancel",
@@ -118,6 +123,15 @@
     "includeLabel": "Include Tags",
     "searchPlaceholder": "Search tags to add...",
     "noTagsFound": "No tags found matching"
+  },
+  "selection": {
+    "count": "{{count}} selected",
+    "tagPlaceholder": "Tag name",
+    "addTag": "Add",
+    "removeTag": "Remove",
+    "retag": "Re-tag",
+    "retagHint": "Reset the selected images and generate their AI tags again",
+    "clear": "Clear selection"
   },
   "slideshow": {
     "start": "Start Slideshow",

@@ -4,6 +4,9 @@ import type { SortKey, SortOrder } from '../components/Gallery/SortControl'
 import { ipc } from '../lib/ipc'
 
 const PAGE_SIZE = 100
+/** 1 文字ではほぼ全件に当たるので、2 文字から検索する */
+export const PROMPT_SEARCH_MIN_LENGTH = 2
+const PROMPT_SEARCH_DEBOUNCE_MS = 250
 
 export const useLibraryData = () => {
   const [images, setImages] = useState<Image[]>([])
@@ -15,7 +18,22 @@ export const useLibraryData = () => {
   const [tagSearchTerm, setTagSearchTerm] = useState('')
   const [hasMore, setHasMore] = useState(true)
 
+  // プロンプト検索。入力のたびに FTS を叩かないよう 250ms 待つ
+  const [promptQuery, setPromptQuery] = useState('')
+  const [debouncedPrompt, setDebouncedPrompt] = useState('')
+  const [promptTotal, setPromptTotal] = useState(0)
+
   const loadingRef = useRef(false)
+
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setDebouncedPrompt(promptQuery.trim()),
+      PROMPT_SEARCH_DEBOUNCE_MS
+    )
+    return () => clearTimeout(timer)
+  }, [promptQuery])
+
+  const promptMode = debouncedPrompt.length >= PROMPT_SEARCH_MIN_LENGTH
 
   const loadData = useCallback(
     async (isInitial = false, offsetOverride?: number) => {
@@ -24,10 +42,21 @@ export const useLibraryData = () => {
 
       try {
         const offset = offsetOverride ?? 0
-        const tagged = selectedTags.length > 0
+        const tagged = !promptMode && selectedTags.length > 0
 
         if (isInitial) {
-          if (tagged) {
+          if (promptMode) {
+            const page = await ipc.db.searchImagesByPrompt(
+              debouncedPrompt,
+              PAGE_SIZE,
+              offset,
+              sortKey,
+              sortOrder
+            )
+            setImages(page.images)
+            setPromptTotal(page.total)
+            setHasMore(page.images.length < page.total)
+          } else if (tagged) {
             // 一覧と総件数は同じクエリから返る (件数用の 2 往復目をなくす)
             const page = await ipc.db.getImagesByTags(
               selectedTags,
@@ -37,29 +66,44 @@ export const useLibraryData = () => {
               sortOrder
             )
             setImages(page.images)
+            setPromptTotal(0)
             setHasMore(page.images.length < page.total)
           } else {
             const imgs = await ipc.db.getImages(PAGE_SIZE, offset, sortKey, sortOrder)
             setImages(imgs)
+            setPromptTotal(0)
             setHasMore(imgs.length < (await ipc.db.getImageCount()))
           }
 
           // タグ一覧は件数集計が重いので、初回読み込みとスキャン完了時だけ更新する
           setTags(await ipc.db.getTags())
         } else {
-          const imgs = tagged
-            ? (await ipc.db.getImagesByTags(selectedTags, PAGE_SIZE, offset, sortKey, sortOrder))
-                .images
-            : await ipc.db.getImages(PAGE_SIZE, offset, sortKey, sortOrder)
+          if (promptMode) {
+            const page = await ipc.db.searchImagesByPrompt(
+              debouncedPrompt,
+              PAGE_SIZE,
+              offset,
+              sortKey,
+              sortOrder
+            )
+            setImages((prev) => [...prev, ...page.images])
+            setPromptTotal(page.total)
+            setHasMore(page.images.length === PAGE_SIZE)
+          } else {
+            const imgs = tagged
+              ? (await ipc.db.getImagesByTags(selectedTags, PAGE_SIZE, offset, sortKey, sortOrder))
+                  .images
+              : await ipc.db.getImages(PAGE_SIZE, offset, sortKey, sortOrder)
 
-          setImages((prev) => [...prev, ...imgs])
-          setHasMore(imgs.length === PAGE_SIZE)
+            setImages((prev) => [...prev, ...imgs])
+            setHasMore(imgs.length === PAGE_SIZE)
+          }
         }
       } finally {
         loadingRef.current = false
       }
     },
-    [selectedTags, sortKey, sortOrder]
+    [selectedTags, sortKey, sortOrder, promptMode, debouncedPrompt]
   )
 
   // フィルタやソートが変わったら先頭から読み直す
@@ -117,5 +161,9 @@ export const useLibraryData = () => {
     loadData,
     loadNextPage,
     toggleTag,
+    promptQuery,
+    setPromptQuery,
+    promptMode,
+    promptTotal,
   }
 }

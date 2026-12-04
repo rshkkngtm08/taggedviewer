@@ -2,6 +2,8 @@ import { existsSync, statSync } from 'fs'
 import type { Image, Tag, TagGroup, Settings } from '../../shared/types'
 import { dbManager } from './connection'
 import { prepare } from './statements'
+import { buildFtsQuery } from '../prompt-search'
+import type { PromptFields } from '../prompt-metadata'
 
 const db = () => dbManager.db
 
@@ -105,6 +107,26 @@ export const getImagesInPathScope = {
   },
 }
 
+/** レンダラーから来たパスのうち、DB に登録済みのものだけを返す (先読みの許可リスト) */
+export const filterRegisteredPaths = {
+  run: async (filePaths: string[]): Promise<string[]> => {
+    if (filePaths.length === 0) return []
+    const database = db()
+    const found: string[] = []
+    const CHUNK = 500
+    for (let i = 0; i < filePaths.length; i += CHUNK) {
+      const chunk = filePaths.slice(i, i + CHUNK)
+      const placeholders = chunk.map(() => '?').join(',')
+      const rows = prepare(
+        database,
+        `SELECT filepath FROM images WHERE filepath IN (${placeholders})`
+      ).all(...chunk) as { filepath: string }[]
+      for (const row of rows) found.push(row.filepath)
+    }
+    return found
+  },
+}
+
 export const getImageCount = {
   get: async () => {
     const res = prepare(db(), 'SELECT COUNT(*) as count FROM images').get() as any
@@ -117,6 +139,7 @@ export const deleteImagesBulkByPaths = {
     const database = db()
     const getImgStmt = prepare(database, 'SELECT id FROM images WHERE filepath = ?')
     const delTagsStmt = prepare(database, 'DELETE FROM image_tags WHERE image_id = ?')
+    const delPromptsStmt = prepare(database, 'DELETE FROM image_prompts WHERE image_id = ?')
     const delImgStmt = prepare(database, 'DELETE FROM images WHERE id = ?')
     let count = 0
 
@@ -125,6 +148,7 @@ export const deleteImagesBulkByPaths = {
         const img = getImgStmt.get(filepath) as any
         if (img) {
           delTagsStmt.run(img.id)
+          delPromptsStmt.run(img.id)
           delImgStmt.run(img.id)
           count++
         }
@@ -147,6 +171,7 @@ export const clearDatabase = {
     const database = db()
     database.transaction(() => {
       prepare(database, 'DELETE FROM image_tags').run()
+      prepare(database, 'DELETE FROM image_prompts').run()
       prepare(database, 'DELETE FROM images').run()
       prepare(database, 'DELETE FROM tags').run()
     })()
@@ -199,6 +224,96 @@ export const linkImageTagsBulk = {
       }
     })()
     invalidateTagsCache()
+  },
+}
+
+const uniquePositiveIds = (ids: number[]) =>
+  [...new Set(ids)].filter((id) => Number.isInteger(id) && id > 0)
+
+const uniqueTagNames = (names: string[]) => [
+  ...new Set(names.map((name) => name.trim()).filter(Boolean)),
+]
+
+/** 選択した画像にタグを付ける (手動タグ)。付いた関連の数を返す */
+export const addTagsToImages = {
+  run: async (pt: { imageIds: number[]; tagNames: string[] }): Promise<number> => {
+    const imageIds = uniquePositiveIds(pt.imageIds)
+    const tagNames = uniqueTagNames(pt.tagNames)
+    if (imageIds.length === 0 || tagNames.length === 0) return 0
+
+    const database = db()
+    const insertTagStmt = prepare(database, 'INSERT OR IGNORE INTO tags (name) VALUES (?)')
+    const getTagIdStmt = prepare(database, 'SELECT id FROM tags WHERE name = ?')
+    const linkStmt = prepare(
+      database,
+      'INSERT OR IGNORE INTO image_tags (image_id, tag_id, score) VALUES (?, ?, 1.0)'
+    )
+
+    let added = 0
+    database.transaction(() => {
+      const tagIds = tagNames.map((name) => {
+        insertTagStmt.run(name)
+        return (getTagIdStmt.get(name) as { id: number }).id
+      })
+      for (const imageId of imageIds) {
+        for (const tagId of tagIds) {
+          added += linkStmt.run(imageId, tagId).changes
+        }
+      }
+    })()
+
+    invalidateTagsCache()
+    return added
+  },
+}
+
+/** 選択した画像からタグを外す。外した関連の数を返す */
+export const removeTagsFromImages = {
+  run: async (pt: { imageIds: number[]; tagNames: string[] }): Promise<number> => {
+    const imageIds = uniquePositiveIds(pt.imageIds)
+    const tagNames = uniqueTagNames(pt.tagNames)
+    if (imageIds.length === 0 || tagNames.length === 0) return 0
+
+    const database = db()
+    const CHUNK = 500
+    let removed = 0
+
+    database.transaction(() => {
+      for (let i = 0; i < imageIds.length; i += CHUNK) {
+        const chunk = imageIds.slice(i, i + CHUNK)
+        const sql = `
+          DELETE FROM image_tags
+          WHERE image_id IN (${chunk.map(() => '?').join(',')})
+            AND tag_id IN (SELECT id FROM tags WHERE name IN (${tagNames.map(() => '?').join(',')}))
+        `
+        removed += prepare(database, sql).run(...chunk, ...tagNames).changes
+      }
+    })()
+
+    invalidateTagsCache()
+    return removed
+  },
+}
+
+/** 選択した画像を未タグに戻す (タグは消さず、再度タグ付けさせる) */
+export const resetProcessedImages = {
+  run: async (imageIds: number[]): Promise<number> => {
+    const ids = uniquePositiveIds(imageIds)
+    if (ids.length === 0) return 0
+
+    const database = db()
+    const CHUNK = 500
+    let updated = 0
+
+    database.transaction(() => {
+      for (let i = 0; i < ids.length; i += CHUNK) {
+        const chunk = ids.slice(i, i + CHUNK)
+        const sql = `UPDATE images SET processed = 0 WHERE id IN (${chunk.map(() => '?').join(',')})`
+        updated += prepare(database, sql).run(...chunk).changes
+      }
+    })()
+
+    return updated
   },
 }
 
@@ -292,6 +407,121 @@ export const getTagsForImage = {
       ORDER BY t.is_hidden ASC, t.name ASC
     `
     return prepare(db(), sql).all(pt.imageId) as Tag[]
+  },
+}
+
+// --- プロンプト検索 ------------------------------------------------------
+
+export const getUnindexedImageFiles = {
+  get: async (limit: number): Promise<{ id: number; filepath: string }[]> => {
+    const sql = `
+      SELECT i.id, i.filepath FROM images i
+      LEFT JOIN image_prompts p ON p.image_id = i.id
+      WHERE p.image_id IS NULL OR p.indexed_at IS NULL
+      ORDER BY i.id
+      LIMIT ?
+    `
+    return prepare(db(), sql).all(limit) as { id: number; filepath: string }[]
+  },
+}
+
+export const countUnindexedImages = {
+  get: async (): Promise<number> => {
+    const sql = `
+      SELECT COUNT(*) as count FROM images i
+      LEFT JOIN image_prompts p ON p.image_id = i.id
+      WHERE p.image_id IS NULL OR p.indexed_at IS NULL
+    `
+    const row = prepare(db(), sql).get() as { count: number }
+    return row.count
+  },
+}
+
+export const saveImagePrompts = {
+  run: async (
+    rows: { imageId: number; fields: PromptFields; indexedAt?: string | null }[]
+  ): Promise<void> => {
+    if (rows.length === 0) return
+    const database = db()
+    const stmt = prepare(
+      database,
+      `INSERT INTO image_prompts (image_id, prompt, negative, model, seed, raw, indexed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(image_id) DO UPDATE SET
+         prompt = excluded.prompt,
+         negative = excluded.negative,
+         model = excluded.model,
+         seed = excluded.seed,
+         raw = excluded.raw,
+         indexed_at = excluded.indexed_at`
+    )
+    const now = new Date().toISOString()
+
+    database.transaction(() => {
+      for (const row of rows) {
+        stmt.run(
+          row.imageId,
+          row.fields.prompt,
+          row.fields.negative,
+          row.fields.model,
+          row.fields.seed,
+          row.fields.raw,
+          row.indexedAt === undefined ? now : row.indexedAt
+        )
+      }
+    })()
+  },
+}
+
+export const searchImagesByPrompt = {
+  get: async (pt: {
+    query: string
+    limit?: number
+    offset?: number
+    sortBy?: string
+    order?: 'asc' | 'desc'
+  }): Promise<{ images: Image[]; total: number }> => {
+    const match = buildFtsQuery(pt.query)
+    if (!match) return { images: [], total: 0 }
+
+    const sql = `
+      SELECT i.*, COUNT(*) OVER () as total FROM images i
+      JOIN image_prompt_fts ON image_prompt_fts.rowid = i.id
+      WHERE image_prompt_fts MATCH ?
+      ${getOrderByClause(pt.sortBy, pt.order)}
+      LIMIT ? OFFSET ?
+    `
+
+    let rows: (Image & { total: number })[]
+    try {
+      rows = prepare(db(), sql).all(match, pt.limit || 100, pt.offset || 0) as (Image & {
+        total: number
+      })[]
+    } catch (err) {
+      // FTS5 が使えない環境では検索だけ無効にする
+      console.error('[DB] Prompt search failed:', err)
+      return { images: [], total: 0 }
+    }
+
+    if (rows.length === 0) return { images: [], total: 0 }
+
+    const total = rows[0].total
+    const images = rows.map((row) => {
+      const image = { ...row } as Image & { total?: number }
+      delete image.total
+      return image as Image
+    })
+    return { images, total }
+  },
+}
+
+export const getPromptForImage = {
+  get: async (imageId: number) => {
+    const sql = `
+      SELECT image_id, prompt, negative, model, seed, indexed_at
+      FROM image_prompts WHERE image_id = ?
+    `
+    return (prepare(db(), sql).get(imageId) as any) ?? null
   },
 }
 

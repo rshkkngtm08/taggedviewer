@@ -63,6 +63,21 @@ export const ipc = {
         sortBy,
         order
       ),
+    searchImagesByPrompt: (
+      query: string,
+      limit: number,
+      offset: number,
+      sortBy: string,
+      order: string
+    ) =>
+      invoke<{ images: Image[]; total: number }>(
+        'db:searchImagesByPrompt',
+        query,
+        limit,
+        offset,
+        sortBy,
+        order
+      ),
     getTagsForImage: (imageId: number) => invoke<Tag[]>('db:getTagsForImage', imageId),
     toggleFavoriteTag: (id: number) => invoke<Tag>('db:toggleFavoriteTag', id),
     toggleHiddenTag: (id: number) => invoke<Tag>('db:toggleHiddenTag', id),
@@ -73,6 +88,14 @@ export const ipc = {
       invoke<TagGroup[]>('db:updateTagGroup', { id, name, tagIds }),
     deleteTagGroup: (id: number) => invoke<TagGroup[]>('db:deleteTagGroup', { id }),
     getTagGroups: () => invoke<TagGroup[]>('db:getTagGroups'),
+    addTagsToImages: (imageIds: number[], tagNames: string[]) =>
+      invoke<number>('db:addTagsToImages', imageIds, tagNames),
+    removeTagsFromImages: (imageIds: number[], tagNames: string[]) =>
+      invoke<number>('db:removeTagsFromImages', imageIds, tagNames),
+  },
+  images: {
+    /** 選択した画像を未タグに戻してタグ付けキューへ戻す */
+    retag: (imageIds: number[]) => invoke<number>('images:retag', imageIds),
   },
   dialog: {
     openDirectory: () => invoke<string | null>('dialog:openDirectory'),
@@ -82,6 +105,22 @@ export const ipc = {
   },
   image: {
     getMetadata: (filepath: string) => invoke<any>('image:getMetadata', filepath),
+  },
+  prompt: {
+    index: () => invoke<{ indexed: number; failed: number; stopped: boolean }>('prompt:index'),
+    getForImage: (imageId: number) =>
+      invoke<{ prompt: string; negative: string; model: string; seed: string } | null>(
+        'prompt:getForImage',
+        imageId
+      ),
+  },
+  thumbs: {
+    /** 表示範囲の先を温める。登録済みのパスだけが処理される */
+    prefetch: (filepaths: string[]) =>
+      invoke<{ generated: number; skipped: number; failed: number; stopped: boolean }>(
+        'thumbs:prefetch',
+        filepaths
+      ),
   },
   startDrag,
 }

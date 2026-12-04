@@ -1,10 +1,11 @@
-import { X, FolderOpen, Star, ChevronLeft, ChevronRight, Info, Copy } from 'lucide-react'
+import { X, FolderOpen, Star, ChevronLeft, ChevronRight, Info, Copy, Search } from 'lucide-react'
 import { Image as ImageType, Tag } from '../../types'
 import { useTranslation } from 'react-i18next'
 import { useState, useEffect, useRef } from 'react'
 import { mediaUrl } from '../../lib/media'
 import { useImageMetadata } from '../../hooks/useImageMetadata'
 import { isTypingTarget } from '../../lib/keyboard'
+import { ipc } from '../../lib/ipc'
 
 interface ImageViewerProps {
   image: ImageType
@@ -13,6 +14,8 @@ interface ImageViewerProps {
   onOpenFolder: (path: string) => void
   onToggleFavorite: (id: number) => void
   onTagClick: (name: string) => void
+  /** 同じプロンプトの画像を検索する (索引済みのときだけ表示) */
+  onSearchPrompt?: (query: string) => void
   onPrev?: () => void
   onNext?: () => void
 }
@@ -24,6 +27,7 @@ export const ImageViewer = ({
   onOpenFolder,
   onToggleFavorite,
   onTagClick,
+  onSearchPrompt,
   onPrev,
   onNext,
 }: ImageViewerProps) => {
@@ -32,7 +36,29 @@ export const ImageViewer = ({
   const [isControlsVisible, setIsControlsVisible] = useState(true)
   const [showPromptModal, setShowPromptModal] = useState(false)
   const metadata = useImageMetadata(image.filepath)
+  const hasMetadata = !!metadata
+  const [samePrompt, setSamePrompt] = useState('')
+
   const controlsTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+
+  // 索引済みなら「同じプロンプトで探す」を出す (未索引なら出さない)。
+  // 詳細パネルを開いたときだけ取りに行く (画像を送るたびに IPC しない)
+  useEffect(() => {
+    let cancelled = false
+    setSamePrompt('')
+    if (!hasMetadata || !isDetailVisible) return
+
+    ipc.prompt
+      .getForImage(image.id)
+      .then((row) => {
+        if (!cancelled) setSamePrompt(row?.prompt?.trim() ?? '')
+      })
+      .catch(() => {})
+
+    return () => {
+      cancelled = true
+    }
+  }, [image.id, hasMetadata, isDetailVisible])
 
   useEffect(() => {
     const handleMouseMove = () => {
@@ -176,6 +202,16 @@ export const ImageViewer = ({
               >
                 <Info className="w-4 h-4" />
                 {t('viewer.showPrompt')}
+              </button>
+            )}
+
+            {onSearchPrompt && samePrompt && (
+              <button
+                onClick={() => onSearchPrompt(samePrompt)}
+                className="flex items-center gap-2 text-xs text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 px-3 py-2.5 rounded-xl border border-white/5 transition-all active:scale-95"
+              >
+                <Search className="w-4 h-4 text-indigo-400" />
+                {t('viewer.samePrompt')}
               </button>
             )}
           </div>

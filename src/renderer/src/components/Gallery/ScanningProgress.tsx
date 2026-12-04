@@ -5,13 +5,18 @@ import { etaParts, estimateTaggingRemainingMs } from '../../lib/eta'
 interface ScanningProgressProps {
   current: number
   total: number
-  phase?: 'scanning' | 'tagging'
+  phase?: 'scanning' | 'tagging' | 'indexing'
 }
 
 export const ScanningProgress = ({ current, total, phase = 'scanning' }: ScanningProgressProps) => {
   const { t } = useTranslation()
   const progress = total > 0 ? (current / total) * 100 : 0
-  const title = phase === 'tagging' ? t('gallery.tagging') : t('gallery.scanning')
+  const title =
+    phase === 'tagging'
+      ? t('gallery.tagging')
+      : phase === 'indexing'
+        ? t('gallery.indexing')
+        : t('gallery.scanning')
 
   // タグ付け中は残り枚数と、実測ペース (1 枚約 0.4 秒) からの目安時間を出す
   const remaining = Math.max(0, total - current)

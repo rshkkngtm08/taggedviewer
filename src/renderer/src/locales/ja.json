@@ -81,6 +81,7 @@
     "showInExplorer": "エクスプローラーで表示",
     "tags": "タグ",
     "showPrompt": "プロンプトを表示",
+    "samePrompt": "同じプロンプトで探す",
     "promptTitle": "生成プロンプト",
     "close": "閉じる"
   },
@@ -96,10 +97,14 @@
     "filters": "フィルタ:",
     "scanning": "ライブラリをスキャン中",
     "tagging": "AIタグを生成中",
+    "indexing": "プロンプトを解析中",
     "etaLine": "残り {{remaining}} 枚 ・ {{time}} で完了",
     "etaMinutes": "約 {{minutes}} 分",
     "etaHours": "約 {{hours}} 時間 {{minutes}} 分",
-    "etaLessThanMinute": "1 分未満"
+    "etaLessThanMinute": "1 分未満",
+    "promptSearchPlaceholder": "プロンプトを検索 (2 文字以上)",
+    "promptSearchCount": "{{count}} 枚",
+    "promptSearchClear": "プロンプト検索を解除"
   },
   "common": {
     "cancel": "キャンセル",
@@ -118,6 +123,15 @@
     "includeLabel": "含めるタグ",
     "searchPlaceholder": "追加するタグを検索...",
     "noTagsFound": "見つかりませんでした: "
+  },
+  "selection": {
+    "count": "{{count}} 枚を選択",
+    "tagPlaceholder": "タグ名を入力",
+    "addTag": "追加",
+    "removeTag": "削除",
+    "retag": "未タグに戻す",
+    "retagHint": "選択した画像を未タグに戻し、AI タグを付け直します",
+    "clear": "選択を解除"
   },
   "slideshow": {
     "start": "スライドショーを開始",

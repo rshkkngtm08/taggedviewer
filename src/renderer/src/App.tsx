@@ -1,10 +1,10 @@
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { FolderOpen, Play } from 'lucide-react'
 import type { Settings, Tag } from './types'
 import { useIpc } from './hooks/useIpc'
 import { useLibraryData } from './hooks/useLibraryData'
 import { useTagGroups } from './hooks/useTagGroups'
-import { ipc } from './lib/ipc'
+import { ipc, on, removeAllListeners } from './lib/ipc'
 import { useTranslation } from 'react-i18next'
 
 // Components
@@ -17,6 +17,9 @@ import { Slideshow } from './components/Gallery/Slideshow'
 import { ScanningProgress } from './components/Gallery/ScanningProgress'
 import { SelectedTagsBar } from './components/Gallery/SelectedTagsBar'
 import { SortControl } from './components/Gallery/SortControl'
+import { PromptSearchBar } from './components/Gallery/PromptSearchBar'
+import { SelectionBar } from './components/Gallery/SelectionBar'
+import { rangeSelection, toggleSelection } from './lib/selection'
 import { UpdateNotification } from './components/UpdateNotification/UpdateNotification'
 
 function App(): JSX.Element {
@@ -39,6 +42,10 @@ function App(): JSX.Element {
     loadData,
     loadNextPage,
     toggleTag,
+    promptQuery,
+    setPromptQuery,
+    promptMode,
+    promptTotal,
   } = useLibraryData()
 
   const {
@@ -60,6 +67,11 @@ function App(): JSX.Element {
   const [settings, setSettings] = useState<Settings>({ threadCount: 2 })
   const [showHidden, setShowHidden] = useState(false)
   const [libraryPath, setLibraryPath] = useState<string | null>(null)
+  const [indexProgress, setIndexProgress] = useState<{ current: number; total: number } | null>(
+    null
+  )
+  const [selectedIds, setSelectedIds] = useState<number[]>([])
+  const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null)
 
   const {
     isScanning,
@@ -102,6 +114,59 @@ function App(): JSX.Element {
     init()
   }, [loadTagGroups, i18n, getCurrentLibrary])
 
+  // 絞り込みが変わったら選択を解除する (見えなくなった画像を一括操作しないため)
+  useEffect(() => {
+    setSelectedIds([])
+    setSelectionAnchor(null)
+  }, [selectedTags, promptMode])
+
+  // プロンプト索引の進捗 (バックグラウンド)。total=0 で終了
+  useEffect(() => {
+    const handler = (_event: unknown, progress: { current: number; total: number }) => {
+      setIndexProgress(progress.total > 0 ? progress : null)
+    }
+    on('prompt:progress', handler)
+    return () => removeAllListeners('prompt:progress')
+  }, [])
+
+  // サムネイルの先読み。スクロールのたびに投げないよう 250ms でまとめる
+  const prefetchedRef = useRef<Set<string>>(new Set())
+  const warmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const warmAhead = useCallback(
+    (from: number, to: number) => {
+      if (warmTimerRef.current) clearTimeout(warmTimerRef.current)
+      warmTimerRef.current = setTimeout(() => {
+        const paths: string[] = []
+        const end = Math.min(images.length, to)
+        for (let i = Math.max(0, from); i < end; i++) {
+          const path = images[i]?.filepath
+          if (path && !prefetchedRef.current.has(path)) {
+            prefetchedRef.current.add(path)
+            paths.push(path)
+          }
+        }
+        if (paths.length > 0) {
+          ipc.thumbs.prefetch(paths).catch((err) => console.warn('[App] prefetch failed', err))
+        }
+      }, 250)
+    },
+    [images]
+  )
+
+  // 起動直後・ページ追加のたびに、先頭 1 画面分を先に温める
+  useEffect(() => {
+    if (images.length === 0) return
+    warmAhead(0, 48)
+  }, [images.length, warmAhead])
+
+  useEffect(
+    () => () => {
+      if (warmTimerRef.current) clearTimeout(warmTimerRef.current)
+    },
+    []
+  )
+
   const selectedImageId = selectedImageIndex !== null ? images[selectedImageIndex]?.id : undefined
 
   useEffect(() => {
@@ -128,6 +193,42 @@ function App(): JSX.Element {
   const handleGroupClick = (group: { tags: Tag[] }) => {
     setSelectedTags(group.tags.map((tag) => tag.name))
     setSelectedImageIndex(null)
+  }
+
+  const handleSelect = useCallback(
+    (index: number, mode: 'toggle' | 'range') => {
+      const image = images[index]
+      if (!image) return
+      if (mode === 'toggle') {
+        setSelectedIds((prev) => toggleSelection(prev, image.id))
+        setSelectionAnchor(index)
+        return
+      }
+      setSelectedIds((prev) =>
+        rangeSelection(
+          prev,
+          images.map((item) => item.id),
+          selectionAnchor ?? index,
+          index
+        )
+      )
+    },
+    [images, selectionAnchor]
+  )
+
+  const addTagToSelection = async (tagName: string) => {
+    await ipc.db.addTagsToImages(selectedIds, [tagName])
+    await loadData(true, 0)
+  }
+
+  const removeTagFromSelection = async (tagName: string) => {
+    await ipc.db.removeTagsFromImages(selectedIds, [tagName])
+    await loadData(true, 0)
+  }
+
+  const retagSelection = async () => {
+    await ipc.images.retag(selectedIds)
+    setSelectedIds([])
   }
 
   const handlePrev = useCallback(() => {
@@ -183,6 +284,12 @@ function App(): JSX.Element {
               onClearAll={() => setSelectedTags([])}
             />
             <div className="ml-auto px-2 flex items-center gap-2">
+              <PromptSearchBar
+                value={promptQuery}
+                onChange={setPromptQuery}
+                active={promptMode}
+                total={promptTotal}
+              />
               {images.length > 0 && (
                 <button
                   onClick={() => setSlideshowStartIndex(0)}
@@ -210,6 +317,9 @@ function App(): JSX.Element {
                 onImageClick={setSelectedImageIndex}
                 loadMore={loadNextPage}
                 hasMore={hasMore}
+                onRangeChange={(_, end) => warmAhead(end + 1, end + 61)}
+                selectedIds={selectedIds}
+                onSelect={handleSelect}
               />
             ) : !isScanning ? (
               <div className="flex-1 h-full flex flex-col items-center justify-center text-gray-500 space-y-4">
@@ -235,6 +345,24 @@ function App(): JSX.Element {
             />
           )}
 
+          {selectedIds.length > 0 && (
+            <SelectionBar
+              count={selectedIds.length}
+              onClear={() => setSelectedIds([])}
+              onAddTag={addTagToSelection}
+              onRemoveTag={removeTagFromSelection}
+              onRetag={retagSelection}
+            />
+          )}
+
+          {!isScanning && indexProgress && (
+            <ScanningProgress
+              current={indexProgress.current}
+              total={indexProgress.total}
+              phase="indexing"
+            />
+          )}
+
           {selectedImageIndex !== null && images[selectedImageIndex] && (
             <ImageViewer
               image={images[selectedImageIndex]}
@@ -244,6 +372,10 @@ function App(): JSX.Element {
               onToggleFavorite={toggleFavorite}
               onTagClick={(name) => {
                 setSelectedTags([name])
+                setSelectedImageIndex(null)
+              }}
+              onSearchPrompt={(query) => {
+                setPromptQuery(query)
                 setSelectedImageIndex(null)
               }}
               onPrev={selectedImageIndex > 0 ? handlePrev : undefined}
