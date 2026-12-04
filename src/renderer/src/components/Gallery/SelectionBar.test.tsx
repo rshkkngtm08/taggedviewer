@@ -1,0 +1,114 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi } from 'vitest'
+import { SelectionBar } from './SelectionBar'
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, params?: Record<string, unknown>) =>
+      params ? `${key} ${JSON.stringify(params)}` : key,
+  }),
+}))
+
+const setup = () => {
+  const props = {
+    count: 3,
+    onClear: vi.fn(),
+    onAddTag: vi.fn(async () => {}),
+    onRemoveTag: vi.fn(async () => {}),
+    onRetag: vi.fn(async () => {}),
+  }
+  render(<SelectionBar {...props} />)
+  return props
+}
+
+const tagInput = () => screen.getByLabelText('selection.tagPlaceholder')
+const addButton = () => screen.getByRole('button', { name: 'selection.addTag' })
+const removeButton = () => screen.getByRole('button', { name: 'selection.removeTag' })
+
+describe('SelectionBar', () => {
+  it('選択枚数を表示する', () => {
+    setup()
+
+    expect(screen.getByText(/selection\.count/)).toHaveTextContent('"count":3')
+  })
+
+  it('タグ名が空のときは追加・削除を押せない', () => {
+    setup()
+
+    expect(addButton()).toBeDisabled()
+    expect(removeButton()).toBeDisabled()
+  })
+
+  it('前後の空白を落としてタグを追加し、入力をクリアする', async () => {
+    const props = setup()
+
+    fireEvent.change(tagInput(), { target: { value: '  cat  ' } })
+    fireEvent.click(addButton())
+
+    await waitFor(() => expect(props.onAddTag).toHaveBeenCalledWith('cat'))
+    expect(props.onRemoveTag).not.toHaveBeenCalled()
+    await waitFor(() => expect(tagInput()).toHaveValue(''))
+  })
+
+  it('削除ボタンは onRemoveTag を呼ぶ', async () => {
+    const props = setup()
+
+    fireEvent.change(tagInput(), { target: { value: 'cat' } })
+    fireEvent.click(removeButton())
+
+    await waitFor(() => expect(props.onRemoveTag).toHaveBeenCalledWith('cat'))
+    expect(props.onAddTag).not.toHaveBeenCalled()
+  })
+
+  it('Enter キーで追加する', async () => {
+    const props = setup()
+
+    fireEvent.change(tagInput(), { target: { value: 'dog' } })
+    fireEvent.keyDown(tagInput(), { key: 'Enter' })
+
+    await waitFor(() => expect(props.onAddTag).toHaveBeenCalledWith('dog'))
+  })
+
+  it('空白だけの入力では何もしない', async () => {
+    const props = setup()
+
+    fireEvent.change(tagInput(), { target: { value: '   ' } })
+    fireEvent.click(addButton())
+
+    await waitFor(() => expect(tagInput()).toHaveValue('   '))
+    expect(props.onAddTag).not.toHaveBeenCalled()
+  })
+
+  it('未タグに戻すボタンは onRetag を呼ぶ', async () => {
+    const props = setup()
+
+    fireEvent.click(screen.getByRole('button', { name: 'selection.retag' }))
+
+    await waitFor(() => expect(props.onRetag).toHaveBeenCalledTimes(1))
+  })
+
+  it('実行中は入力とボタンを無効にする', async () => {
+    let finish: () => void = () => {}
+    const props = setup()
+    props.onAddTag.mockImplementation(
+      () => new Promise<void>((resolve) => (finish = resolve)) as Promise<void>
+    )
+
+    fireEvent.change(tagInput(), { target: { value: 'cat' } })
+    fireEvent.click(addButton())
+
+    await waitFor(() => expect(tagInput()).toBeDisabled())
+    expect(screen.getByRole('button', { name: 'selection.retag' })).toBeDisabled()
+
+    finish()
+    await waitFor(() => expect(tagInput()).not.toBeDisabled())
+  })
+
+  it('解除ボタンは onClear を呼ぶ', () => {
+    const props = setup()
+
+    fireEvent.click(screen.getByLabelText('selection.clear'))
+
+    expect(props.onClear).toHaveBeenCalledTimes(1)
+  })
+})

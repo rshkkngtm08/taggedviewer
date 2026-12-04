@@ -2,7 +2,7 @@ import { Image, Tag } from '../types'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import i18n from '../i18n'
 import { ipc, on, removeAllListeners } from '../lib/ipc'
-import { resolveProgressPhase } from '../lib/progress'
+import { resolveProgressPhase, type ProgressPhase } from '../lib/progress'
 
 export interface UpdateStatus {
   available: boolean
@@ -22,7 +22,7 @@ export interface UpdateStatus {
 export interface ScanProgress {
   current: number
   total: number
-  phase?: 'scanning' | 'tagging'
+  phase?: ProgressPhase
 }
 
 export const useIpc = (loadData: () => void) => {
@@ -84,7 +84,7 @@ export const useIpc = (loadData: () => void) => {
           current: number
           image?: Image
           tags?: Tag[]
-          phase?: 'scanning' | 'tagging'
+          phase?: ProgressPhase
         }
       ) => {
         const phase = resolveProgressPhase(data)

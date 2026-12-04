@@ -28,16 +28,25 @@ import dbManager, {
   deleteTagGroup,
   getAllTagGroups,
   syncLibrary,
+  filterRegisteredPaths,
+  searchImagesByPrompt,
+  getPromptForImage,
+  addTagsToImages,
+  removeTagsFromImages,
+  resetProcessedImages,
   backfillFileDates,
   createTagGroup,
   updateTagGroup,
 } from './db'
 import { processQueue, setTargetThreads, stopQueue } from './services/QueueService'
 import { setThumbnailQuality } from './thumbnail-os'
+import { warmThumbnailFiles } from './thumbnail-pipeline'
+import { runPromptIndex, stopPromptIndex } from './prompt-index-runner'
 import { globalSettings } from './GlobalSettings'
 import { watcherService } from './services/WatcherService'
 
 let autoSyncTimer: NodeJS.Timeout | null = null
+let promptIndexTimer: NodeJS.Timeout | null = null
 let currentWindow: BrowserWindow
 let ipcHandlersRegistered = false
 
@@ -46,12 +55,25 @@ const DRAG_ICON = nativeImage.createFromDataURL(
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAHUlEQVR4nGNITvv4nxLMMGrA/9Ew+DgaBmnDIgwA72q5HynWD28AAAAASUVORK5CYII='
 )
 
+/** プロンプト索引は起動直後の描画と競合しないよう遅らせて始める */
+function schedulePromptIndex() {
+  if (promptIndexTimer) clearTimeout(promptIndexTimer)
+  promptIndexTimer = setTimeout(() => {
+    runPromptIndex(currentWindow).catch((err) => console.error('[PromptIndex] failed:', err))
+  }, 6000)
+}
+
 async function stopBackgroundTasks() {
   console.log('[IPC] Stopping all background tasks...')
   if (autoSyncTimer) {
     clearTimeout(autoSyncTimer)
     autoSyncTimer = null
   }
+  if (promptIndexTimer) {
+    clearTimeout(promptIndexTimer)
+    promptIndexTimer = null
+  }
+  stopPromptIndex()
   watcherService.stop()
   stopQueue()
   const { abortSync } = await import('./db')
@@ -113,6 +135,7 @@ export function setupIPC(win: BrowserWindow) {
         }
         watcherService.stop()
       }
+      schedulePromptIndex()
     } catch (e) {
       console.error('[AutoSync] Error checking auto sync:', e)
     }
@@ -221,6 +244,7 @@ export function setupIPC(win: BrowserWindow) {
       shouldAbort: () => currentWindow.isDestroyed(),
     })
 
+    schedulePromptIndex()
     return await processQueue(currentWindow)
   })
 
@@ -262,6 +286,56 @@ export function setupIPC(win: BrowserWindow) {
       return await getImagesByTags.get({ tagNames, limit, offset, sortBy, order })
     }
   )
+
+  // 表示範囲の先を温める。登録済みのパスだけを受け付ける
+  ipcMain.handle('thumbs:prefetch', async (_, filePaths: unknown) => {
+    if (!dbManager.isOpen() || !Array.isArray(filePaths)) {
+      return { generated: 0, skipped: 0, failed: 0, stopped: true }
+    }
+    const requested = filePaths.filter((path): path is string => typeof path === 'string')
+    const allowed = await filterRegisteredPaths.run(requested)
+    return await warmThumbnailFiles(allowed)
+  })
+
+  // --- プロンプト検索 ---
+
+  ipcMain.handle(
+    'db:searchImagesByPrompt',
+    async (_, query: string, limit, offset, sortBy, order) => {
+      if (!dbManager.isOpen()) return { images: [], total: 0 }
+      return await searchImagesByPrompt.get({ query, limit, offset, sortBy, order })
+    }
+  )
+
+  ipcMain.handle('prompt:getForImage', async (_, imageId: number) => {
+    if (!dbManager.isOpen()) return null
+    return await getPromptForImage.get(imageId)
+  })
+
+  ipcMain.handle('prompt:index', async () => {
+    if (!dbManager.isOpen()) return { indexed: 0, failed: 0, stopped: true }
+    return await runPromptIndex(currentWindow)
+  })
+
+  // --- 複数選択の一括操作 ---
+
+  ipcMain.handle('db:addTagsToImages', async (_, imageIds: number[], tagNames: string[]) => {
+    if (!dbManager.isOpen()) return 0
+    return await addTagsToImages.run({ imageIds, tagNames })
+  })
+
+  ipcMain.handle('db:removeTagsFromImages', async (_, imageIds: number[], tagNames: string[]) => {
+    if (!dbManager.isOpen()) return 0
+    return await removeTagsFromImages.run({ imageIds, tagNames })
+  })
+
+  ipcMain.handle('images:retag', async (_, imageIds: number[]) => {
+    if (!dbManager.isOpen()) return 0
+    const count = await resetProcessedImages.run(imageIds)
+    // 未タグに戻した分をキューへ流す (タグは消さずに上書きする)
+    processQueue(currentWindow)
+    return count
+  })
 
   ipcMain.handle('db:clear', async () => {
     if (!dbManager.isOpen()) return false
@@ -347,6 +421,7 @@ export function setupIPC(win: BrowserWindow) {
     const res = await syncLibrary.run(currentWindow)
     await resetProcessed.run()
     processQueue(currentWindow)
+    schedulePromptIndex()
     return { success: true, removedCount: res.removed, addedCount: res.added }
   })
 
@@ -355,6 +430,7 @@ export function setupIPC(win: BrowserWindow) {
     const res = await syncLibrary.run(currentWindow, options)
     if (res.added > 0) {
       processQueue(currentWindow)
+      schedulePromptIndex()
     }
     return res
   })

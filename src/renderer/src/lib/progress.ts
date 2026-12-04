@@ -1,4 +1,4 @@
-export type ProgressPhase = 'scanning' | 'tagging'
+export type ProgressPhase = 'scanning' | 'tagging' | 'indexing'
 
 /**
  * `scan:progress` のペイロードから表示するフェーズを決める。

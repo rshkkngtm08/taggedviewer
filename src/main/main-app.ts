@@ -4,21 +4,14 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { setupIPC } from './ipc'
 import { pathToFileURL } from 'url'
 import { existsSync } from 'fs'
-import { mkdir, writeFile } from 'fs/promises'
-import { createHash } from 'crypto'
 import { autoUpdater } from 'electron-updater'
 import dbManager from './db'
 import { normalizeMediaFilePath } from './media-path'
-import { ThumbnailService } from './thumbnail-service'
-import { spawnThumbnailWorker } from './thumbnail-worker-host'
-import { createOsThumbnailBuffer, getThumbnailQuality } from './thumbnail-os'
+import { disposeThumbnails, generateThumbnailBuffer, getThumbnailCache } from './thumbnail-pipeline'
 
 const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'])
 
 let mainWindow: BrowserWindow | null = null
-
-// サムネイル生成はワーカープロセスで行う (起動しない場合はメインプロセスで生成)
-const thumbnailService = new ThumbnailService({ spawn: spawnThumbnailWorker })
 
 /** media:// は DB に登録済みの画像だけを返す */
 function isAllowedMediaPath(filePath: string): boolean {
@@ -54,7 +47,7 @@ export function startMainApp() {
 
   // WAL を確実にチェックポイントする
   app.on('before-quit', () => {
-    thumbnailService.dispose()
+    disposeThumbnails()
     dbManager.close()
   })
 
@@ -150,23 +143,18 @@ export function startMainApp() {
         filePath = nfcPath
 
         if (size === 'thumb') {
-          const hash = createHash('md5').update(filePath).digest('hex')
-          const cacheDir = join(app.getPath('userData'), 'thumbnails', hash.slice(0, 2))
-          const cachePath = join(cacheDir, `${hash}.jpg`)
-
-          if (existsSync(cachePath)) {
-            return net.fetch(pathToFileURL(cachePath).toString())
+          const thumbnailCache = getThumbnailCache()
+          const cached = await thumbnailCache.read(filePath)
+          if (cached) {
+            return new Response(cached as unknown as BodyInit, {
+              headers: { 'Content-Type': 'image/jpeg' },
+            })
           }
 
-          // 高速生成 (既定) は OS のサムネイル生成を使う (sharp より 1.7 倍速い)。
-          // 高画質の設定・使えない環境・失敗時はワーカー (sharp) に任せる
-          const buffer =
-            (getThumbnailQuality() === 'fast' ? await createOsThumbnailBuffer(filePath) : null) ??
-            (await thumbnailService.createThumbnail(filePath))
-
+          const buffer = await generateThumbnailBuffer(filePath)
           try {
-            await mkdir(cacheDir, { recursive: true })
-            await writeFile(cachePath, buffer)
+            await thumbnailCache.write(filePath, buffer)
+            void thumbnailCache.maybePrune()
           } catch (err) {
             console.error('[Thumbnail Cache Error]', err)
           }
@@ -190,6 +178,9 @@ export function startMainApp() {
     })
 
     createWindow()
+
+    // 起動時にキャッシュの上限を超えた分を片付ける (直近に使ったものは残す)
+    void getThumbnailCache().maybePrune()
 
     app.on('activate', function () {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()

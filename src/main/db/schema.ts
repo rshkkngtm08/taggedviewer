@@ -82,7 +82,50 @@ export function initSchema(db: any) {
       FOREIGN KEY (group_id) REFERENCES tag_groups(id) ON DELETE CASCADE,
       FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
     );
+
+    -- PNG メタデータから取り出した生成プロンプト。FTS5 の本文テーブルになる
+    CREATE TABLE IF NOT EXISTS image_prompts (
+      image_id INTEGER PRIMARY KEY,
+      prompt TEXT NOT NULL DEFAULT '',
+      negative TEXT NOT NULL DEFAULT '',
+      model TEXT NOT NULL DEFAULT '',
+      seed TEXT NOT NULL DEFAULT '',
+      raw TEXT NOT NULL DEFAULT '',
+      indexed_at TEXT,
+      FOREIGN KEY (image_id) REFERENCES images(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_image_prompts_indexed_at ON image_prompts(indexed_at);
   `)
+
+  // FTS5 が使えない SQLite でも起動は止めない (検索だけ無効になる)
+  try {
+    db.exec(`
+      CREATE VIRTUAL TABLE IF NOT EXISTS image_prompt_fts USING fts5(
+        prompt, negative, model, raw,
+        content='image_prompts', content_rowid='image_id'
+      );
+
+      CREATE TRIGGER IF NOT EXISTS image_prompts_ai AFTER INSERT ON image_prompts BEGIN
+        INSERT INTO image_prompt_fts(rowid, prompt, negative, model, raw)
+        VALUES (new.image_id, new.prompt, new.negative, new.model, new.raw);
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS image_prompts_ad AFTER DELETE ON image_prompts BEGIN
+        INSERT INTO image_prompt_fts(image_prompt_fts, rowid, prompt, negative, model, raw)
+        VALUES ('delete', old.image_id, old.prompt, old.negative, old.model, old.raw);
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS image_prompts_au AFTER UPDATE ON image_prompts BEGIN
+        INSERT INTO image_prompt_fts(image_prompt_fts, rowid, prompt, negative, model, raw)
+        VALUES ('delete', old.image_id, old.prompt, old.negative, old.model, old.raw);
+        INSERT INTO image_prompt_fts(rowid, prompt, negative, model, raw)
+        VALUES (new.image_id, new.prompt, new.negative, new.model, new.raw);
+      END;
+    `)
+  } catch (err) {
+    console.error('[DB] FTS5 is unavailable; prompt search is disabled:', err)
+  }
 }
 
 export function initPragma(db: any) {

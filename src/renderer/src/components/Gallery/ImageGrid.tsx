@@ -1,4 +1,4 @@
-import { ImageIcon } from 'lucide-react'
+import { Check, ImageIcon } from 'lucide-react'
 import { Image as ImageType } from '../../types'
 import { VirtuosoGrid } from 'react-virtuoso'
 import { forwardRef } from 'react'
@@ -11,6 +11,12 @@ interface ImageGridProps {
   onImageClick: (index: number) => void
   loadMore?: () => void
   hasMore?: boolean
+  /** 先読みのために、いま描画している範囲を知らせる */
+  onRangeChange?: (startIndex: number, endIndex: number) => void
+  /** 複数選択中の画像 ID */
+  selectedIds?: number[]
+  /** Ctrl / Shift クリック。渡さないと普通のクリックだけになる */
+  onSelect?: (index: number, mode: 'toggle' | 'range') => void
 }
 
 const GridContainer = forwardRef<HTMLDivElement, any>(({ style, children, ...props }, ref) => (
@@ -30,7 +36,15 @@ const ItemContainer = ({ children, ...props }: any) => (
   </div>
 )
 
-export const ImageGrid = ({ images, onImageClick, loadMore, hasMore }: ImageGridProps) => {
+export const ImageGrid = ({
+  images,
+  onImageClick,
+  loadMore,
+  hasMore,
+  onRangeChange,
+  selectedIds,
+  onSelect,
+}: ImageGridProps) => {
   const { t } = useTranslation()
 
   const handleDragStart = (e: React.DragEvent, filepath: string) => {
@@ -62,18 +76,29 @@ export const ImageGrid = ({ images, onImageClick, loadMore, hasMore }: ImageGrid
         }
       }}
       overscan={200}
+      rangeChanged={({ startIndex, endIndex }) => onRangeChange?.(startIndex, endIndex)}
       components={{
         List: GridContainer,
         Item: ItemContainer,
       }}
       itemContent={(index) => {
         const img = images[index]
+        const selected = selectedIds?.includes(img.id) ?? false
         return (
           <div
-            onClick={() => onImageClick(index)}
+            onClick={(e) => {
+              if (!onSelect) return onImageClick(index)
+              if (e.ctrlKey || e.metaKey) onSelect(index, 'toggle')
+              else if (e.shiftKey) onSelect(index, 'range')
+              else onImageClick(index)
+            }}
             draggable="true"
             onDragStart={(e) => handleDragStart(e, img.filepath)}
-            className="w-full h-full relative group bg-gray-900 rounded-xl overflow-hidden cursor-pointer border border-gray-800 hover:border-indigo-500/50 shadow-lg hover:shadow-indigo-500/10 transition-all duration-300 active:scale-95"
+            className={`w-full h-full relative group bg-gray-900 rounded-xl overflow-hidden cursor-pointer border shadow-lg transition-all duration-300 active:scale-95 ${
+              selected
+                ? 'border-indigo-500 ring-2 ring-indigo-500/60'
+                : 'border-gray-800 hover:border-indigo-500/50 hover:shadow-indigo-500/10'
+            }`}
           >
             <img
               src={mediaUrl(img.filepath, 'thumb')}
@@ -86,6 +111,11 @@ export const ImageGrid = ({ images, onImageClick, loadMore, hasMore }: ImageGrid
                 {img.filepath.split(/[\\\/]/).pop()}
               </p>
             </div>
+            {selected && (
+              <div className="absolute top-2 left-2 w-5 h-5 rounded-md bg-indigo-600 text-white flex items-center justify-center shadow">
+                <Check className="w-3.5 h-3.5" />
+              </div>
+            )}
             {!img.processed && (
               <div className="absolute top-2 right-2 w-2 h-2 bg-indigo-500 rounded-full shadow-[0_0_8px_rgba(99,102,241,0.8)] animate-pulse" />
             )}
