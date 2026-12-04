@@ -40,8 +40,8 @@ interface SettingsModalProps {
   onSelectLibrary: () => void
 }
 
-const RELEASES_URL = 'https://github.com/yoctoseconds-i/taggedviewer/releases'
-const REPOSITORY_URL = 'https://github.com/yoctoseconds-i/taggedviewer'
+const RELEASES_URL = 'https://github.com/rshkkngtm08/taggedviewer/releases'
+const REPOSITORY_URL = 'https://github.com/rshkkngtm08/taggedviewer'
 
 export const SettingsModal = ({
   show,

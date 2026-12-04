@@ -52,7 +52,7 @@
 
 ```bash
 # リポジトリのクローン
-git clone https://github.com/yoctoseconds-i/taggedviewer.git
+git clone https://github.com/rshkkngtm08/taggedviewer.git
 cd taggedviewer
 
 # 依存関係のインストール

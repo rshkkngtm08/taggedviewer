@@ -24,7 +24,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
   }
 
   const handleOpenRelease = () => {
-    const url = updateStatus.htmlUrl || 'https://github.com/yoctoseconds-i/taggedviewer/releases'
+    const url = updateStatus.htmlUrl || 'https://github.com/rshkkngtm08/taggedviewer/releases'
     window.api.openExternal(url).catch(() => window.open(url, '_blank'))
   }
 
