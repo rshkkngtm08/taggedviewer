@@ -28,6 +28,8 @@
 
 - アニメ特徴・ポーズ・背景など、お好みのタグをまとめた**「カスタムタググループ」**を作成可能。
 - お気に入りタグのピン留め、非表示タグのフィルタリング、高速 AND 検索に対応。
+- WebUI / ComfyUI の**生成プロンプトも全文検索**できます（A1111・ComfyUI・NovelAI のメタデータ）。
+- **複数選択で一括タグ付け・タグ削除**、未タグに戻して付け直しもまとめて実行。
 
 ### 4. 🎬 ダイナミック Lightbox ＆ スライドショー
 
@@ -46,7 +48,13 @@
 ### 動作環境
 
 - **OS**: Windows 10/11
-- **Node.js**: v18 以降推奨
+- **Node.js**: 20 以降 (Vitest 4 が Node 20 以上を要求する。CI も 20)
+
+### 配布版 (Windows)
+
+[GitHub Releases](https://github.com/rshkkngtm08/taggedviewer/releases/latest) から
+`TaggedViewer-Setup-<version>.exe` を取得してインストールする。パッケージ版は起動時に
+新しい版を確認し、あればウィンドウ上部に通知を出す (ダウンロードと再起動もそこから)。
 
 ### 開発モードの起動
 
@@ -78,7 +86,7 @@ npm run dist
 | :------------------------ | :----------------------------------------------- |
 | **Frontend**              | React, Tailwind CSS, Lucide Icons, react-i18next |
 | **Desktop Shell**         | Electron, Vite, electron-vite                    |
-| **AI / Machine Learning** | ONNX Runtime (WD14 Tagger / ConvNeXt Model)       |
+| **AI / Machine Learning** | ONNX Runtime (WD14 Tagger / ConvNeXt Model)      |
 | **Database / Metadata**   | SQLite (better-sqlite3)                          |
 | **Image Processing**      | sharp                                            |
 

@@ -75,6 +75,20 @@ OR 検索を足すときはチャンネルを分け、既存の AND の意味を
 キャッシュキーはファイルパスの MD5 のみ。同じパスの画像を差し替えても古いサムネイルが残る。
 `<userData>/thumbnails/` を消せば再生成される。
 
+## リリースの publish 先
+
+`electron-builder.yml` の `publish.owner` / `repo` が配布先。リポジトリを移したらここも直す
+(旧 owner のままだと、Release ワークフローは旧リポジトリへ上げようとして publish 段階で失敗する)。
+`--publish always` が作るのはドラフトで、公開するまで `releases/latest` には出ない。アプリの
+更新チェックは latest を引くので、ドラフトのままでは「更新なし」になる。
+
+## リリース CI の依存インストール
+
+`node_modules` をキャッシュしてヒット時は `npm ci` を飛ばすため、`postinstall` の
+`electron-builder install-app-deps` も走らない (ネイティブモジュールはキャッシュ側を使う)。
+`npm ci` には `package-lock.json` と `package.json` の同期が必要なので、依存を変えたら lock も
+コミットする。キャッシュのキーは両ファイルのハッシュなので、変えれば入れ直される。
+
 ## ライブラリ切替
 
 `lib:open` / `lib:switch` は DB を閉じる前に `stopBackgroundTasks` で監視・キュー・遅延同期を

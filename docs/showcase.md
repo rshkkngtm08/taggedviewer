@@ -31,17 +31,18 @@
 - ✅ **TaggedViewer の回答**:
   - **ローカルONNX AI** がフォルダ内の画像を全自動解析！
   - キャラクター特徴・髪型・背景・ポーズなどのタグを瞬時に付与。
-  - 爆速 AND/OR 検索で、欲しい画像へ1秒でアクセス。
+  - 高速な AND 検索とプロンプトの全文検索で、欲しい画像へ1秒でアクセス。
 
 ### 3. 主な機能 (Key Features)
 
-| アイコン | 機能名                                     | 説明                                                                                        |
-| :------- | :----------------------------------------- | :------------------------------------------------------------------------------------------ |
-| 🤖       | **100% ローカル AI タグ付け**              | Hugging Face の WD14 ViT V2 モデルを内蔵。外部通信一切なしで安全・高速に全自動タグ付け。    |
-| 📝       | **生成プロンプト抽出**                     | WebUI / ComfyUI の PNG Info を解析。プロンプト・Seed・パラメータを閲覧・活用。              |
-| 🏷️       | **カスタムタググループ**                   | 髪色・服装・構図など、よく使うタグをグループ化＆お気に入り登録してスマートフィルタリング。  |
-| 🎬       | **ダイナミック Lightbox & スライドショー** | 画面を広く使えるノイズレス UI。ランダム・指定間隔のスライドショーでコレクション鑑賞が快適。 |
-| ⚡       | **並列処理で高速スキャン**                 | PCスペックに合わせた並列処理数の調整。大容量ライブラリもストレスフリーで処理。              |
+| アイコン | 機能名                                     | 説明                                                                                                   |
+| :------- | :----------------------------------------- | :----------------------------------------------------------------------------------------------------- |
+| 🤖       | **100% ローカル AI タグ付け**              | Hugging Face の WD14 ConvNeXt v2 モデルを内蔵。外部通信一切なしで安全・高速に全自動タグ付け。          |
+| 📝       | **生成プロンプト抽出**                     | WebUI / ComfyUI の PNG Info を解析。プロンプト・Seed・パラメータの閲覧と、プロンプトの全文検索に対応。 |
+| ☑️       | **複数選択と一括操作**                     | Ctrl / Shift で複数選択し、タグの一括追加・削除・未タグに戻すをまとめて実行。                          |
+| 🏷️       | **カスタムタググループ**                   | 髪色・服装・構図など、よく使うタグをグループ化＆お気に入り登録してスマートフィルタリング。             |
+| 🎬       | **ダイナミック Lightbox & スライドショー** | 画面を広く使えるノイズレス UI。ランダム・指定間隔のスライドショーでコレクション鑑賞が快適。            |
+| ⚡       | **並列処理で高速スキャン**                 | PCスペックに合わせた並列処理数の調整。大容量ライブラリもストレスフリーで処理。                         |
 
 ---
 
@@ -79,7 +80,7 @@ export const TaggedViewerShowcase: React.FC = () => {
         {/* Call to Actions */}
         <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
           <a
-            href="https://github.com/rshkkngtm08/taggedviewer/releases"
+            href="https://github.com/rshkkngtm08/taggedviewer/releases/latest"
             target="_blank"
             rel="noreferrer"
             className="w-full sm:w-auto px-8 py-4 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white font-bold shadow-lg shadow-indigo-500/25 transition-all transform hover:-translate-y-0.5 flex items-center justify-center gap-2"
@@ -108,7 +109,7 @@ export const TaggedViewerShowcase: React.FC = () => {
           <FeatureCard
             icon={<Cpu className="w-6 h-6 text-indigo-400" />}
             title="完全ローカル AI タグ付け"
-            description="WD14 ViT V2 モデルを内蔵。画像を外部サーバーへ送信せず、ローカル PC のパワーで爆速自動スキャン。"
+            description="WD14 ConvNeXt v2 モデルを内蔵。画像を外部サーバーへ送信せず、ローカル PC のパワーで爆速自動スキャン。"
           />
           <FeatureCard
             icon={<FileText className="w-6 h-6 text-purple-400" />}
@@ -118,7 +119,7 @@ export const TaggedViewerShowcase: React.FC = () => {
           <FeatureCard
             icon={<Filter className="w-6 h-6 text-pink-400" />}
             title="カスタムタググループ & 高速検索"
-            description="キャラ特徴や構図などのタグをまとめたグループを作成。お気に入りピン留めやAND/OR高速検索に対応。"
+            description="キャラ特徴や構図などのタグをまとめたグループを作成。お気に入りピン留めや高速 AND 検索に対応。"
           />
         </div>
       </section>

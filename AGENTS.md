@@ -62,7 +62,12 @@ npm run dist        # build + electron-builder (Windows)
 
 ## 開発ルール
 
-- **TDD**: 新機能・不具合修正はテストを先に書く。既存テストの削除・assert 緩和・skip で通さない
+- **TDD**: 新機能・不具合修正はテストを先に書く (落ちることを確認してから実装する)。既存テストの
+  削除・assert 緩和・skip で通さない。置き場所と実行環境は `docs/architecture.md` の「テストと CI」
+  に従う (レンダラーは jsdom、`src/main` と `tests/` は `// @vitest-environment node`、DB テストは
+  `os.tmpdir()` のライブラリへ接続してから実行)。外部依存 (ONNX モデル・実ファイル・`out/`) は
+  モックするか `RUN_INTEGRITY=1` の opt-in に分離し、E2E は実データを触らない。例外は実機・
+  外部サービスでしか確認できない事象だけで、理由を「現在の状況と引き継ぎ」に残す
 - **IPC**: レンダラーからは `src/renderer/src/lib/ipc.ts` の型付きクライアントを経由する。
   チャンネルを増やすときは `src/main/ipc.ts` と `lib/ipc.ts` の両方に追加する。
   一覧は `docs/architecture.md`。ハンドラ登録は `setupIPC` で 1 回だけ行う
@@ -77,10 +82,11 @@ npm run dist        # build + electron-builder (Windows)
 
 ## 現在の状況と引き継ぎ
 
-最終更新: 2026-12-03
+最終更新: 2026-12-04
 
 - バージョン 0.4.0 (2026-12-03、タグ `v0.4.0`、PR #7 で `main` にマージ済み)。Antigravity から
-  `F:\codes\freebuff\taggedviewer` へ移設済み
+  `F:\codes\freebuff\taggedviewer` へ移設済み。`origin` と配布先は `rshkkngtm08/taggedviewer`
+  (GitHub Releases に `v0.4.0` を公開済み)
 - 動くもの: ライブラリ選択・切替、スキャン (Dirent + 並行 stat)、WD14 タグ付け (UtilityProcess)、
   タグ AND 検索、タググループ、お気に入り・非表示、Lightbox、スライドショー、自動同期
   (chokidar)、手動同期・再構築、PNG メタデータ表示、更新通知、i18n (ja/en)
@@ -93,13 +99,13 @@ npm run dist        # build + electron-builder (Windows)
   クライアント、App のフック分割、自動アップデート (`app:downloadUpdate` / `app:installUpdate`)
 - 0.4.0: サムネイル生成を OS (WIC / QuickLook) + アンシャープに変更 (sharp の 1.7 倍速、設定
   `thumbnailQuality` = `fast` / `high`、既定 `fast`)。タグ付け進捗に残り時間の目安を表示する
-- 残り: `TODO.md` 参照。自動アップデートはパッケージ版での実機確認が必要。本番ビルドでは
-  main / worker の詳細ログを止める (`TAGGEDVIEWER_DEBUG=1` で有効)
+- 残り: `TODO.md` 参照。v0.4.0 のインストールと起動は実機で確認済み。更新通知の検知・適用は
+  未確認。本番ビルドでは main / worker の詳細ログを止める (`TAGGEDVIEWER_DEBUG=1` で有効)
 - 性能の計測基盤は `bench/`、実測値と分析は `docs/performance.md`。DB・スキャンは 10,000 枚で
-  十分速く、拡張子ソートは `images.extension` (生成列) + 索引、タグ絞り込みの総件数は一覧
-  クエリの `total` に同梱済み。タグ生成は DML の ConvNeXt v2 が最速 (401〜430 ms/枚) で
-  代替モデル・CPU スレッド調整に伸びしろなし。**性能の持ち越しはない**ので、次の一手は
-  `TODO.md` のスライドショー UI、E2E の CI 化、自動アップデートの実機確認
+  十分速く、タグ生成は DML の ConvNeXt v2 が最速 (401〜430 ms/枚、代替モデル・CPU スレッド調整に
+  伸びしろなし)。**性能の持ち越しはない**ので、次の一手は `TODO.md` の D〜F
+- 0.4.0 のあと (未リリース): サムネイル先読み + キャッシュ上限 512 MB、プロンプト全文検索
+  (FTS5)、複数選択と一括操作。次は `TODO.md` の D (タグ統合・NOT/OR・スマートフォルダ)
 - E2E は 3 本 (画像読込・手動同期・お気に入り) が約 6 秒で通る。実データは触らない。
   DB・スキャンを変更したら `npm run test:unit` と E2E の両方を確認する
 - 触るときの注意: ライブラリ DB はユーザーデータ。`clear` / `rescan` 系の破壊範囲を確認する。

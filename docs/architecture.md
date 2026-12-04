@@ -35,6 +35,11 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
   (`ThumbnailService`)、`<userData>/thumbnails/<md5 の先頭 2 文字>/<md5>.jpg` にキャッシュする
 - サムネイルは元画像の縦横比を保ったまま最大 256 px で生成する (グリッドは `object-cover` で表示)
 - キャッシュキーはファイルパスのみ。同じパスで画像の中身が変わっても古いサムネイルが返る
+- キャッシュは `src/main/thumbnail-cache.ts` が管理する。既定の上限は 512 MB で、超えたら
+  mtime の古いものから消す。キャッシュを読んだときに mtime を更新するので、使っている
+  サムネイルは残る。掃除は起動時と書き込み後に 5 分間隔で 1 回
+- 表示範囲の先は `thumbs:prefetch` で温める (`src/main/thumbnail-warm.ts`、同時 3 枚、
+  スクロールの 250ms 後に 60 枚先まで)。登録済みのパスだけを受け付ける
 
 ## データの置き場所
 
@@ -59,22 +64,27 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
   書き込み時に `invalidateTagsCache()` で捨てる
 - `db/sync.ts`: スキャン結果の登録 (`addFilesInBatches`) と `syncLibrary`
 
-| テーブル         | 列                                                                               |
-| :--------------- | :------------------------------------------------------------------------------- |
-| `images`         | `id`, `filepath` (UNIQUE), `hash`, `scanned_at`, `file_modified_at`, `processed` |
-| `tags`           | `id`, `name` (UNIQUE), `is_favorite`, `is_hidden`                                |
-| `image_tags`     | `image_id`, `tag_id`, `score` (PK: image_id + tag_id)                            |
-| `settings`       | `key`, `value` (JSON 文字列)                                                     |
-| `tag_groups`     | `id`, `name` (UNIQUE)                                                            |
-| `tag_group_tags` | `group_id`, `tag_id`                                                             |
+| テーブル         | 列                                                                                                     |
+| :--------------- | :----------------------------------------------------------------------------------------------------- |
+| `images`         | `id`, `filepath` (UNIQUE), `hash`, `scanned_at`, `file_modified_at`, `processed`, `extension` (生成列) |
+| `tags`           | `id`, `name` (UNIQUE), `is_favorite`, `is_hidden`                                                      |
+| `image_tags`     | `image_id`, `tag_id`, `score` (PK: image_id + tag_id)                                                  |
+| `settings`       | `key`, `value` (JSON 文字列)                                                                           |
+| `tag_groups`     | `id`, `name` (UNIQUE)                                                                                  |
+| `tag_group_tags` | `group_id`, `tag_id`                                                                                   |
+| `image_prompts`  | `image_id` (PK), `prompt`, `negative`, `model`, `seed`, `raw`, `indexed_at`                            |
+
+`image_prompts` の本文は FTS5 の外部コンテンツテーブル `image_prompt_fts` に写す (トリガーで同期)。
+`raw` は PNG の全テキストチャンクで、`prompt` は A1111 / ComfyUI / NovelAI から取り出した表示用。
+FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す。
 
 - 設定キー: `threadCount`、`language`、`libraryPath`、`watchEnabled`、`thumbnailQuality`
   (`fast` = OS のサムネイル生成、`high` = sharp。既定は `fast`)
 - 並び順: `date` (`COALESCE(file_modified_at, scanned_at)`)、`name`、`ext`、`random`
 - タグ絞り込みは AND。選択タグ数と `COUNT(DISTINCT tag_id)` の一致で判定する
 - 主なインデックス: `idx_images_date` (式インデックス)、`idx_images_file_modified_at`、
-  `idx_images_scanned_at`、`idx_image_tags_tag_id`、`idx_image_tags_composite` (`tag_id, image_id`)、
-  `idx_image_tags_image_id`、`idx_tags_name`
+  `idx_images_scanned_at`、`idx_images_extension` (`extension, filepath`)、`idx_image_tags_tag_id`、
+  `idx_image_tags_composite` (`tag_id, image_id`)、`idx_image_tags_image_id`、`idx_tags_name`
 
 ## IPC
 
@@ -90,7 +100,9 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
 | タググループ | `db:createTagGroup`, `db:updateTagGroup`, `db:deleteTagGroup`, `db:getTagGroups`                                                                                                                                            |
 | 設定・その他 | `settings:get`, `settings:set`, `dialog:openDirectory`, `shell:showItemInFolder`, `shell:openExternal`, `image:getMetadata`, `app:getVersion`, `app:checkForUpdates`                                                        |
 | 更新         | `app:downloadUpdate`, `app:installUpdate`                                                                                                                                                                                   |
-| メイン → UI  | `scan:start`, `scan:progress`, `scan:complete`, `app:update-available`, `app:update-not-available`, `app:download-progress`, `app:update-downloaded`                                                                        |
+| 先読み・検索 | `thumbs:prefetch`, `db:searchImagesByPrompt` (一覧と総件数を返す), `prompt:getForImage`, `prompt:index`                                                                                                                     |
+| 一括操作     | `db:addTagsToImages`, `db:removeTagsFromImages`, `images:retag`                                                                                                                                                             |
+| メイン → UI  | `scan:start`, `scan:progress`, `scan:complete`, `prompt:progress`, `app:update-available`, `app:update-not-available`, `app:download-progress`, `app:update-downloaded`                                                     |
 
 `ondragstart` だけは `ipcRenderer.send` (メイン側は `ipcMain.on`)。
 
@@ -114,6 +126,18 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
 4. `tagger.ts` → `wd14.ts` → UtilityProcess が 448x448 に変換して推論し、スコア 0.35 超のタグを返す
 5. 結果は 10 件ごとに `processImageResultsBulk` でまとめて書き込み、`processed=1` にする
 
+### プロンプトの索引化
+
+1. ライブラリ接続後 6 秒 (同期の 3 秒遅延とは別) に `runPromptIndex` が動く。手動の
+   `lib:sync` / `lib:rescan` と `scan:start` の後にも予約する
+2. `getUnindexedImageFiles` が `image_prompts` に無い (または `indexed_at` が NULL の) 画像を
+   200 件ずつ取る
+3. `readPromptText` が PNG の先頭 512 KB を読み、`extractPromptFields` が prompt / negative /
+   model / seed と全文 (`raw`) を作る
+4. バッチごとに `saveImagePrompts` で UPSERT し、FTS へはトリガーで反映する。読めなかった
+   ファイルは空の行と `indexed_at = NULL` を書き、次回の起動で再試行する
+5. 進捗は `prompt:progress` (`current` / `total`、終了時は total=0)
+
 ### 自動同期
 
 - `settings:set` で `watchEnabled` が有効になると `WatcherService` (chokidar) が動く
@@ -128,7 +152,13 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
 - 画像メタデータは `hooks/useImageMetadata.ts`、`media://` の URL は `lib/media.ts` で共通化
 - 一覧は 100 件ずつ読み、`ImageGrid` (`react-virtuoso`) の末尾で追加読み込みする
 - `Sidebar` はタグ検索・お気に入り・非表示・タググループを表示する
-- `ImageViewer` は Lightbox。PNG メタデータは `image:getMetadata` で取得して表示する
+- `ImageViewer` は Lightbox。PNG メタデータは `image:getMetadata` で取得して表示する。
+  詳細パネルを開いたときに `prompt:getForImage` で索引済みプロンプトを取り、
+  「同じプロンプトで探す」を出す
+- プロンプト検索は `PromptSearchBar`。2 文字以上で 250ms のデバウンス後に FTS を引く
+  (`useLibraryData` の `promptMode`)。タグ絞り込みとは併用せず、検索中はタグ条件を無視する
+- 複数選択は `lib/selection.ts` (Ctrl でトグル、Shift で範囲)。選択は画像 ID で持ち、
+  絞り込みが変わったら解除する。`SelectionBar` が一括タグ追加・削除・未タグに戻すを出す
 - `Slideshow`、`SettingsModal`、`TagGroupModal`、`UpdateNotification` は独立コンポーネント
 - ユーザー向け文字列は `locales/ja.json` と `en.json` にある
 
@@ -147,9 +177,13 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
   現状は手動実行のみで、CI では走らせていない
 - CI (`.github/workflows/ci.yml`): Ubuntu + Node 20 で lint → build → `npm run test`
   (`npm run test` は lint と typecheck を再実行してから vitest を走らせる)
-- リリース (`.github/workflows/release.yml`): `v*` タグの push または手動実行で、Windows ランナーが
-  lint → typecheck → build → `npm run test:unit` → `electron-builder --win --publish always` を実行し
-  GitHub Releases へ公開する
+- リリース (`.github/workflows/release.yml`): `v*` タグの push または手動実行 (workflow_dispatch) で、
+  Windows ランナーが lint → `npm run build` (typecheck を内包) → `npx vitest run` →
+  `electron-builder --win --publish always` を実行する。`test:unit` は lint / typecheck を
+  再実行するため CI では使わない。`node_modules` (キーは `package.json` と `package-lock.json` の
+  ハッシュ) と electron-builder のツールをキャッシュし、ヒット時は `npm ci` を飛ばす
+  (実測 5 分 07 秒 → 3 分 46 秒)。`--publish always` が作るのはドラフト Release で、
+  公開するまで `releases/latest` には出ない
 
 ## 依存の実態
 

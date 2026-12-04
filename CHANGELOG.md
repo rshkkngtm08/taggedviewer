@@ -1,5 +1,39 @@
 # CHANGELOG
 
+## 2026-12-04
+
+### 移行
+
+- リポジトリを `https://github.com/rshkkngtm08/taggedviewer` へ移した。`electron-builder.yml` の
+  publish 先 (`owner`) と、更新確認に使う GitHub API
+  (`api.github.com/repos/rshkkngtm08/taggedviewer/releases/latest`)、リリース・リポジトリへの
+  リンク (設定画面・更新バナー・README・`docs/showcase.md`) を追随させた
+
+### 追加
+
+- プロンプト (PNG メタデータ) の全文検索を追加した。`image_prompts` と FTS5 の
+  `image_prompt_fts` をスキーマに足し、A1111 の `parameters`、ComfyUI のワークフロー JSON、
+  NovelAI の `Comment` から prompt / negative / model / seed を取り出す。検索欄は 2 文字以上で
+  250ms のデバウンス後に AND 検索し、件数を表示する。索引化は起動 6 秒後にバックグラウンドで
+  200 件ずつ進み、進捗を「プロンプトを解析中」として出す。読めなかったファイルは次回の起動で
+  再試行する。Lightbox の詳細パネルから「同じプロンプトで探す」ができる
+- 複数選択と一括操作を追加した。Ctrl (macOS は Cmd) クリックでトグル、Shift クリックで範囲選択。
+  選択バーから一括のタグ追加・タグ削除・未タグに戻す (再タグ付け) ができる。選択は画像 ID で
+  持ち、絞り込みを変えたら解除する
+- サムネイルの先読みを追加した。表示範囲の先 60 枚 (250ms のデバウンス、同時 3 枚) を
+  `thumbs:prefetch` で温め、起動直後は先頭 48 枚を先に生成する。登録済みのパスだけを受け付ける
+
+### 改善
+
+- サムネイルキャッシュに容量上限 (512 MB) と古い順の削除を入れた。キャッシュを読むたびに
+  mtime を更新するので、よく見る画像は残る。掃除は起動時と書き込み後に 5 分間隔で 1 回だけ
+- `media://?size=thumb` のキャッシュ処理を `thumbnail-cache.ts`、生成経路を `thumbnail-pipeline.ts`
+  に切り出し、先読みと本表示が同じ処理を使うようにした
+- Release ワークフローを高速化した。`node_modules` (ロックファイルのハッシュをキー) と
+  electron-builder のツールをキャッシュし、ヒット時は `npm ci` を省略。`npm run build` が
+  typecheck を内包するのに独立ステップでも回していた重複と、`test:unit` による
+  lint / typecheck の再実行を外した。実測で 5 分 07 秒 → 3 分 46 秒
+
 ## 0.4.0 - 2026-12-03
 
 ### 性能
