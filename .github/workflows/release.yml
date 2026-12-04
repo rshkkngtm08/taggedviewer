@@ -21,20 +21,35 @@ jobs:
           node-version: 20
           cache: 'npm'
 
+      # node_modules を使い回す。依存が変わったときだけ入れ直す
+      - name: Cache node_modules
+        id: node-modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('package.json', 'package-lock.json') }}
+
+      # NSIS と winCodeSign の再ダウンロードを避ける
+      - name: Cache electron-builder tools
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/electron-builder/Cache
+          key: electron-builder-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install dependencies
-        run: npm install --legacy-peer-deps
+        if: steps.node-modules.outputs.cache-hit != 'true'
+        run: npm ci --legacy-peer-deps
 
       - name: Lint
         run: npm run lint
 
-      - name: Typecheck
-        run: npm run typecheck
-
+      # npm run build が typecheck を内包するので独立ステップは置かない
       - name: Build
         run: npm run build
 
+      # npm run test:unit は lint と typecheck を再実行するため vitest を直接呼ぶ
       - name: Unit Tests
-        run: npm run test:unit
+        run: npx vitest run
 
       - name: Build and Publish Release
         run: npx electron-builder --win --publish always
