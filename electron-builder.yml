@@ -11,7 +11,7 @@ files:
 
 publish:
   provider: github
-  owner: yoctoseconds-i
+  owner: rshkkngtm08
   repo: taggedviewer
 
 win:

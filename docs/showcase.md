@@ -79,7 +79,7 @@ export const TaggedViewerShowcase: React.FC = () => {
         {/* Call to Actions */}
         <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
           <a
-            href="https://github.com/yoctoseconds-i/taggedviewer/releases"
+            href="https://github.com/rshkkngtm08/taggedviewer/releases"
             target="_blank"
             rel="noreferrer"
             className="w-full sm:w-auto px-8 py-4 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white font-bold shadow-lg shadow-indigo-500/25 transition-all transform hover:-translate-y-0.5 flex items-center justify-center gap-2"
@@ -88,7 +88,7 @@ export const TaggedViewerShowcase: React.FC = () => {
             TaggedViewer をダウンロード
           </a>
           <a
-            href="https://github.com/yoctoseconds-i/taggedviewer"
+            href="https://github.com/rshkkngtm08/taggedviewer"
             target="_blank"
             rel="noreferrer"
             className="w-full sm:w-auto px-8 py-4 rounded-xl bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-200 font-semibold transition-all flex items-center justify-center gap-2"
