@@ -46,7 +46,14 @@ export const ipc = {
   },
   db: {
     getImages: (limit: number, offset: number, sortBy: string, order: string, seed?: number) =>
-      invoke<Image[]>('db:getImages', limit, offset, sortBy, order, seed),
+      invoke<{ images: Image[]; total: number }>(
+        'db:getImages',
+        limit,
+        offset,
+        sortBy,
+        order,
+        seed
+      ),
     getImageCount: () => invoke<number>('db:getImageCount'),
     getTags: () => invoke<Tag[]>('db:getTags'),
     getImagesByTags: (

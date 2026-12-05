@@ -46,6 +46,9 @@
 | スキャンの stat が階層ごとに掛け算           | スキャン全体で 32 件のリミッタ (`createLimiter`)                          | `src/main/scanner.ts`, `limiter.ts`  |
 | タググループ取得の N+1                      | 1 回の LEFT JOIN で組み立て                                              | `src/main/db/queries.ts`             |
 | メタデータで画像全体を読む                   | PNG はチャンク単位、探索は先頭 256 KB だけ読む                            | `services/MetadataService.ts`        |
+| 初回の一覧 + 件数で IPC 2 往復               | `db:getImages` が `COUNT(*) OVER ()` 付きで `{ images, total }` を返す      | `queries.ts`, `useLibraryData.ts`    |
+| プロンプト索引の過剰な読み取り・進捗         | 非 PNG は読まない、進捗は 200ms に間引く                                  | `prompt-index-runner.ts`             |
+| 未索引のバッチごとに全走査                   | ID カーソル + `NOT EXISTS`。最終バッチで空振りもしない                     | `queries.ts`, `prompt-index.ts`      |
 
 `media://` は元画像の `stat` を 1 回だけ行い、そのサイズと mtime をサムネイルのキーに使う。
 許可パスのキャッシュは `lib:switch` の DB 接続時に破棄するので、別ライブラリのパスが残らない。

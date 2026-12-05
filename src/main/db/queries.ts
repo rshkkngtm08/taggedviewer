@@ -466,6 +466,25 @@ const toImagePage = (rows: (Image & { total: number })[]) => {
   return { images, total }
 }
 
+/** 絞り込みなしの一覧。総件数も同じクエリで返す (件数用の 2 往復目をなくす) */
+export const getImagesPage = {
+  all: async (
+    limit: number = 100,
+    offset: number = 0,
+    sortBy: string = 'date',
+    order: 'asc' | 'desc' = 'desc',
+    seed?: number
+  ): Promise<{ images: Image[]; total: number }> => {
+    const sql = `
+      SELECT i.*, COUNT(*) OVER () as total FROM images i
+      ${getOrderByClause(sortBy, order, seed)}
+      LIMIT ? OFFSET ?
+    `
+    const rows = prepare(db(), sql).all(limit, offset) as (Image & { total: number })[]
+    return toImagePage(rows)
+  },
+}
+
 export const getImagesByTagFilter = {
   get: async (pt: {
     filter?: Partial<TagFilter>
@@ -672,15 +691,17 @@ export const renameTag = {
 // --- プロンプト検索 ------------------------------------------------------
 
 export const getUnindexedImageFiles = {
-  get: async (limit: number): Promise<{ id: number; filepath: string }[]> => {
+  /** afterId より後ろの未索引を返す (バッチごとに先頭から全走査しない) */
+  get: async (limit: number, afterId = 0): Promise<{ id: number; filepath: string }[]> => {
     const sql = `
       SELECT i.id, i.filepath FROM images i
-      LEFT JOIN image_prompts p ON p.image_id = i.id
-      WHERE p.image_id IS NULL OR p.indexed_at IS NULL
+      WHERE i.id > ? AND NOT EXISTS (
+        SELECT 1 FROM image_prompts p WHERE p.image_id = i.id AND p.indexed_at IS NOT NULL
+      )
       ORDER BY i.id
       LIMIT ?
     `
-    return prepare(db(), sql).all(limit) as { id: number; filepath: string }[]
+    return prepare(db(), sql).all(afterId, limit) as { id: number; filepath: string }[]
   },
 }
 
@@ -688,8 +709,9 @@ export const countUnindexedImages = {
   get: async (): Promise<number> => {
     const sql = `
       SELECT COUNT(*) as count FROM images i
-      LEFT JOIN image_prompts p ON p.image_id = i.id
-      WHERE p.image_id IS NULL OR p.indexed_at IS NULL
+      WHERE NOT EXISTS (
+        SELECT 1 FROM image_prompts p WHERE p.image_id = i.id AND p.indexed_at IS NOT NULL
+      )
     `
     const row = prepare(db(), sql).get() as { count: number }
     return row.count

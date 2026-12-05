@@ -103,10 +103,11 @@ export const useLibraryData = () => {
             setPromptTotal(0)
             setHasMore(page.images.length < page.total)
           } else {
-            const imgs = await fetchImages(PAGE_SIZE, offset)
-            setImages(imgs)
+            // 一覧と総件数は同じクエリから返る (件数用の 2 往復目をなくす)
+            const page = await fetchImages(PAGE_SIZE, offset)
+            setImages(page.images)
             setPromptTotal(0)
-            setHasMore(imgs.length < (await ipc.db.getImageCount()))
+            setHasMore(page.images.length < page.total)
           }
 
           // タグ一覧は件数集計が重いので、初回読み込みとスキャン完了時だけ更新する
@@ -118,12 +119,12 @@ export const useLibraryData = () => {
             setPromptTotal(page.total)
             setHasMore(page.images.length === PAGE_SIZE)
           } else {
-            const imgs = filtered
-              ? (await fetchByFilter(PAGE_SIZE, offset)).images
+            const page = filtered
+              ? await fetchByFilter(PAGE_SIZE, offset)
               : await fetchImages(PAGE_SIZE, offset)
 
-            setImages((prev) => [...prev, ...imgs])
-            setHasMore(imgs.length === PAGE_SIZE)
+            setImages((prev) => [...prev, ...page.images])
+            setHasMore(page.images.length === PAGE_SIZE)
           }
         }
       } finally {
