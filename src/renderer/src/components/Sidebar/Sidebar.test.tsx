@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import { Sidebar } from './Sidebar'
 
@@ -135,5 +135,38 @@ describe('Sidebar', () => {
     expect(confirmSpy).toHaveBeenCalled()
     expect(onDeleteSmartFolder).not.toHaveBeenCalled()
     confirmSpy.mockRestore()
+  })
+
+  it('saves a smart folder and closes the input when the save succeeds', async () => {
+    const onSaveSmartFolder = vi.fn().mockResolvedValue(true)
+    render(<Sidebar {...defaultProps} onSaveSmartFolder={onSaveSmartFolder} />)
+
+    fireEvent.click(screen.getByLabelText('sidebar.addSmartFolder'))
+    fireEvent.change(screen.getByLabelText('sidebar.smartFolderName'), {
+      target: { value: 'blue' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+
+    await waitFor(() => expect(onSaveSmartFolder).toHaveBeenCalledWith('blue'))
+    await waitFor(() =>
+      expect(screen.queryByLabelText('sidebar.smartFolderName')).not.toBeInTheDocument()
+    )
+  })
+
+  it('keeps the input open when the save is cancelled', async () => {
+    const onSaveSmartFolder = vi.fn().mockResolvedValue(false)
+    render(<Sidebar {...defaultProps} onSaveSmartFolder={onSaveSmartFolder} />)
+
+    fireEvent.click(screen.getByLabelText('sidebar.addSmartFolder'))
+    fireEvent.change(screen.getByLabelText('sidebar.smartFolderName'), {
+      target: { value: 'blue' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'common.save' }))
+
+    await waitFor(() => expect(onSaveSmartFolder).toHaveBeenCalledWith('blue'))
+    // 上書きをやめたら、入力した名前を残したままにする
+    expect((screen.getByLabelText('sidebar.smartFolderName') as HTMLInputElement).value).toBe(
+      'blue'
+    )
   })
 })

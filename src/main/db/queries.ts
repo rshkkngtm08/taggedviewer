@@ -7,7 +7,38 @@ import type { PromptFields } from '../prompt-metadata'
 
 const db = () => dbManager.db
 
-export const getOrderByClause = (sortBy: string = 'date', order: 'asc' | 'desc' = 'desc') => {
+// ランダム順はページごとに引き直すと重複・欠落するので、シードごとに一度だけ
+// 一時テーブルへ順位を作り、ページをまたいでも同じ並びになるようにする
+let randomOrderKey: string | null = null
+
+const ensureRandomOrder = (seed: number) => {
+  const database = db()
+  const key = `${dbManager.getCurrentLibraryPath() ?? ''}::${seed}`
+  if (randomOrderKey === key) {
+    const cached = prepare(database, 'SELECT COUNT(*) as count FROM random_order').get() as {
+      count: number
+    }
+    const images = prepare(database, 'SELECT COUNT(*) as count FROM images').get() as {
+      count: number
+    }
+    if (cached.count === images.count) return
+  }
+
+  database.exec(
+    'CREATE TEMP TABLE IF NOT EXISTS random_order (id INTEGER PRIMARY KEY, rank INTEGER)'
+  )
+  database.exec('DELETE FROM random_order')
+  database.exec(
+    'INSERT INTO random_order (id, rank) SELECT id, ROW_NUMBER() OVER (ORDER BY RANDOM()) FROM images'
+  )
+  randomOrderKey = key
+}
+
+export const getOrderByClause = (
+  sortBy: string = 'date',
+  order: 'asc' | 'desc' = 'desc',
+  seed?: number
+) => {
   const dir = order === 'asc' ? 'ASC' : 'DESC'
   switch (sortBy) {
     case 'name':
@@ -15,8 +46,11 @@ export const getOrderByClause = (sortBy: string = 'date', order: 'asc' | 'desc' 
     case 'ext':
       // extension は生成列。idx_images_extension (extension, filepath) がそのまま効く
       return `ORDER BY i.extension ${dir}, i.filepath ${dir}`
-    case 'random':
-      return 'ORDER BY RANDOM()'
+    case 'random': {
+      ensureRandomOrder(Number.isFinite(seed) ? Math.trunc(seed as number) : 1)
+      // 未登録の画像 (後から追加されたもの) は最後に回す
+      return 'ORDER BY COALESCE((SELECT rank FROM random_order r WHERE r.id = i.id), 2147483647) ASC, i.id ASC'
+    }
     case 'date':
     default:
       return `ORDER BY COALESCE(i.file_modified_at, i.scanned_at) ${dir}`
@@ -49,14 +83,22 @@ export const getAllTags = {
 // --- 画像 ---------------------------------------------------------------
 
 export const insertImagesBulk = {
-  run: async (filepaths: string[], mtimes?: Record<string, string>) => {
+  run: async (
+    filepaths: string[],
+    mtimes?: Record<string, string>
+  ): Promise<{ id: number; filepath: string; inserted: boolean; updated: boolean }[]> => {
     const database = db()
-    const results: { id: number; filepath: string; inserted: boolean }[] = []
+    const results: { id: number; filepath: string; inserted: boolean; updated: boolean }[] = []
     const insertStmt = prepare(
       database,
       'INSERT OR IGNORE INTO images (filepath, scanned_at, file_modified_at, processed) VALUES (?, ?, ?, 0)'
     )
     const selectStmt = prepare(database, 'SELECT id FROM images WHERE filepath = ?')
+    // 差し替えられた画像は日付とタグを更新する (mtime が変わったら付け直す)
+    const updateStmt = prepare(
+      database,
+      'UPDATE images SET file_modified_at = ?, processed = 0 WHERE id = ? AND file_modified_at IS NOT ?'
+    )
     const now = new Date().toISOString()
 
     database.transaction(() => {
@@ -64,11 +106,19 @@ export const insertImagesBulk = {
         const mtime = mtimes ? mtimes[filepath] : null
         const res = insertStmt.run(filepath, now, mtime)
         if (res.changes > 0) {
-          results.push({ id: res.lastInsertRowid as number, filepath, inserted: true })
-        } else {
-          const existing = selectStmt.get(filepath) as { id: number } | undefined
-          if (existing) results.push({ id: existing.id, filepath, inserted: false })
+          results.push({
+            id: res.lastInsertRowid as number,
+            filepath,
+            inserted: true,
+            updated: false,
+          })
+          continue
         }
+
+        const existing = selectStmt.get(filepath) as { id: number } | undefined
+        if (!existing) continue
+        const changed = mtime ? updateStmt.run(mtime, existing.id, mtime).changes > 0 : false
+        results.push({ id: existing.id, filepath, inserted: false, updated: changed })
       }
     })()
 
@@ -88,11 +138,12 @@ export const getAllImages = {
     limit: number = 100,
     offset: number = 0,
     sortBy: string = 'date',
-    order: 'asc' | 'desc' = 'desc'
+    order: 'asc' | 'desc' = 'desc',
+    seed?: number
   ) => {
     const sql = `
       SELECT * FROM images i
-      ${getOrderByClause(sortBy, order)}
+      ${getOrderByClause(sortBy, order, seed)}
       LIMIT ? OFFSET ?
     `
     return prepare(db(), sql).all(limit, offset) as Image[]
@@ -413,6 +464,8 @@ export const getImagesByTagFilter = {
     offset?: number
     sortBy?: string
     order?: 'asc' | 'desc'
+    /** ランダム順の並びを固定するシード */
+    seed?: number
   }): Promise<{ images: Image[]; total: number }> => {
     const filter = normalizeTagFilter(pt.filter)
     const { sql: filterSql, params } = buildTagFilterSql(filter)
@@ -422,7 +475,7 @@ export const getImagesByTagFilter = {
     const sql = `
       SELECT i.*, COUNT(*) OVER () as total FROM images i
       ${where}
-      ${getOrderByClause(pt.sortBy, pt.order)}
+      ${getOrderByClause(pt.sortBy, pt.order, pt.seed)}
       LIMIT ? OFFSET ?
     `
     const rows = prepare(db(), sql).all(...params, pt.limit || 100, pt.offset || 0) as (Image & {
@@ -440,6 +493,7 @@ export const getImagesByTags = {
     offset?: number
     sortBy?: string
     order?: 'asc' | 'desc'
+    seed?: number
   }): Promise<{ images: Image[]; total: number }> => {
     if (!pt.tagNames || pt.tagNames.length === 0) return { images: [], total: 0 }
     return getImagesByTagFilter.get({
@@ -448,6 +502,7 @@ export const getImagesByTags = {
       offset: pt.offset,
       sortBy: pt.sortBy,
       order: pt.order,
+      seed: pt.seed,
     })
   },
 }
@@ -476,6 +531,43 @@ export const getTagsForImage = {
     `
     return prepare(db(), sql).all(pt.imageId) as Tag[]
   },
+}
+
+/**
+ * 保存済みのタグ条件 (スマートフォルダ) のタグ名を置き換える。
+ * 改名・統合に追従させ、条件を空にしないための処理。
+ */
+const replaceTagNameInSmartFolders = (
+  database: ReturnType<typeof db>,
+  from: string,
+  to: string
+) => {
+  if (from === to) return
+  const rows = prepare(database, 'SELECT id, filter FROM smart_folders').all() as {
+    id: number
+    filter: string
+  }[]
+  if (rows.length === 0) return
+
+  const update = prepare(database, 'UPDATE smart_folders SET filter = ? WHERE id = ?')
+  const replace = (names: string[]) => names.map((name) => (name === from ? to : name))
+
+  for (const row of rows) {
+    let filter: TagFilter
+    try {
+      filter = normalizeTagFilter(JSON.parse(row.filter))
+    } catch {
+      continue
+    }
+    const next = normalizeTagFilter({
+      all: replace(filter.all),
+      any: replace(filter.any),
+      none: replace(filter.none),
+    })
+    if (JSON.stringify(next) !== JSON.stringify(filter)) {
+      update.run(JSON.stringify(next), row.id)
+    }
+  }
 }
 
 /**
@@ -530,6 +622,7 @@ export const mergeTags = {
         pt.targetId
       )
       prepare(database, 'DELETE FROM tags WHERE id = ?').run(pt.sourceId)
+      replaceTagNameInSmartFolders(database, source.name, target.name)
     })()
 
     invalidateTagsCache()
@@ -558,7 +651,10 @@ export const renameTag = {
       | undefined
     if (duplicate) return { success: false, reason: 'duplicate' }
 
-    prepare(database, 'UPDATE tags SET name = ? WHERE id = ?').run(name, pt.tagId)
+    database.transaction(() => {
+      prepare(database, 'UPDATE tags SET name = ? WHERE id = ?').run(name, pt.tagId)
+      replaceTagNameInSmartFolders(database, current.name, name)
+    })()
     invalidateTagsCache()
     return { success: true }
   },
@@ -636,6 +732,7 @@ export const searchImagesByPrompt = {
     offset?: number
     sortBy?: string
     order?: 'asc' | 'desc'
+    seed?: number
   }): Promise<{ images: Image[]; total: number }> => {
     const match = buildFtsQuery(pt.query)
     if (!match) return { images: [], total: 0 }
@@ -649,7 +746,7 @@ export const searchImagesByPrompt = {
       JOIN image_prompt_fts ON image_prompt_fts.rowid = i.id
       WHERE image_prompt_fts MATCH ?
       ${filterSql}
-      ${getOrderByClause(pt.sortBy, pt.order)}
+      ${getOrderByClause(pt.sortBy, pt.order, pt.seed)}
       LIMIT ? OFFSET ?
     `
 

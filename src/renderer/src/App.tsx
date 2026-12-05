@@ -239,8 +239,12 @@ function App(): JSX.Element {
     return result
   }
 
-  const handleSaveSmartFolder = async (name: string) => {
+  const handleSaveSmartFolder = async (name: string): Promise<boolean> => {
+    // 同名は確認してから上書きする (黙って条件を置き換えない)
+    const exists = smartFolders.some((folder) => folder.name === name)
+    if (exists && !confirm(t('sidebar.smartFolderOverwriteConfirm', { name }))) return false
     applySmartFolders(await ipc.db.saveSmartFolder(name, tagFilter))
+    return true
   }
 
   const handleDeleteSmartFolder = async (id: number) => {

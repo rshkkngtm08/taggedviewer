@@ -16,6 +16,7 @@ function isVersionNewer(current: string, latest: string): boolean {
 import { scanDirectory } from './scanner'
 import dbManager, {
   addFilesInBatches,
+  getSyncToken,
   getAllImages,
   getAllTags,
   clearDatabase,
@@ -40,7 +41,7 @@ import dbManager, {
   createTagGroup,
   updateTagGroup,
 } from './db'
-import { processQueue, setTargetThreads, stopQueue } from './services/QueueService'
+import { processQueue, setTargetThreads, stopQueueAndWait } from './services/QueueService'
 import { setThumbnailQuality } from './thumbnail-os'
 import { warmThumbnailFiles } from './thumbnail-pipeline'
 import { operateOnFiles } from './file-ops'
@@ -78,7 +79,8 @@ async function stopBackgroundTasks() {
   }
   stopPromptIndex()
   watcherService.stop()
-  stopQueue()
+  // 実行中のキューが終わるまで待ってから DB を切り替える
+  await stopQueueAndWait()
   const { abortSync } = await import('./db')
   abortSync()
   // Wait a little for loops to yield
@@ -248,11 +250,14 @@ export function setupIPC(win: BrowserWindow) {
     if (!target) throw new Error('No library open')
 
     console.log(`Starting scan for ${target}`)
+    // ライブラリ切替の abort を引き継がないよう、走査の前にトークンを控える
+    const token = getSyncToken()
     const files = await scanDirectory(target)
 
     if (!dbManager.isOpen()) throw new Error('No library open')
 
     await addFilesInBatches(files, {
+      token,
       onProgress: (current, total) => {
         if (!currentWindow.isDestroyed()) {
           currentWindow.webContents.send('scan:progress', { total, current })
@@ -271,9 +276,16 @@ export function setupIPC(win: BrowserWindow) {
 
   ipcMain.handle(
     'db:getImages',
-    async (_, limit?: number, offset?: number, sortBy?: string, order?: 'asc' | 'desc') => {
+    async (
+      _,
+      limit?: number,
+      offset?: number,
+      sortBy?: string,
+      order?: 'asc' | 'desc',
+      seed?: number
+    ) => {
       if (!dbManager.isOpen()) return []
-      return await getAllImages.all(limit, offset, sortBy, order)
+      return await getAllImages.all(limit, offset, sortBy, order, seed)
     }
   )
 
@@ -296,11 +308,12 @@ export function setupIPC(win: BrowserWindow) {
       limit?: number,
       offset?: number,
       sortBy?: string,
-      order?: 'asc' | 'desc'
+      order?: 'asc' | 'desc',
+      seed?: number
     ) => {
       if (!dbManager.isOpen()) return []
       const { getImagesByTags } = await import('./db')
-      return await getImagesByTags.get({ tagNames, limit, offset, sortBy, order })
+      return await getImagesByTags.get({ tagNames, limit, offset, sortBy, order, seed })
     }
   )
 
@@ -318,9 +331,17 @@ export function setupIPC(win: BrowserWindow) {
 
   ipcMain.handle(
     'db:searchImagesByPrompt',
-    async (_, query: string, limit, offset, sortBy, order, filter?) => {
+    async (_, query: string, limit, offset, sortBy, order, filter?, seed?: number) => {
       if (!dbManager.isOpen()) return { images: [], total: 0 }
-      return await searchImagesByPrompt.get({ query, filter, limit, offset, sortBy, order })
+      return await searchImagesByPrompt.get({
+        query,
+        filter,
+        limit,
+        offset,
+        sortBy,
+        order,
+        seed,
+      })
     }
   )
 
@@ -412,10 +433,18 @@ export function setupIPC(win: BrowserWindow) {
 
   ipcMain.handle(
     'db:getImagesByTagFilter',
-    async (_, filter, limit?: number, offset?: number, sortBy?: string, order?: 'asc' | 'desc') => {
+    async (
+      _,
+      filter,
+      limit?: number,
+      offset?: number,
+      sortBy?: string,
+      order?: 'asc' | 'desc',
+      seed?: number
+    ) => {
       if (!dbManager.isOpen()) return { images: [], total: 0 }
       const { getImagesByTagFilter } = await import('./db')
-      return await getImagesByTagFilter.get({ filter, limit, offset, sortBy, order })
+      return await getImagesByTagFilter.get({ filter, limit, offset, sortBy, order, seed })
     }
   )
 

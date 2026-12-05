@@ -35,7 +35,8 @@
     "addSmartFolder": "Save the current filter",
     "smartFolderName": "Name",
     "deleteSmartFolder": "Delete smart folder",
-    "deleteSmartFolderConfirm": "Delete \"{{name}}\"?"
+    "deleteSmartFolderConfirm": "Delete \"{{name}}\"?",
+    "smartFolderOverwriteConfirm": "\"{{name}}\" already exists. Overwrite its filter?"
   },
   "settings": {
     "title": "Settings",

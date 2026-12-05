@@ -18,6 +18,11 @@ async function getSharp(): Promise<any> {
 
 export interface ImageMetadata {
   text: Record<string, string>
+  width?: number
+  height?: number
+  format?: string
+  /** ファイルサイズ (バイト) */
+  size?: number
   hasExif?: boolean
 }
 
@@ -27,8 +32,19 @@ export async function getImageMetadata(filepath: string): Promise<ImageMetadata 
     const metadata = await sharpInstance(filepath).metadata()
     const text = (metadata as any).text || {}
 
+    let size: number | undefined
+    try {
+      size = fs.statSync(filepath).size
+    } catch {
+      // 読めなればサイズは出さない (寸法だけでも返す)
+    }
+
     const result: ImageMetadata = {
       text: text,
+      width: metadata.width,
+      height: metadata.height,
+      format: metadata.format,
+      size,
     }
 
     // If it's a PNG, manually parse chunks to find tEXt/iTXt
@@ -81,8 +97,8 @@ export async function getImageMetadata(filepath: string): Promise<ImageMetadata 
       }
     }
 
-    const hasContent = Object.keys(result.text).length > 0 || !!metadata.exif
-    return hasContent ? result : null
+    // プロンプトがなくても寸法・形式・サイズは情報パネルに出す
+    return result
   } catch (err) {
     console.error('[MetadataService] Failed to get metadata', err)
     return null

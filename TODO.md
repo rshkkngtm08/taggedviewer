@@ -2,58 +2,9 @@
 
 未着手・未完了の作業だけを置く。完了した作業は `CHANGELOG.md`、設計と実測は `docs/` にある。
 
-2026-12-05 に、ドキュメントの仕様と現在の実装を突き合わせて監査した。P1 は挙動・データが
-壊れるもの、性能と保守性は P2 相当。着手したら TDD で先にテストを書き、`npm run test:unit`
-(DB 変更時は build + `npm run test:e2e`) を通す。
-
-## 最優先 (監査 2026-12-05 の P1)
-
-- [ ] **ライブラリ切替後の手動スキャンが即中断する**: `stopBackgroundTasks` が
-      `abortSync()` でモジュール変数 `isSyncAborted` を立て、`scan:start` はそれを戻さない。
-      `addFilesInBatches` が最初のバッチで break する。実行開始時にフラグを戻す
-      (または実行ごとのトークンにする)。`src/main/db/sync.ts`, `src/main/ipc.ts`
-- [ ] **推論失敗が「タグ 0 件の成功」として保存される**: `worker-app` はエラー時も
-      `TAG_IMAGE_RESULT` に `error` を付けて空配列を返し、`wd14.ts` は `error` を無視して
-      resolve、`tagger.ts` は例外も握り潰して `[]` を返す。結果として `processed=1` になり
-      再試行されない。`error` を reject へ伝播し、失敗画像は未処理へ戻すか失敗回数を記録する。
-      `src/main/worker-app.ts`, `src/main/wd14.ts`, `src/main/tagger.ts`,
-      `src/main/services/QueueService.ts`
-- [ ] **メタデータの寸法・形式・サイズが常に空**: `MetadataService.getImageMetadata` は
-      `text` しか返さないのに、スライドショーの情報パネルは `width` / `height` / `format` /
-      `size` を表示する。sharp の metadata から返し、テストで固定する。
-      `src/main/services/MetadataService.ts`,
-      `src/renderer/src/components/Gallery/Slideshow.tsx`
-- [ ] **ランダム順でページを追加すると重複・欠落する**: ページごとに `ORDER BY RANDOM()` を
-      実行している。セッション内で順序を固定する (乱数シード、ID 列、一時テーブル) か、
-      ランダム時はページングを無効にする。`src/main/db/queries.ts`,
-      `src/renderer/src/hooks/useLibraryData.ts`
-- [ ] **既存ファイルの更新日時が更新されない**: `insertImagesBulk` は `INSERT OR IGNORE` で
-      既存行を触らず、watcher も `change` を見ない。画像を差し替えても日付ソートが古いまま、
-      再タグ付けもされない。mtime が変わった行を UPDATE し、必要なら `processed=0` に戻す
-      (watcher の `change` も拾う)。`src/main/db/queries.ts`, `src/main/db/sync.ts`,
-      `src/main/services/WatcherService.ts`
-- [ ] **キュー停止・ライブラリ切替が競合する**: `stopQueue` はフラグを立てるだけで実行中を
-      待たず、`processQueue` は開始時に設定からスレッド数を読み直すため「開始前の停止」が
-      効かない。切替直後の `scan:resume` は `isProcessing` で `alreadyRunning` を返し、
-      古いキューは止まる。実行を await できるようにし、ライブラリごとの世代トークンで
-      古い結果を捨てる。`src/main/services/QueueService.ts`, `src/main/ipc.ts`
-- [ ] **推論にタイムアウトがない**: ワーカーがハングすると `tagImageWD14` が永久に pending に
-      なり、`isProcessing` が立ったまま以後のタグ付けが動かない。リクエスト単位の
-      タイムアウトとワーカー再起動を入れる。`src/main/wd14.ts`,
-      `src/main/services/QueueService.ts`
-- [ ] **初回の並列タグ付けでモデルを二重ロードする**: ワーカーの `loadModel` は `session` が
-      入る前に await するため、同時に届いた `TAG_IMAGE` がそれぞれ InferenceSession を作る。
-      ロード中の Promise を共有する。`src/main/worker-app.ts`
-- [ ] **モデル DL の途中ファイルが完成扱いになる**: 保存先へ直接書き、クラッシュや切断で
-      残った部分ファイルを `existsSync` が完成とみなす。`.part` → rename、サイズ/ハッシュ検証、
-      進捗の UI 表示 (初回は数分沈黙する) を入れる。`src/main/worker-app.ts`
-- [ ] **タグの改名・統合にスマートフォルダが追従しない**: 保存済み `smart_folders.filter` は
-      タグ名を持つが、現在の絞り込みしか置換していない。改名/統合時に保存済み条件も更新する
-      (またはタグ ID で保存する)。`src/main/db/queries.ts`, `src/renderer/src/App.tsx`
-- [ ] **同名のスマートフォルダ保存が既存の条件を黙って上書きする**: 保存は
-      `ON CONFLICT(name) DO UPDATE` なので、同じ名前で保存すると中身が置き換わる。上書きと
-      決めて確認を出すか、別名を促すか決める。`src/main/db/queries.ts`,
-      `src/renderer/src/components/Sidebar/Sidebar.tsx`
+2026-12-05 に、ドキュメントの仕様と現在の実装を突き合わせて監査した。P1 (挙動・データが
+壊れるもの) は同じ日に修正済み。残りは性能 (P2) と保守性・仕様の整理。着手したら TDD で
+先にテストを書き、`npm run test:unit` (DB 変更時は build + `npm run test:e2e`) を通す。
 
 ## 機能
 

@@ -1,6 +1,6 @@
 import { join } from 'path'
-import { existsSync, mkdirSync, createWriteStream, readFileSync, unlinkSync } from 'fs'
-import { get } from 'https'
+import { existsSync, mkdirSync, readFileSync } from 'fs'
+import { createModelLoader, downloadToFile } from './model-cache'
 
 export async function startWorkerMode() {
   if (process.env.NODE_ENV === 'production' && process.env.TAGGEDVIEWER_DEBUG !== '1') {
@@ -34,57 +34,9 @@ export async function startWorkerMode() {
   const TAGS_URL =
     'https://huggingface.co/SmilingWolf/wd-v1-4-convnext-tagger-v2/resolve/main/selected_tags.csv'
 
-  async function downloadFile(urlStr: string, dest: string): Promise<void> {
-    return new Promise((resolve, reject) => {
-      get(urlStr, (response) => {
-        if ([301, 302, 307, 308].includes(response.statusCode || 0) && response.headers.location) {
-          const targetUrl = new URL(response.headers.location, urlStr).toString()
-          return downloadFile(targetUrl, dest).then(resolve).catch(reject)
-        }
-        if (response.statusCode !== 200) {
-          reject(new Error(`Failed to download ${urlStr}: ${response.statusCode}`))
-          return
-        }
-
-        const totalSize = parseInt(response.headers['content-length'] || '0', 10)
-        let downloadedSize = 0
-        let lastLoggedPercent = -1
-
-        const file = createWriteStream(dest)
-        response.on('data', (chunk) => {
-          downloadedSize += chunk.length
-          if (totalSize > 0) {
-            const percent = Math.floor((downloadedSize / totalSize) * 100)
-            if (percent % 10 === 0 && percent !== lastLoggedPercent) {
-              console.log(
-                `[Worker] Downloading... ${percent}% (${(downloadedSize / 1024 / 1024).toFixed(1)} MB / ${(totalSize / 1024 / 1024).toFixed(1)} MB)`
-              )
-              lastLoggedPercent = percent
-            }
-          }
-        })
-
-        response.pipe(file)
-        file.on('finish', () => {
-          file.close()
-          resolve()
-        })
-        file.on('error', (err) => {
-          try {
-            unlinkSync(dest)
-          } catch {}
-          reject(err)
-        })
-      }).on('error', (err) => {
-        try {
-          unlinkSync(dest)
-        } catch {}
-        reject(err)
-      })
-    })
-  }
-
-  async function loadModel(userDataPath: string) {
+  // 同時に TAG_IMAGE が届いても InferenceSession は 1 回しか作らない
+  let modelDir: string | null = null
+  const loadSession = createModelLoader(async () => {
     if (!onnx) {
       console.log('[Worker] Loading onnxruntime-node...')
       onnx = require('onnxruntime-node')
@@ -93,9 +45,8 @@ export async function startWorkerMode() {
       console.log('[Worker] Loading sharp...')
       sharp = require('sharp')
     }
-    if (session) return session
 
-    const dir = join(userDataPath, 'models')
+    const dir = modelDir as string
     const paths = {
       dir,
       model: join(dir, 'wd-v1-4-convnext-tagger-v2.onnx'),
@@ -108,29 +59,32 @@ export async function startWorkerMode() {
 
     if (!existsSync(paths.model)) {
       console.log(`[Worker] Model missing. Starting download from: ${MODEL_URL}`)
-      await downloadFile(MODEL_URL, paths.model)
+      await downloadToFile(MODEL_URL, paths.model)
       console.log(`[Worker] Model download complete: ${paths.model}`)
     }
     if (!existsSync(paths.tags)) {
       console.log(`[Worker] Tags CSV missing. Starting download from: ${TAGS_URL}`)
-      await downloadFile(TAGS_URL, paths.tags)
+      await downloadToFile(TAGS_URL, paths.tags)
       console.log(`[Worker] Tags CSV download complete.`)
     }
 
-    if (!session) {
-      console.log('[Worker] Initializing ONNX InferenceSession (this may take a few seconds)...')
-      const csv = readFileSync(paths.tags, 'utf-8')
-      tags = csv
-        .split('\n')
-        .map((l) => l.split(',')[1])
-        .filter((t): t is string => !!t && t !== 'name')
-      session = await onnx.InferenceSession.create(paths.model, {
-        executionProviders: process.platform === 'win32' ? ['dml', 'cpu'] : ['cuda', 'cpu'],
-        logSeverityLevel: 3,
-      })
-      console.log('[Worker] ONNX InferenceSession ready.')
-    }
+    console.log('[Worker] Initializing ONNX InferenceSession (this may take a few seconds)...')
+    const csv = readFileSync(paths.tags, 'utf-8')
+    tags = csv
+      .split('\n')
+      .map((l) => l.split(',')[1])
+      .filter((t): t is string => !!t && t !== 'name')
+    session = await onnx.InferenceSession.create(paths.model, {
+      executionProviders: process.platform === 'win32' ? ['dml', 'cpu'] : ['cuda', 'cpu'],
+      logSeverityLevel: 3,
+    })
+    console.log('[Worker] ONNX InferenceSession ready.')
     return session
+  })
+
+  async function loadModel(userDataPath: string) {
+    if (!modelDir) modelDir = join(userDataPath, 'models')
+    return loadSession()
   }
 
   port.on('message', async (event: any) => {
