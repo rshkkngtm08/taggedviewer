@@ -35,7 +35,8 @@
     "addSmartFolder": "現在の条件を保存",
     "smartFolderName": "名前",
     "deleteSmartFolder": "スマートフォルダを削除",
-    "deleteSmartFolderConfirm": "「{{name}}」を削除しますか？"
+    "deleteSmartFolderConfirm": "「{{name}}」を削除しますか？",
+    "smartFolderOverwriteConfirm": "「{{name}}」は既にあります。条件を上書きしますか？"
   },
   "settings": {
     "title": "設定",

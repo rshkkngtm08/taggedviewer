@@ -1,42 +1,85 @@
 // @vitest-environment node
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { EventEmitter } from 'events'
 
-const forkMock = vi.fn()
+const state = vi.hoisted(() => ({ worker: null as any }))
 
 vi.mock('electron', () => ({
-  app: {
-    isPackaged: false,
-    getPath: () => '/tmp/taggedviewer-wd14-test',
-  },
-  utilityProcess: {
-    fork: (...args: unknown[]) => forkMock(...args),
-  },
+  app: { isPackaged: false, getPath: () => '' },
+  utilityProcess: { fork: () => state.worker },
 }))
 
-import { tagImageWD14 } from './wd14'
+class FakeWorker extends EventEmitter {
+  sent: any[] = []
+  kill = vi.fn()
+  postMessage(message: any) {
+    this.sent.push(message)
+  }
+}
 
-describe('tagImageWD14 startup handling', () => {
+const createWorker = () => {
+  const worker = new FakeWorker()
+  state.worker = worker
+  return worker
+}
+
+const request = (worker: FakeWorker) => worker.sent.find((message) => message.type === 'TAG_IMAGE')
+
+const startTagging = async (worker: FakeWorker) => {
+  const { tagImageWD14 } = await import('./wd14')
+  const promise = tagImageWD14('C:/img/a.png', 'C:/tmp/user-data')
+  await vi.advanceTimersByTimeAsync(0)
+  worker.emit('message', { type: 'READY' })
+  await vi.advanceTimersByTimeAsync(0)
+  // promise を await すると未解決のまま止まるので、包んで返す
+  return { promise }
+}
+
+describe('tagImageWD14', () => {
   beforeEach(() => {
-    forkMock.mockReset()
+    vi.resetModules()
+    vi.useFakeTimers()
   })
 
-  it('rejects when the worker cannot be spawned', async () => {
-    forkMock.mockImplementation(() => {
-      throw new Error('spawn failed')
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('ワーカーが返した error を reject として返す', async () => {
+    const worker = createWorker()
+    const { promise } = await startTagging(worker)
+    const pending = request(worker)
+    expect(pending).toBeTruthy()
+
+    worker.emit('message', {
+      type: 'TAG_IMAGE_RESULT',
+      id: pending.id,
+      payload: [],
+      error: 'CUDA out of memory',
     })
 
-    await expect(tagImageWD14('/tmp/a.png')).rejects.toThrow('spawn failed')
+    await expect(promise).rejects.toThrow('CUDA out of memory')
   })
 
-  it('rejects pending requests when the worker exits before READY', async () => {
-    const fakeWorker = new EventEmitter() as EventEmitter & { kill: () => void }
-    fakeWorker.kill = vi.fn()
-    forkMock.mockReturnValue(fakeWorker)
+  it('タグが 0 件なら空配列で解決する', async () => {
+    const worker = createWorker()
+    const { promise } = await startTagging(worker)
+    const pending = request(worker)
 
-    const pending = tagImageWD14('/tmp/a.png')
-    setTimeout(() => fakeWorker.emit('exit', 1), 0)
+    worker.emit('message', { type: 'TAG_IMAGE_RESULT', id: pending.id, payload: [] })
 
-    await expect(pending).rejects.toThrow('exited with code 1')
+    await expect(promise).resolves.toEqual([])
+  })
+
+  it('応答がなければタイムアウトしてワーカーを落とす', async () => {
+    const worker = createWorker()
+    const { promise } = await startTagging(worker)
+    expect(request(worker)).toBeTruthy()
+
+    const assertion = expect(promise).rejects.toThrow(/timed out/i)
+    await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+    await assertion
+
+    expect(worker.kill).toHaveBeenCalled()
   })
 })

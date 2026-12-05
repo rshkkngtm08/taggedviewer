@@ -15,7 +15,8 @@ export async function generateTags(imagePath: string): Promise<string[]> {
 
     return []
   } catch (e) {
+    // 失敗を「タグ 0 件の成功」にしない (呼び出し側で再試行できるようにする)
     console.error('[Tagger] WD14 tagging failed:', e)
-    return []
+    throw e
   }
 }

@@ -33,6 +33,8 @@ class WatcherService {
 
     this.watcher
       .on('add', (path) => this.queueAction('add', path))
+      // 差し替えた画像は mtime とタグを更新する (add と同じ経路で登録し直す)
+      .on('change', (path) => this.queueAction('add', path))
       .on('unlink', (path) => this.queueAction('remove', path))
       .on('error', (error) => console.error(`[Watcher] Error: ${error}`))
   }
@@ -72,6 +74,7 @@ class WatcherService {
 
     if (added.length === 0 && removed.length === 0) return
 
+    let needsTagging = false
     try {
       if (removed.length > 0) {
         console.log(`[Watcher] Processing ${removed.length} removed files`)
@@ -88,13 +91,15 @@ class WatcherService {
             // 消えていれば DB 側で除外される
           }
         }
-        await insertImagesBulk.run(added, mtimes)
+        const results = await insertImagesBulk.run(added, mtimes)
+        // 新規だけでなく、mtime が変わって付け直しになった画像もキューへ流す
+        needsTagging = results.some((result) => result.inserted || result.updated)
       }
 
       if (this.mainWindow && !this.mainWindow.isDestroyed()) {
         this.mainWindow.webContents.send('scan:complete')
 
-        if (added.length > 0) {
+        if (needsTagging) {
           processQueue(this.mainWindow)
         }
       }
