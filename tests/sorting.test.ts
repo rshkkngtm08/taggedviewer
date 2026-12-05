@@ -46,7 +46,7 @@ describe('Image Sorting', () => {
 
     // Insert normally (which writes scanned_at as NOW)
     // But we provide mtime
-    const mtimes = {}
+    const mtimes: Record<string, string> = {}
     images.forEach((img) => (mtimes[img.path] = img.mtime))
 
     await insertImagesBulk.run(
