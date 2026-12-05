@@ -32,7 +32,8 @@ export const ipc = {
     set: (settings: Partial<Settings>) => invoke<Settings>('settings:set', settings),
   },
   library: {
-    open: () => invoke<string | null>('lib:open'),
+    /** パスを渡すとダイアログを出さずにそのフォルダをライブラリとして開く */
+    open: (dirPath?: string) => invoke<string | null>('lib:open', dirPath),
     switch: (path: string) => invoke<boolean>('lib:switch', path),
     getRecent: () => invoke<string[]>('lib:getRecent'),
     current: () => invoke<string | null>('lib:current'),

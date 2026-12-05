@@ -48,6 +48,7 @@ function App(): JSX.Element {
     hasMore,
     loadData,
     loadNextPage,
+    refreshTags,
     toggleTag,
     promptQuery,
     setPromptQuery,
@@ -100,7 +101,7 @@ function App(): JSX.Element {
     checkForUpdates,
     openLibrary,
     getCurrentLibrary,
-  } = useIpc(() => loadData(true, 0))
+  } = useIpc(() => loadData(true, 0), refreshTags)
 
   // IPC が null を返してもサイドパーを壊さないよう配列に揃える
   const applySmartFolders = useCallback((folders: SmartFolder[] | null) => {

@@ -156,7 +156,8 @@
     "namePlaceholder": "例: キャラクター特徴...",
     "includeLabel": "含めるタグ",
     "searchPlaceholder": "追加するタグを検索...",
-    "noTagsFound": "見つかりませんでした: "
+    "noTagsFound": "見つかりませんでした: ",
+    "saveFailed": "保存できませんでした。同じ名前のグループがあるかもしれません"
   },
   "selection": {
     "count": "{{count}} 枚を選択",

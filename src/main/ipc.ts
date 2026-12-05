@@ -95,7 +95,7 @@ export function setupIPC(win: BrowserWindow) {
 
   // Initialization: Try to migrate or open last library
 
-  const checkAutoSync = async (libPath: string) => {
+  const checkAutoSync = async (libPath: string, options: { skipSync?: boolean } = {}) => {
     console.log(`[AutoSync] Checking for ${libPath}...`)
     try {
       const settings = await getSettings.get()
@@ -123,11 +123,13 @@ export function setupIPC(win: BrowserWindow) {
           }, 3000)
         }
 
-        if (currentWindow.webContents.isLoading()) {
-          console.log(`[AutoSync] Window loading, waiting for did-finish-load...`)
-          currentWindow.webContents.once('did-finish-load', scheduleSync)
-        } else {
-          scheduleSync()
+        if (!options.skipSync) {
+          if (currentWindow.webContents.isLoading()) {
+            console.log(`[AutoSync] Window loading, waiting for did-finish-load...`)
+            currentWindow.webContents.once('did-finish-load', scheduleSync)
+          } else {
+            scheduleSync()
+          }
         }
         watcherService.start(libPath)
       } else {
@@ -168,18 +170,30 @@ export function setupIPC(win: BrowserWindow) {
 
   // --- Library Management IPC ---
 
-  ipcMain.handle('lib:open', async () => {
-    const { canceled, filePaths } = await dialog.showOpenDialog(currentWindow, {
-      properties: ['openDirectory'],
-    })
-    if (canceled || filePaths.length === 0) return null
+  ipcMain.handle('lib:open', async (_, dirPath?: string) => {
+    let libPath = dirPath
+    if (!libPath) {
+      const { canceled, filePaths } = await dialog.showOpenDialog(currentWindow, {
+        properties: ['openDirectory'],
+      })
+      if (canceled || filePaths.length === 0) return null
+      libPath = filePaths[0]
+    }
 
-    const libPath = filePaths[0]
     try {
       await stopBackgroundTasks()
       dbManager.connect(libPath)
       globalSettings.addRecentLibrary(libPath)
-      checkAutoSync(libPath)
+      // 初回は DB が空か古いので、リロード後の一覧が空にならないよう 1 回だけスキャンする
+      checkAutoSync(libPath, { skipSync: true })
+      currentWindow.webContents.once('did-finish-load', () => {
+        syncLibrary
+          .run(currentWindow)
+          .then((res) => {
+            if (res.added > 0) processQueue(currentWindow)
+          })
+          .catch((err) => console.error('[IPC] Initial sync failed:', err))
+      })
       // Reload UI to refresh everything
       currentWindow.reload()
       return libPath
