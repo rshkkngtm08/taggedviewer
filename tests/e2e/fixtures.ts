@@ -81,7 +81,7 @@ export const switchToLibrary = async (window: Page, libRoot: string): Promise<vo
           ipcRenderer: { invoke: (channel: string, payload: string) => Promise<unknown> }
         }
       }
-      api.electron.ipcRenderer.invoke('lib:switch', lib).catch(() => {})
+      api.electron.ipcRenderer.invoke('lib:open', lib).catch(() => {})
     }, libRoot)
     .catch(() => {})
   await window.waitForLoadState('domcontentloaded').catch(() => {})
