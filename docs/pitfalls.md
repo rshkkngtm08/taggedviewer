@@ -61,9 +61,11 @@ Windows では URL のホストが小文字化される (`media://e/...`)。そ�
 
 ## `media://` と Windows のドライブパス
 
-`ImageViewer` は `media://${encodeURI(filepath.replace(/\\/g, '/'))}` を組み立てる。
-`main-app.ts` 側でホスト名がドライブ文字 (`C:`) の場合を復元し、先頭の `/` を落として
-`normalize` する。パスの組み立てを変えるときはこの両方を確認する。
+URL は `lib/media.ts` の `mediaUrl` が組み立てる。`encodeURI` では `#` と `?` が残って
+フラグメント / クエリ扱いになるため、パスを `/` で分けてセグメント単位で
+`encodeURIComponent` し、ドライブのコロンだけ戻す。
+`main-app.ts` 側でホスト名 (`C:`) を復元し、先頭の `/` を落として `normalize` する。
+パスの組み立てを変えるときはこの両方を確認する。
 
 ## タグ絞り込みは AND
 
