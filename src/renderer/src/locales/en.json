@@ -167,6 +167,7 @@
     "removeTag": "Remove",
     "retag": "Re-tag",
     "retagHint": "Reset the selected images and generate their AI tags again",
+    "retagConfirm": "Remove the tags on {{count}} selected images and tag them again with AI? This can take a while.",
     "copy": "Copy",
     "move": "Move",
     "fileProgress": "Working {{current}} / {{total}}",
@@ -174,6 +175,11 @@
     "moveConfirm": "Move {{count}} images to {{dir}}? They will be deleted from their current location.",
     "failed": "{{count}} images could not be processed",
     "clear": "Clear selection"
+  },
+  "error": {
+    "title": "Something went wrong while rendering",
+    "description": "Reload the app. If it keeps happening in the same place, check the logs.",
+    "reload": "Reload"
   },
   "slideshow": {
     "start": "Start Slideshow",

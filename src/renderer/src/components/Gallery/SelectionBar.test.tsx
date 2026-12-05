@@ -81,12 +81,25 @@ describe('SelectionBar', () => {
     expect(props.onAddTag).not.toHaveBeenCalled()
   })
 
-  it('未タグに戻すボタンは onRetag を呼ぶ', async () => {
+  it('確認してから onRetag を呼ぶ', async () => {
     const props = setup()
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
 
     fireEvent.click(screen.getByRole('button', { name: 'selection.retag' }))
 
     await waitFor(() => expect(props.onRetag).toHaveBeenCalledTimes(1))
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining('"count":3'))
+    confirmSpy.mockRestore()
+  })
+
+  it('確認をキャンセルしたら onRetag を呼ばない', () => {
+    const props = setup()
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'selection.retag' }))
+
+    expect(props.onRetag).not.toHaveBeenCalled()
+    confirmSpy.mockRestore()
   })
 
   it('実行中は入力とボタンを無効にする', async () => {

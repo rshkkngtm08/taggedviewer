@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { join } from 'path'
-import { existsSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs'
 
 export interface GlobalSettingsData {
   recentLibraries: string[]
@@ -16,27 +16,40 @@ export class GlobalSettings {
   private path: string
   private data: GlobalSettingsData
 
-  constructor() {
-    this.path = join(app.getPath('userData'), 'global-settings.json')
+  constructor(filePath = join(app.getPath('userData'), 'global-settings.json')) {
+    this.path = filePath
     this.data = this.load()
   }
 
   private load(): GlobalSettingsData {
     try {
       if (existsSync(this.path)) {
-        return JSON.parse(readFileSync(this.path, 'utf8'))
+        const parsed = JSON.parse(readFileSync(this.path, 'utf8')) as Partial<GlobalSettingsData>
+        return {
+          ...DEFAULT_SETTINGS,
+          ...parsed,
+          recentLibraries: Array.isArray(parsed.recentLibraries) ? parsed.recentLibraries : [],
+        }
       }
     } catch (e) {
       console.error('Failed to load global settings', e)
     }
-    return { ...DEFAULT_SETTINGS }
+    return { ...DEFAULT_SETTINGS, recentLibraries: [] }
   }
 
+  /** 書き込み中に落ちても既定の JSON を壊さないよう、tmp へ書いてから置き換える */
   private save() {
+    const tmpPath = `${this.path}.tmp`
     try {
-      writeFileSync(this.path, JSON.stringify(this.data, null, 2))
+      writeFileSync(tmpPath, JSON.stringify(this.data, null, 2))
+      renameSync(tmpPath, this.path)
     } catch (e) {
       console.error('Failed to save global settings', e)
+      try {
+        unlinkSync(tmpPath)
+      } catch {
+        // 残骸が無ければ何もしない
+      }
     }
   }
 

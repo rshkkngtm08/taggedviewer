@@ -69,7 +69,7 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
 
 | テーブル         | 列                                                                                                     |
 | :--------------- | :----------------------------------------------------------------------------------------------------- |
-| `images`         | `id`, `filepath` (UNIQUE), `hash`, `scanned_at`, `file_modified_at`, `processed`, `extension` (生成列) |
+| `images`         | `id`, `filepath` (UNIQUE), `scanned_at`, `file_modified_at`, `processed`, `extension` (生成列) |
 | `tags`           | `id`, `name` (UNIQUE), `is_favorite`, `is_hidden`                                                      |
 | `image_tags`     | `image_id`, `tag_id`, `score` (PK: image_id + tag_id)                                                  |
 | `settings`       | `key`, `value` (JSON 文字列)                                                                           |
@@ -169,7 +169,11 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 - プロンプト検索は `PromptSearchBar`。2 文字以上で 250ms のデバウンス後に FTS を引く
   (`useLibraryData` の `promptMode`)。タグ絞り込みとは併用せず、検索中はタグ条件を無視する
 - 複数選択は `lib/selection.ts` (Ctrl でトグル、Shift で範囲)。選択は画像 ID で持ち、
-  絞り込みが変わったら解除する。`SelectionBar` が一括タグ追加・削除・未タグに戻すを出す
+  絞り込みが変わったら解除する。`SelectionBar` が一括タグ追加・削除・未タグに戻すを出す。
+  `Ctrl/Cmd+A` は**読み込み済み**の画像だけを選ぶ (数千枚を誤って一括操作しないため)。
+  「未タグに戻す」は枚数を出して確認する
+- 描画中の例外は `ErrorBoundary` が受け、再読み込みを促す。メイン側の未処理の拒否・例外は
+  `process-errors.ts` がログに残す
 - `Slideshow`、`SettingsModal`、`TagGroupModal`、`UpdateNotification` は独立コンポーネント。
   `TagGroupModal` のタグ一覧は `VirtuosoGrid` で仮想化している
 - ユーザー向け文字列は `locales/ja.json` と `en.json` にある

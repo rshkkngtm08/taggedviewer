@@ -47,6 +47,7 @@ import { warmThumbnailFiles } from './thumbnail-pipeline'
 import { operateOnFiles } from './file-ops'
 import { runPromptIndex, stopPromptIndex } from './prompt-index-runner'
 import { globalSettings } from './GlobalSettings'
+import { isAllowedMediaPath } from './media-allow'
 import { watcherService } from './services/WatcherService'
 
 let fileOperationCanceled = false
@@ -684,12 +685,24 @@ export function setupIPC(win: BrowserWindow) {
     return await getAllTagGroups.get()
   })
 
-  ipcMain.handle('image:getMetadata', async (_, filepath: string) => {
+  // レンダラーから来たパスは、開いているライブラリの登録済み画像だけを受け付ける
+  const isLibraryImage = (filepath: unknown): filepath is string => {
+    if (typeof filepath !== 'string' || !filepath || !dbManager.isOpen()) return false
+    try {
+      return isAllowedMediaPath(dbManager.db, filepath)
+    } catch {
+      return false
+    }
+  }
+
+  ipcMain.handle('image:getMetadata', async (_, filepath: unknown) => {
+    if (!isLibraryImage(filepath)) return null
     const { getImageMetadata } = await import('./services/MetadataService')
     return await getImageMetadata(filepath)
   })
 
-  ipcMain.on('ondragstart', (event, filePath: string) => {
+  ipcMain.on('ondragstart', (event, filePath: unknown) => {
+    if (!isLibraryImage(filePath)) return
     event.sender.startDrag({
       file: filePath,
       icon: DRAG_ICON,

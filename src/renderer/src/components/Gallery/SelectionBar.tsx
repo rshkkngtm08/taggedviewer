@@ -108,7 +108,11 @@ export const SelectionBar = ({
         <div className="w-px h-6 bg-white/10" />
 
         <button
-          onClick={() => run(onRetag)}
+          onClick={() => {
+            // 何千枚も選んだまま押すと付け直しに長時間かかるので、必ず確認する
+            if (!confirm(t('selection.retagConfirm', { count }))) return
+            void run(onRetag)
+          }}
           disabled={busy}
           title={t('selection.retagHint')}
           className="flex items-center gap-1 px-2.5 py-1.5 bg-gray-800 hover:bg-gray-700 disabled:opacity-40 text-gray-200 rounded-lg text-xs font-bold transition-all active:scale-95"

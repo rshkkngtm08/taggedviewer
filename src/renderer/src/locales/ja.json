@@ -167,6 +167,7 @@
     "removeTag": "削除",
     "retag": "未タグに戻す",
     "retagHint": "選択した画像を未タグに戻し、AI タグを付け直します",
+    "retagConfirm": "{{count}} 枚のタグを消して AI で付け直します。枚数によっては時間がかかります。よろしいですか？",
     "copy": "コピー",
     "move": "移動",
     "fileProgress": "処理中 {{current}} / {{total}}",
@@ -174,6 +175,11 @@
     "moveConfirm": "{{count}} 枚を {{dir}} へ移動します。元の場所からは削除されます。よろしいですか？",
     "failed": "{{count}} 枚の処理に失敗しました",
     "clear": "選択を解除"
+  },
+  "error": {
+    "title": "画面の表示中にエラーが発生しました",
+    "description": "再読み込みしてください。同じ場所で続く場合はログを確認してください。",
+    "reload": "再読み込み"
   },
   "slideshow": {
     "start": "スライドショーを開始",
