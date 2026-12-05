@@ -895,21 +895,41 @@ export const deleteTagGroup = {
 }
 
 export const getAllTagGroups = {
+  // グループ数だけクエリを投げず、1 回の JOIN で組み立てる
   get: async (): Promise<TagGroup[]> => {
-    const database = db()
-    const groups = prepare(database, 'SELECT * FROM tag_groups ORDER BY name ASC').all() as any[]
-    const tagsForGroup = prepare(
-      database,
-      `SELECT t.* FROM tags t
-       JOIN tag_group_tags tgt ON t.id = tgt.tag_id
-       WHERE tgt.group_id = ?
-       ORDER BY t.name ASC`
-    )
+    const rows = prepare(
+      db(),
+      `SELECT g.id AS group_id, g.name AS group_name,
+              t.id, t.name, t.is_favorite, t.is_hidden
+       FROM tag_groups g
+       LEFT JOIN tag_group_tags tgt ON tgt.group_id = g.id
+       LEFT JOIN tags t ON t.id = tgt.tag_id
+       ORDER BY g.name ASC, t.name ASC`
+    ).all() as {
+      group_id: number
+      group_name: string
+      id: number | null
+      name: string | null
+      is_favorite: number | null
+      is_hidden: number | null
+    }[]
 
-    return groups.map((group) => ({
-      ...group,
-      tags: tagsForGroup.all(group.id) as Tag[],
-    }))
+    const groups: TagGroup[] = []
+    for (const row of rows) {
+      let group = groups[groups.length - 1]
+      if (!group || group.id !== row.group_id) {
+        group = { id: row.group_id, name: row.group_name, tags: [] }
+        groups.push(group)
+      }
+      if (row.id === null) continue
+      group.tags.push({
+        id: row.id,
+        name: row.name as string,
+        is_favorite: !!row.is_favorite,
+        is_hidden: !!row.is_hidden,
+      })
+    }
+    return groups
   },
 }
 

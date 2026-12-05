@@ -1,116 +1,133 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import fs from 'fs'
 import sharp from 'sharp'
+
+const mocks = vi.hoisted(() => ({
+  open: vi.fn(),
+  stat: vi.fn(),
+}))
+
+vi.mock('fs', () => ({
+  default: { promises: { open: mocks.open, stat: mocks.stat } },
+}))
+vi.mock('sharp')
+
 import { getImageMetadata } from './MetadataService'
 
-vi.mock('fs')
-vi.mock('sharp')
+/** ファイル全体を返す偽のハンドル。read(buf, off, len, pos) だけ実装する */
+const fakeFile = (content: Buffer) => ({
+  read: vi.fn(async (buf: Buffer, offset: number, length: number, position: number) => {
+    const slice = content.subarray(position, position + length)
+    slice.copy(buf, offset)
+    return { bytesRead: slice.length }
+  }),
+  close: vi.fn(async () => {}),
+})
+
+const pngWithText = (key: string, value: string) => {
+  const data = Buffer.concat([Buffer.from(key), Buffer.from([0]), Buffer.from(value)])
+  const chunk = Buffer.alloc(8 + data.length + 4)
+  chunk.writeUInt32BE(data.length, 0)
+  chunk.write('tEXt', 4)
+  data.copy(chunk, 8)
+  const iend = Buffer.alloc(12)
+  iend.write('IEND', 4)
+  const header = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  return Buffer.concat([header, chunk, iend])
+}
 
 describe('MetadataService', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.spyOn(fs, 'readFileSync').mockReturnValue(Buffer.from(''))
-    vi.spyOn(fs, 'statSync').mockReturnValue({ size: undefined } as any)
+    mocks.stat.mockResolvedValue({ size: 2048 })
+    mocks.open.mockResolvedValue(fakeFile(Buffer.alloc(0)))
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
-  it('should return null if sharp fails', async () => {
+  it('sharp が失敗したら null', async () => {
     vi.mocked(sharp).mockReturnValue({
       metadata: vi.fn().mockRejectedValue(new Error('Failed')),
     } as any)
 
-    const result = await getImageMetadata('test.png')
-    expect(result).toBeNull()
+    await expect(getImageMetadata('test.png')).resolves.toBeNull()
   })
 
-  it('should extract metadata from sharp text', async () => {
+  it('sharp の text をそのまま使う', async () => {
     vi.mocked(sharp).mockReturnValue({
-      metadata: vi.fn().mockResolvedValue({
-        format: 'png',
-        text: { parameters: 'prompt text' },
-      }),
+      metadata: vi.fn().mockResolvedValue({ format: 'png', text: { parameters: 'prompt text' } }),
     } as any)
 
     const result = await getImageMetadata('test.png')
     expect(result?.text.parameters).toBe('prompt text')
   })
 
-  it('should fallback to manual PNG parsing if sharp text is empty', async () => {
+  it('PNG の tEXt をヘッダから順に読み、IEND で止める', async () => {
     vi.mocked(sharp).mockReturnValue({
-      metadata: vi.fn().mockResolvedValue({
-        format: 'png',
-        text: {},
-      }),
+      metadata: vi.fn().mockResolvedValue({ format: 'png', text: {} }),
     } as any)
-
-    // Mock a PNG buffer with a tEXt chunk
-    const key = 'parameters'
-    const val = 'manual prompt'
-    const data = Buffer.concat([Buffer.from(key), Buffer.from([0]), Buffer.from(val)])
-    const chunk = Buffer.alloc(4 + 4 + data.length + 4)
-    chunk.writeUInt32BE(data.length, 0)
-    chunk.write('tEXt', 4)
-    data.copy(chunk, 8)
-
-    const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-    const fullBuf = Buffer.concat([pngHeader, chunk])
-
-    vi.spyOn(fs, 'readFileSync').mockReturnValue(fullBuf)
+    mocks.open.mockResolvedValue(fakeFile(pngWithText('parameters', 'manual prompt')))
 
     const result = await getImageMetadata('test.png')
+
     expect(result?.text.parameters).toBe('manual prompt')
   })
 
-  it('returns dimensions, format and size from sharp and stat', async () => {
+  it('寸法・形式・サイズを返す', async () => {
     vi.mocked(sharp).mockReturnValue({
-      metadata: vi.fn().mockResolvedValue({
-        format: 'png',
-        width: 640,
-        height: 480,
-        text: {},
-      }),
+      metadata: vi.fn().mockResolvedValue({ format: 'png', width: 640, height: 480, text: {} }),
     } as any)
-    vi.spyOn(fs, 'statSync').mockReturnValue({ size: 2048 } as any)
+    mocks.stat.mockResolvedValue({ size: 2048 })
 
     const result = await getImageMetadata('test.png')
 
-    expect(result).not.toBeNull()
-    expect(result?.width).toBe(640)
-    expect(result?.height).toBe(480)
-    expect(result?.format).toBe('png')
-    expect(result?.size).toBe(2048)
+    expect(result).toMatchObject({ width: 640, height: 480, format: 'png', size: 2048 })
   })
 
-  it('still returns the image even when it has no prompt text', async () => {
+  it('プロンプトが無くても画像情報を返す', async () => {
     vi.mocked(sharp).mockReturnValue({
       metadata: vi.fn().mockResolvedValue({ format: 'jpeg', width: 100, height: 50 }),
     } as any)
 
     const result = await getImageMetadata('plain.jpg')
 
-    expect(result).toEqual({
-      text: {},
-      width: 100,
-      height: 50,
-      format: 'jpeg',
-      size: undefined,
-    })
+    expect(result).toEqual({ text: {}, width: 100, height: 50, format: 'jpeg', size: 2048 })
   })
 
-  it('should fallback to string scan if no chunks found', async () => {
+  it('テキストが取れなければ先頭だけ走査して parameters を探す', async () => {
     vi.mocked(sharp).mockReturnValue({
-      metadata: vi.fn().mockResolvedValue({
-        format: 'jpeg',
-        text: {},
-      }),
+      metadata: vi.fn().mockResolvedValue({ format: 'jpeg', text: {} }),
     } as any)
-
-    vi.spyOn(fs, 'readFileSync').mockReturnValue(
-      Buffer.from('...some data... parameters: raw prompt ...')
-    )
+    mocks.open.mockResolvedValue(fakeFile(Buffer.from('...data... parameters: raw prompt ...')))
 
     const result = await getImageMetadata('test.jpg')
+
     expect(result?.text.parameters).toContain('Detected potential prompt')
+  })
+
+  it('先頭の走査はファイル全体を読まない', async () => {
+    vi.mocked(sharp).mockReturnValue({
+      metadata: vi.fn().mockResolvedValue({ format: 'jpeg', text: {} }),
+    } as any)
+    const handle = fakeFile(Buffer.alloc(5 * 1024 * 1024))
+    mocks.open.mockResolvedValue(handle)
+
+    await getImageMetadata('big.jpg')
+
+    // 1 回の read で要求するのは上限まで (全体サイズではない)
+    for (const call of handle.read.mock.calls) {
+      expect(call[2]).toBeLessThanOrEqual(256 * 1024)
+    }
+  })
+
+  it('stat に失敗しても寸法だけ返す', async () => {
+    vi.mocked(sharp).mockReturnValue({
+      metadata: vi.fn().mockResolvedValue({ format: 'jpeg', width: 10, height: 10, text: {} }),
+    } as any)
+    mocks.stat.mockRejectedValue(new Error('gone'))
+    mocks.open.mockRejectedValue(new Error('gone'))
+
+    const result = await getImageMetadata('gone.jpg')
+
+    expect(result).toMatchObject({ width: 10, height: 10, size: undefined })
   })
 })

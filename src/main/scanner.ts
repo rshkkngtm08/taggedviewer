@@ -1,5 +1,6 @@
 import { promises as fs } from 'fs'
 import { join, extname } from 'path'
+import { createLimiter } from './limiter'
 
 export const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'])
 
@@ -15,6 +16,10 @@ const IGNORED_DIRECTORIES = new Set([
 
 const STAT_CONCURRENCY = 32
 const DIR_CONCURRENCY = 4
+
+// stat はディレクトリごとではなくスキャン全体で 32 件までにする
+// (階層が深いと 4 並列の再帰 × 32 stat で数百件同時に開いてしまう)
+const statLimiter = createLimiter(STAT_CONCURRENCY)
 
 export interface ScannedFile {
   path: string
@@ -47,14 +52,18 @@ async function getFileStatsWithLimit(
   filePaths: string[],
   onProgress?: (file: ScannedFile) => Promise<void>
 ): Promise<ScannedFile[]> {
-  const stats = await mapWithConcurrency(filePaths, STAT_CONCURRENCY, async (filePath) => {
-    try {
-      const stat = await fs.stat(filePath)
-      return { path: filePath, mtime: stat.mtime }
-    } catch {
-      return null
-    }
-  })
+  const stats = await Promise.all(
+    filePaths.map((filePath) =>
+      statLimiter(async () => {
+        try {
+          const stat = await fs.stat(filePath)
+          return { path: filePath, mtime: stat.mtime }
+        } catch {
+          return null
+        }
+      })
+    )
+  )
 
   const results: ScannedFile[] = []
   for (const file of stats) {

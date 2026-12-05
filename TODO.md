@@ -14,8 +14,6 @@
 
 ## 改善 (性能)
 
-- [ ] **スキャナの並行度が階層ごとに掛け算になる**: 4 並列の再帰 × 各 32 stat。全体の
-      リミッタにする。`src/main/scanner.ts`
 - [ ] **未絞り込みの初回だけ IPC が 2 往復**: `getImages` + `getImageCount` を、一覧クエリの
       `COUNT(*) OVER ()` で 1 往復にまとめる。`src/main/db/queries.ts`,
       `src/renderer/src/hooks/useLibraryData.ts`
@@ -26,10 +24,6 @@
       `src/main/prompt-index-runner.ts`
 - [ ] **未索引の取得がバッチごとに images を全走査**: `NOT EXISTS` + 索引、または ID カーソルに
       する。`src/main/db/queries.ts`
-- [ ] **タググループ取得がグループ数だけクエリを投げる (N+1)**: 1 クエリにまとめる。
-      `src/main/db/queries.ts`
-- [ ] **メタデータ取得がファイル全体を `readFileSync` する**: PNG は先頭だけ読む。sharp の
-      結果と合わせて 1 回で返す。`src/main/services/MetadataService.ts`
 - [ ] **ファイル操作が逐次で進捗もキャンセルもない**: コピー/移動の進捗と並列化を入れる。
       `src/main/file-ops.ts`, `src/renderer/src/components/Gallery/SelectionBar.tsx`
 
