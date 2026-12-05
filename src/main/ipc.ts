@@ -17,7 +17,7 @@ import { scanDirectory } from './scanner'
 import dbManager, {
   addFilesInBatches,
   getSyncToken,
-  getAllImages,
+  getImagesPage,
   getAllTags,
   clearDatabase,
   resetProcessed,
@@ -284,8 +284,8 @@ export function setupIPC(win: BrowserWindow) {
       order?: 'asc' | 'desc',
       seed?: number
     ) => {
-      if (!dbManager.isOpen()) return []
-      return await getAllImages.all(limit, offset, sortBy, order, seed)
+      if (!dbManager.isOpen()) return { images: [], total: 0 }
+      return await getImagesPage.all(limit, offset, sortBy, order, seed)
     }
   )
 

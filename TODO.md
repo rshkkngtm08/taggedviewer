@@ -14,16 +14,8 @@
 
 ## 改善 (性能)
 
-- [ ] **未絞り込みの初回だけ IPC が 2 往復**: `getImages` + `getImageCount` を、一覧クエリの
-      `COUNT(*) OVER ()` で 1 往復にまとめる。`src/main/db/queries.ts`,
-      `src/renderer/src/hooks/useLibraryData.ts`
 - [ ] **タググループ編集モーダルが全タグを DOM に描画**: 10,000 タグで開くと重い。仮想化するか
       上限を置く。`src/renderer/src/components/TagGroupModal/TagGroupModal.tsx`
-- [ ] **プロンプト索引が非 PNG も空行で索引化し、1 枚ごとに IPC を送る**: 拡張子で読み取りを
-      省き、進捗は 200ms 程度に間引く。`src/main/prompt-index.ts`,
-      `src/main/prompt-index-runner.ts`
-- [ ] **未索引の取得がバッチごとに images を全走査**: `NOT EXISTS` + 索引、または ID カーソルに
-      する。`src/main/db/queries.ts`
 - [ ] **ファイル操作が逐次で進捗もキャンセルもない**: コピー/移動の進捗と並列化を入れる。
       `src/main/file-ops.ts`, `src/renderer/src/components/Gallery/SelectionBar.tsx`
 

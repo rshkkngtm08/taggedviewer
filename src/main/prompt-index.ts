@@ -20,7 +20,8 @@ export interface PromptIndexRow {
 
 export interface PromptIndexDeps {
   totalUnindexed: () => number | Promise<number>
-  listUnindexed: (limit: number) => PromptIndexItem[] | Promise<PromptIndexItem[]>
+  /** afterId より後ろの未索引を返す (ID カーソル) */
+  listUnindexed: (limit: number, afterId: number) => PromptIndexItem[] | Promise<PromptIndexItem[]>
   readText: (filepath: string) => Promise<Record<string, string> | null>
   save: (rows: PromptIndexRow[]) => void | Promise<void>
   batchSize?: number
@@ -42,8 +43,8 @@ export async function indexPrompts(deps: PromptIndexDeps): Promise<PromptIndexRe
   const result: PromptIndexResult = { indexed: 0, failed: 0, stopped: false }
   if (total === 0) return result
 
-  // 読めなかった行は「未索引のまま」返ってくるので、1 回の実行では 1 度だけ試す
-  const attempted = new Set<number>()
+  // 読めなかった行は未索引のまま残るが、カーソルが進むので次回の実行で再試行する
+  let lastId = 0
   let processed = 0
 
   for (;;) {
@@ -52,12 +53,12 @@ export async function indexPrompts(deps: PromptIndexDeps): Promise<PromptIndexRe
       break
     }
 
-    const batch = (await deps.listUnindexed(batchSize)).filter((item) => !attempted.has(item.id))
+    const batch = await deps.listUnindexed(batchSize, lastId)
     if (batch.length === 0) break
+    lastId = batch[batch.length - 1].id
 
     const rows: PromptIndexRow[] = []
     for (const item of batch) {
-      attempted.add(item.id)
       try {
         const text = await deps.readText(item.filepath)
         rows.push({ imageId: item.id, fields: extractPromptFields(text) })
@@ -70,6 +71,8 @@ export async function indexPrompts(deps: PromptIndexDeps): Promise<PromptIndexRe
       deps.onProgress?.({ processed, total })
     }
     await deps.save(rows)
+    // 最後のバッチに届いたら、空振りの取得をしない
+    if (batch.length < batchSize) break
   }
 
   return result

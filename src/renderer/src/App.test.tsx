@@ -71,7 +71,7 @@ describe('App', () => {
         case 'db:getImageCount':
           return Promise.resolve(0)
         case 'db:getImages':
-          return Promise.resolve([])
+          return Promise.resolve({ images: [], total: 0 })
         case 'db:getTags':
           return Promise.resolve([])
         case 'db:getTagGroups':
@@ -106,7 +106,7 @@ describe('App', () => {
         case 'db:getImageCount':
           return Promise.resolve(0)
         case 'db:getImages':
-          return Promise.resolve([])
+          return Promise.resolve({ images: [], total: 0 })
         case 'db:getTags':
           return Promise.resolve([])
         case 'db:getTagGroups':
