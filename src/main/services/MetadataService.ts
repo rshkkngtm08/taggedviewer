@@ -26,79 +26,117 @@ export interface ImageMetadata {
   hasExif?: boolean
 }
 
+/** PNG のテキストチャンクとして読む上限。巨大な PNG を丸ごと読まない */
+const MAX_TEXT_BYTES = 1024 * 1024
+/** プロンプト探索で先頭から見る上限 */
+const HEAD_SCAN_BYTES = 256 * 1024
+
+async function readHead(filepath: string, maxBytes: number): Promise<Buffer> {
+  const handle = await fs.promises.open(filepath, 'r')
+  try {
+    const buffer = Buffer.alloc(maxBytes)
+    const { bytesRead } = await handle.read(buffer, 0, maxBytes, 0)
+    return buffer.subarray(0, bytesRead)
+  } finally {
+    await handle.close()
+  }
+}
+
+function parseTextChunk(type: string, data: Buffer): { key: string; value: string } | null {
+  const keywordNull = data.indexOf(0)
+  if (keywordNull === -1) return null
+  const key = data.toString('utf8', 0, keywordNull)
+
+  if (type === 'tEXt') {
+    return { key, value: data.toString('utf8', keywordNull + 1) }
+  }
+
+  // iTXt: keyword\0 compressionFlag(1) compressionMethod(1) language\0 translated\0 text
+  let p = keywordNull + 1 + 2
+  const langNull = data.indexOf(0, p)
+  if (langNull === -1) return null
+  p = langNull + 1
+  const transNull = data.indexOf(0, p)
+  if (transNull === -1) return null
+  p = transNull + 1
+  return { key, value: data.toString('utf8', p) }
+}
+
+/** PNG のチャンクを先頭から読み、tEXt / iTXt だけ取り出す (IDAT は読まない) */
+async function readPngText(filepath: string): Promise<Record<string, string>> {
+  const text: Record<string, string> = {}
+  const handle = await fs.promises.open(filepath, 'r')
+  try {
+    const header = Buffer.alloc(8)
+    let pos = 8
+    let textBytes = 0
+    while (textBytes < MAX_TEXT_BYTES) {
+      const { bytesRead } = await handle.read(header, 0, 8, pos)
+      if (bytesRead < 8) break
+      const length = header.readUInt32BE(0)
+      const type = header.toString('ascii', 4, 8)
+
+      if (type === 'IEND') break
+      if (type === 'tEXt' || type === 'iTXt') {
+        if (length > MAX_TEXT_BYTES) break
+        const data = Buffer.alloc(length)
+        await handle.read(data, 0, length, pos + 8)
+        const parsed = parseTextChunk(type, data)
+        if (parsed) {
+          text[parsed.key] = parsed.value
+          textBytes += length
+        }
+      }
+      pos += length + 12
+    }
+  } finally {
+    await handle.close()
+  }
+  return text
+}
+
 export async function getImageMetadata(filepath: string): Promise<ImageMetadata | null> {
   try {
     const sharpInstance = await getSharp()
     const metadata = await sharpInstance(filepath).metadata()
-    const text = (metadata as any).text || {}
+    const text: Record<string, string> = { ...((metadata as any).text || {}) }
 
     let size: number | undefined
     try {
-      size = fs.statSync(filepath).size
+      size = (await fs.promises.stat(filepath)).size
     } catch {
-      // 読めなればサイズは出さない (寸法だけでも返す)
+      // 読めなければサイズは出さない (寸法だけでも返す)
     }
 
-    const result: ImageMetadata = {
-      text: text,
-      width: metadata.width,
-      height: metadata.height,
-      format: metadata.format,
-      size,
-    }
-
-    // If it's a PNG, manually parse chunks to find tEXt/iTXt
-    if (metadata.format === 'png') {
+    // PNG で sharp が text を返さないときだけ、チャンクを自分で読む
+    if (metadata.format === 'png' && Object.keys(text).length === 0) {
       try {
-        const buf = fs.readFileSync(filepath)
-        let pos = 8 // Skip PNG header
-        while (pos < buf.length - 12) {
-          const length = buf.readUInt32BE(pos)
-          const type = buf.toString('ascii', pos + 4, pos + 8)
-          if (type === 'tEXt' || type === 'iTXt') {
-            const data = buf.slice(pos + 8, pos + 8 + length)
-            if (type === 'tEXt') {
-              const nullPos = data.indexOf(0)
-              if (nullPos !== -1) {
-                const key = data.toString('utf8', 0, nullPos)
-                const val = data.toString('utf8', nullPos + 1)
-                result.text[key] = val
-              }
-            } else if (type === 'iTXt') {
-              let p = 0
-              const keywordNull = data.indexOf(0, p)
-              if (keywordNull !== -1) {
-                const key = data.toString('utf8', p, keywordNull)
-                p = keywordNull + 1 + 2 // skip compression flag/method
-                const langNull = data.indexOf(0, p)
-                p = langNull + 1
-                const transNull = data.indexOf(0, p)
-                p = transNull + 1
-                const val = data.toString('utf8', p)
-                result.text[key] = val
-              }
-            }
-          } else if (type === 'IEND') {
-            break
-          }
-          pos += length + 12
-        }
+        Object.assign(text, await readPngText(filepath))
       } catch (e) {
         console.error('[MetadataService] PNG manual parse failed', e)
       }
     }
 
-    // For JPEG or fallback, try raw buffer scan for keywords
-    if (Object.keys(result.text).length === 0) {
-      const buf = fs.readFileSync(filepath)
-      const str = buf.toString('utf8')
-      if (str.includes('parameters')) {
-        result.text.parameters = 'Detected potential prompt data in file (parameters)'
+    // それでも無ければ、先頭だけ見て parameters の有無を確かめる
+    if (Object.keys(text).length === 0) {
+      try {
+        const head = await readHead(filepath, HEAD_SCAN_BYTES)
+        if (head.toString('utf8').includes('parameters')) {
+          text.parameters = 'Detected potential prompt data in file (parameters)'
+        }
+      } catch {
+        // 読めないファイルは何もしない
       }
     }
 
     // プロンプトがなくても寸法・形式・サイズは情報パネルに出す
-    return result
+    return {
+      text,
+      width: metadata.width,
+      height: metadata.height,
+      format: metadata.format,
+      size,
+    }
   } catch (err) {
     console.error('[MetadataService] Failed to get metadata', err)
     return null
