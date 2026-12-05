@@ -41,7 +41,7 @@ import dbManager, {
   createTagGroup,
   updateTagGroup,
 } from './db'
-import { processQueue, setTargetThreads, stopQueue } from './services/QueueService'
+import { processQueue, setTargetThreads, stopQueueAndWait } from './services/QueueService'
 import { setThumbnailQuality } from './thumbnail-os'
 import { warmThumbnailFiles } from './thumbnail-pipeline'
 import { operateOnFiles } from './file-ops'
@@ -79,7 +79,8 @@ async function stopBackgroundTasks() {
   }
   stopPromptIndex()
   watcherService.stop()
-  stopQueue()
+  // 実行中のキューが終わるまで待ってから DB を切り替える
+  await stopQueueAndWait()
   const { abortSync } = await import('./db')
   abortSync()
   // Wait a little for loops to yield
