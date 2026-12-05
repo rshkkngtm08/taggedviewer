@@ -234,6 +234,9 @@ export const clearDatabase = {
       prepare(database, 'DELETE FROM image_prompts').run()
       prepare(database, 'DELETE FROM images').run()
       prepare(database, 'DELETE FROM tags').run()
+      prepare(database, 'DELETE FROM tag_group_tags').run()
+      prepare(database, 'DELETE FROM tag_groups').run()
+      prepare(database, 'DELETE FROM smart_folders').run()
     })()
     invalidateTagsCache()
   },
@@ -540,11 +543,19 @@ export const getImagePathsByIds = {
   get: async (ids: number[]): Promise<string[]> => {
     const unique = [...new Set(ids.filter((id) => Number.isInteger(id)))]
     if (unique.length === 0) return []
-    const placeholders = unique.map(() => '?').join(',')
-    const rows = prepare(db(), `SELECT filepath FROM images WHERE id IN (${placeholders})`).all(
-      ...unique
-    ) as { filepath: string }[]
-    return rows.map((row) => row.filepath)
+
+    // SQLite の変数上限 (32,766) を超えないよう 500 件ずつ引く
+    const CHUNK_SIZE = 500
+    const filepaths: string[] = []
+    for (let i = 0; i < unique.length; i += CHUNK_SIZE) {
+      const chunk = unique.slice(i, i + CHUNK_SIZE)
+      const placeholders = chunk.map(() => '?').join(',')
+      const rows = prepare(db(), `SELECT filepath FROM images WHERE id IN (${placeholders})`).all(
+        ...chunk
+      ) as { filepath: string }[]
+      for (const row of rows) filepaths.push(row.filepath)
+    }
+    return filepaths
   },
 }
 
@@ -825,26 +836,31 @@ export const getSettings = {
   get: async (): Promise<Settings> => {
     const database = db()
     const getValue = (key: string) =>
-      prepare(database, 'SELECT value FROM settings WHERE key = ?').get(key) as any
+      prepare(database, 'SELECT value FROM settings WHERE key = ?').get(key) as
+        | { value: string }
+        | undefined
 
-    const threadRow = getValue('threadCount')
-    const langRow = getValue('language')
-    const libRow = getValue('libraryPath')
-    const watchRow = getValue('watchEnabled')
-    const qualityRow = getValue('thumbnailQuality')
-    const slideshowIntervalRow = getValue('slideshowInterval')
-    const slideshowLoopRow = getValue('slideshowLoop')
-    const slideshowShuffleRow = getValue('slideshowShuffle')
+    // 1 つの値が壊れても設定全体の読み込みを止めない (キーごとに既定値へ)
+    const read = <T>(key: string, fallback: T): T => {
+      const row = getValue(key)
+      if (!row) return fallback
+      try {
+        return JSON.parse(row.value) as T
+      } catch (err) {
+        console.error(`[DB] Invalid setting value for ${key}; using the default`, err)
+        return fallback
+      }
+    }
 
     return {
-      threadCount: threadRow ? JSON.parse(threadRow.value) : 2,
-      language: langRow ? JSON.parse(langRow.value) : 'en',
-      libraryPath: libRow ? JSON.parse(libRow.value) : undefined,
-      watchEnabled: watchRow ? JSON.parse(watchRow.value) : false,
-      thumbnailQuality: qualityRow && JSON.parse(qualityRow.value) === 'high' ? 'high' : 'fast',
-      slideshowInterval: slideshowIntervalRow ? JSON.parse(slideshowIntervalRow.value) : 5,
-      slideshowLoop: slideshowLoopRow ? JSON.parse(slideshowLoopRow.value) : true,
-      slideshowShuffle: slideshowShuffleRow ? JSON.parse(slideshowShuffleRow.value) : false,
+      threadCount: read('threadCount', 2),
+      language: read('language', 'en'),
+      libraryPath: read<string | undefined>('libraryPath', undefined),
+      watchEnabled: read('watchEnabled', false),
+      thumbnailQuality: read<string>('thumbnailQuality', 'fast') === 'high' ? 'high' : 'fast',
+      slideshowInterval: read('slideshowInterval', 5),
+      slideshowLoop: read('slideshowLoop', true),
+      slideshowShuffle: read('slideshowShuffle', false),
     }
   },
 }
