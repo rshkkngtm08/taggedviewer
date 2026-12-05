@@ -49,6 +49,7 @@ import { runPromptIndex, stopPromptIndex } from './prompt-index-runner'
 import { globalSettings } from './GlobalSettings'
 import { watcherService } from './services/WatcherService'
 
+let fileOperationCanceled = false
 let autoSyncTimer: NodeJS.Timeout | null = null
 let promptIndexTimer: NodeJS.Timeout | null = null
 let currentWindow: BrowserWindow
@@ -374,6 +375,7 @@ export function setupIPC(win: BrowserWindow) {
         copied: 0,
         moved: 0,
         failed: 0,
+        canceled: false,
         movedFrom: [] as string[],
         errors: [] as string[],
       }
@@ -383,7 +385,25 @@ export function setupIPC(win: BrowserWindow) {
       const paths = await getImagePathsByIds.get(pt.imageIds)
       if (paths.length === 0) return empty
 
-      const outcome = await operateOnFiles(paths, pt.targetDir, mode)
+      fileOperationCanceled = false
+      let lastProgressAt = 0
+      const sendProgress = (current: number, total: number) => {
+        if (currentWindow.isDestroyed()) return
+        currentWindow.webContents.send('files:progress', { current, total, mode })
+      }
+      sendProgress(0, paths.length)
+
+      const outcome = await operateOnFiles(paths, pt.targetDir, mode, {
+        onProgress: (current, total) => {
+          const now = Date.now()
+          if (now - lastProgressAt < 100) return
+          lastProgressAt = now
+          sendProgress(current, total)
+        },
+        shouldStop: () => fileOperationCanceled || currentWindow.isDestroyed(),
+      })
+      sendProgress(paths.length, paths.length)
+
       // 移動した画像はライブラリの外へ出るので、DB からも外す
       if (mode === 'move' && outcome.movedFrom.length > 0) {
         await deleteImagesBulkByPaths.run(outcome.movedFrom)
@@ -391,6 +411,11 @@ export function setupIPC(win: BrowserWindow) {
       return outcome
     }
   )
+
+  ipcMain.handle('images:cancelFileOperation', async () => {
+    fileOperationCanceled = true
+    return true
+  })
 
   ipcMain.handle('images:retag', async (_, imageIds: number[]) => {
     if (!dbManager.isOpen()) return 0

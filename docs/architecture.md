@@ -111,8 +111,9 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 | 設定・その他 | `settings:get`, `settings:set`, `dialog:openDirectory`, `shell:showItemInFolder`, `shell:openExternal`, `image:getMetadata`, `app:getVersion`, `app:checkForUpdates`                                                        |
 | 更新         | `app:downloadUpdate`, `app:installUpdate`                                                                                                                                                                                   |
 | 先読み・検索 | `thumbs:prefetch`, `db:searchImagesByPrompt` (タグ条件を任意で受け取り、一覧と総件数を返す), `prompt:getForImage`, `prompt:index`                                                                                     |
-| 一括操作     | `db:addTagsToImages`, `db:removeTagsFromImages`, `images:retag`, `images:fileOperation` (選択画像のコピー / 移動)                                                                                                    |
-| メイン → UI  | `scan:start`, `scan:progress`, `scan:complete`, `prompt:progress`, `app:update-available`, `app:update-not-available`, `app:download-progress`, `app:update-downloaded`                                                     |
+| 一括操作     | `db:addTagsToImages`, `db:removeTagsFromImages`, `images:retag`, `images:fileOperation` (選択画像のコピー / 移動、4 並列),
+  `images:cancelFileOperation`                                                                                                    |
+| メイン → UI  | `scan:start`, `scan:progress`, `scan:complete`, `prompt:progress`, `files:progress`, `app:update-available`, `app:update-not-available`, `app:download-progress`, `app:update-downloaded`                                                     |
 
 `ondragstart` だけは `ipcRenderer.send` (メイン側は `ipcMain.on`)。
 
@@ -169,7 +170,8 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
   (`useLibraryData` の `promptMode`)。タグ絞り込みとは併用せず、検索中はタグ条件を無視する
 - 複数選択は `lib/selection.ts` (Ctrl でトグル、Shift で範囲)。選択は画像 ID で持ち、
   絞り込みが変わったら解除する。`SelectionBar` が一括タグ追加・削除・未タグに戻すを出す
-- `Slideshow`、`SettingsModal`、`TagGroupModal`、`UpdateNotification` は独立コンポーネント
+- `Slideshow`、`SettingsModal`、`TagGroupModal`、`UpdateNotification` は独立コンポーネント。
+  `TagGroupModal` のタグ一覧は `VirtuosoGrid` で仮想化している
 - ユーザー向け文字列は `locales/ja.json` と `en.json` にある
 
 ## テストと CI

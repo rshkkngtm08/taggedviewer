@@ -169,6 +169,8 @@
     "retagHint": "Reset the selected images and generate their AI tags again",
     "copy": "Copy",
     "move": "Move",
+    "fileProgress": "Working {{current}} / {{total}}",
+    "cancelFileOp": "Stop",
     "moveConfirm": "Move {{count}} images to {{dir}}? They will be deleted from their current location.",
     "failed": "{{count}} images could not be processed",
     "clear": "Clear selection"

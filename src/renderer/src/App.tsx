@@ -78,6 +78,10 @@ function App(): JSX.Element {
   const [indexProgress, setIndexProgress] = useState<{ current: number; total: number } | null>(
     null
   )
+  const [fileProgress, setFileProgress] = useState<{
+    current: number
+    total: number
+  } | null>(null)
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null)
   const [smartFolders, setSmartFolders] = useState<SmartFolder[]>([])
@@ -143,6 +147,15 @@ function App(): JSX.Element {
     }
     on('prompt:progress', handler)
     return () => removeAllListeners('prompt:progress')
+  }, [])
+
+  // コピー / 移動の進捗。完了時に null へ戻す
+  useEffect(() => {
+    const handler = (_event: unknown, progress: { current: number; total: number }) => {
+      setFileProgress(progress.total > 0 ? progress : null)
+    }
+    on('files:progress', handler)
+    return () => removeAllListeners('files:progress')
   }, [])
 
   // サムネイルの先読み。スクロールのたびに投げないよう 250ms でまとめる
@@ -305,7 +318,12 @@ function App(): JSX.Element {
       return
     }
 
-    const result = await ipc.images.fileOperation(selectedIds, targetDir, mode)
+    let result
+    try {
+      result = await ipc.images.fileOperation(selectedIds, targetDir, mode)
+    } finally {
+      setFileProgress(null)
+    }
     setSelectedIds([])
     // ライブラリの中へコピー / 移動した場合は新しいファイルとして登録する
     await ipc.library.sync()
@@ -460,6 +478,8 @@ function App(): JSX.Element {
               onRetag={retagSelection}
               onCopy={() => fileOperation('copy')}
               onMove={() => fileOperation('move')}
+              progress={fileProgress}
+              onCancelFileOp={() => void ipc.images.cancelFileOperation()}
             />
           )}
 
