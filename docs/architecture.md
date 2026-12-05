@@ -86,6 +86,7 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
   (`fast` = OS のサムネイル生成、`high` = sharp。既定は `fast`)、`slideshowInterval`、
   `slideshowLoop`、`slideshowShuffle`
 - 並び順: `date` (`COALESCE(file_modified_at, scanned_at)`)、`name`、`ext`、`random`。
+  `name` は表示と一致するようファイル名で並べ、同名はフルパスで順を決める。
   `random` はページごとに引き直すと重複・欠落するので、シードごとに一時テーブル
   `random_order` へ順位を 1 回だけ作って並べる
 - タグ絞り込みは `{all, any, none}` の条件。`all` はタグごとの `EXISTS`、`any` は `IN`、

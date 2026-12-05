@@ -63,6 +63,38 @@ describe('Image Sorting', () => {
     expect(desc.map((i) => i.filepath)).toEqual(['/tmp/img3.jpg', '/tmp/img2.jpg', '/tmp/img1.jpg'])
   })
 
+  it('sorts by file name instead of the full path', async () => {
+    // ディレクトリ順とファイル名順が食い違う並び。フルパス順だと a/zzz が先になる
+    const paths = ['/lib/a/zzz.jpg', '/lib/b/aaa.jpg', '/lib/a/mmm.jpg']
+    await insertImagesBulk.run(paths)
+
+    const asc = await getAllImages.all(100, 0, 'name', 'asc')
+    expect(asc.map((i) => i.filepath)).toEqual([
+      '/lib/b/aaa.jpg',
+      '/lib/a/mmm.jpg',
+      '/lib/a/zzz.jpg',
+    ])
+
+    const desc = await getAllImages.all(100, 0, 'name', 'desc')
+    expect(desc.map((i) => i.filepath)).toEqual([
+      '/lib/a/zzz.jpg',
+      '/lib/a/mmm.jpg',
+      '/lib/b/aaa.jpg',
+    ])
+  })
+
+  it('sorts Windows paths by file name too and breaks ties by full path', async () => {
+    const paths = ['C:\\lib\\z\\photo.jpg', 'C:\\lib\\a\\photo.jpg', 'C:\\lib\\b\\alpha.jpg']
+    await insertImagesBulk.run(paths)
+
+    const asc = await getAllImages.all(100, 0, 'name', 'asc')
+    expect(asc.map((i) => i.filepath)).toEqual([
+      'C:\\lib\\b\\alpha.jpg',
+      'C:\\lib\\a\\photo.jpg',
+      'C:\\lib\\z\\photo.jpg',
+    ])
+  })
+
   it('should fallback to scanned_at if file_modified_at is missing', async () => {
     // Insert without mtimes
     const paths = ['/tmp/a.jpg', '/tmp/b.jpg']

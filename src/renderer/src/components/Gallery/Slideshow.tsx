@@ -38,8 +38,7 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
   const [isControlsVisible, setIsControlsVisible] = useState(true)
 
   // Random playback history / order
-  const [shuffledIndices, setShuffledIndices] = useState<number[]>([])
-  const [shuffledPosition, setShuffledPosition] = useState(0)
+  const [shuffle, setShuffle] = useState<{ order: number[]; position: number } | null>(null)
 
   // Keep track of the latest currentIndex using a ref to avoid dependency cycle in shuffle effect
   const currentIndexRef = useRef(currentIndex)
@@ -106,10 +105,24 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
 
   // Initialize and handle playOrder changes
   useEffect(() => {
-    if (playOrder !== 'random') return
-    // 現在の画像を先頭にして、すぐには切り替わらないようにする
-    setShuffledIndices(shuffledOrder(images.length, currentIndexRef.current))
-    setShuffledPosition(0)
+    if (playOrder !== 'random') {
+      setShuffle(null)
+      return
+    }
+    setShuffle((prev) => {
+      // 現在の画像を先頭にして、すぐには切り替わらないようにする
+      if (!prev) {
+        return { order: shuffledOrder(images.length, currentIndexRef.current), position: 0 }
+      }
+      // 追加読み込みで枚数が変わっても、再生済みの履歴は捨てない。
+      // 新しい画像だけを後ろに混ぜ、今の位置から続けて再生する
+      const played = prev.order.slice(0, prev.position + 1).filter((i) => i < images.length)
+      const rest = prev.order.slice(prev.position + 1).filter((i) => i < images.length)
+      const known = new Set(prev.order)
+      const added = shuffledOrder(images.length, -1).filter((i) => !known.has(i))
+      if (added.length === 0 && played.length + rest.length === prev.order.length) return prev
+      return { order: [...played, ...rest, ...added], position: Math.max(0, played.length - 1) }
+    })
   }, [playOrder, images.length])
 
   // Reset controls hide timer on move
@@ -126,21 +139,20 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
     if (images.length === 0) return
 
     if (playOrder === 'random') {
-      if (shuffledIndices.length === 0) return
-      const nextPos = shuffledPosition + 1
-      if (nextPos >= shuffledIndices.length) {
+      if (!shuffle || shuffle.order.length === 0) return
+      const nextPos = shuffle.position + 1
+      if (nextPos >= shuffle.order.length) {
         if (isLoop) {
           // Reshuffle
-          const indices = shuffledOrder(images.length, -1)
-          setShuffledIndices(indices)
-          setShuffledPosition(0)
-          setCurrentIndex(indices[0])
+          const order = shuffledOrder(images.length, -1)
+          setShuffle({ order, position: 0 })
+          setCurrentIndex(order[0])
         } else {
           setIsPlaying(false)
         }
       } else {
-        setShuffledPosition(nextPos)
-        setCurrentIndex(shuffledIndices[nextPos])
+        setShuffle({ order: shuffle.order, position: nextPos })
+        setCurrentIndex(shuffle.order[nextPos])
       }
     } else {
       const nextIndex = currentIndex + 1
@@ -154,23 +166,23 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
         setCurrentIndex(nextIndex)
       }
     }
-  }, [currentIndex, images.length, playOrder, shuffledIndices, shuffledPosition, isLoop])
+  }, [currentIndex, images.length, playOrder, shuffle, isLoop])
 
   const handlePrev = useCallback(() => {
     if (images.length === 0) return
 
     if (playOrder === 'random') {
-      if (shuffledIndices.length === 0) return
-      const prevPos = shuffledPosition - 1
+      if (!shuffle || shuffle.order.length === 0) return
+      const prevPos = shuffle.position - 1
       if (prevPos < 0) {
         if (isLoop) {
-          const lastPos = shuffledIndices.length - 1
-          setShuffledPosition(lastPos)
-          setCurrentIndex(shuffledIndices[lastPos])
+          const lastPos = shuffle.order.length - 1
+          setShuffle({ order: shuffle.order, position: lastPos })
+          setCurrentIndex(shuffle.order[lastPos])
         }
       } else {
-        setShuffledPosition(prevPos)
-        setCurrentIndex(shuffledIndices[prevPos])
+        setShuffle({ order: shuffle.order, position: prevPos })
+        setCurrentIndex(shuffle.order[prevPos])
       }
     } else {
       const prevIndex = currentIndex - 1
@@ -182,7 +194,7 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
         setCurrentIndex(prevIndex)
       }
     }
-  }, [currentIndex, images.length, playOrder, shuffledIndices, shuffledPosition, isLoop])
+  }, [currentIndex, images.length, playOrder, shuffle, isLoop])
 
   // 一定時間で次へ進む。進捗バーは CSS アニメーションに任せる
   useEffect(() => {

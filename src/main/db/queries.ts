@@ -34,6 +34,14 @@ const ensureRandomOrder = (seed: number) => {
   randomOrderKey = key
 }
 
+// ファイル名だけを取り出す。SQLite に basename はないので、パスから区切り文字を
+// 除いた文字集合を rtrim に渡して最後の区切りまでを残し、元のパスから差し引く
+const FILE_NAME_SQL = `replace(
+          i.filepath,
+          rtrim(i.filepath, replace(replace(i.filepath, '/', ''), '\\', '')),
+          ''
+        )`
+
 export const getOrderByClause = (
   sortBy: string = 'date',
   order: 'asc' | 'desc' = 'desc',
@@ -42,7 +50,8 @@ export const getOrderByClause = (
   const dir = order === 'asc' ? 'ASC' : 'DESC'
   switch (sortBy) {
     case 'name':
-      return `ORDER BY i.filepath ${dir}`
+      // 階層のあるライブラリでも表示と並びが一致するよう、ファイル名で並べる
+      return `ORDER BY ${FILE_NAME_SQL} ${dir}, i.filepath ${dir}`
     case 'ext':
       // extension は生成列。idx_images_extension (extension, filepath) がそのまま効く
       return `ORDER BY i.extension ${dir}, i.filepath ${dir}`
