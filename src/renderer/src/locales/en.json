@@ -156,7 +156,8 @@
     "namePlaceholder": "e.g. Character Features...",
     "includeLabel": "Include Tags",
     "searchPlaceholder": "Search tags to add...",
-    "noTagsFound": "No tags found matching"
+    "noTagsFound": "No tags found matching",
+    "saveFailed": "Could not save the group. A group with the same name may already exist."
   },
   "selection": {
     "count": "{{count}} selected",

@@ -3,13 +3,16 @@ import { X, Search, Check, Plus, Tag as TagIcon, Trash2 } from 'lucide-react'
 import { Tag, TagGroup } from '../../types'
 import { useTranslation } from 'react-i18next'
 
+// 呼び出し側が毎回新しい配列を渡しても effect が回り続けないよう、空配列は共有する
+const NO_TAGS: Tag[] = []
+
 interface TagGroupModalProps {
   isOpen: boolean
   onClose: () => void
   groupToEdit?: TagGroup | null
   initialTags?: Tag[] // For creating from current selection
   availableTags: Tag[]
-  onSave: (name: string, tagIds: number[]) => void
+  onSave: (name: string, tagIds: number[]) => Promise<void>
   onDelete?: (id: number) => void
 }
 
@@ -17,7 +20,7 @@ export const TagGroupModal = ({
   isOpen,
   onClose,
   groupToEdit,
-  initialTags = [],
+  initialTags = NO_TAGS,
   availableTags,
   onSave,
   onDelete,
@@ -26,6 +29,8 @@ export const TagGroupModal = ({
   const [name, setName] = useState('')
   const [selectedTagIds, setSelectedTagIds] = useState<Set<number>>(new Set())
   const [searchTerm, setSearchTerm] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState(false)
 
   // 開いたタイミングで編集対象または現在の選択から初期化する
   useEffect(() => {
@@ -38,6 +43,8 @@ export const TagGroupModal = ({
       setSelectedTagIds(new Set(initialTags.map((t) => t.id)))
     }
     setSearchTerm('')
+    setSaving(false)
+    setSaveError(false)
   }, [isOpen, groupToEdit, initialTags])
 
   const filteredTags = useMemo(() => {
@@ -54,10 +61,22 @@ export const TagGroupModal = ({
     setSelectedTagIds(newSet)
   }
 
-  const handleSave = () => {
-    if (!name.trim()) return
-    onSave(name, Array.from(selectedTagIds))
-    onClose()
+  const handleSave = async () => {
+    const trimmed = name.trim()
+    if (!trimmed || saving) return
+
+    setSaving(true)
+    setSaveError(false)
+    try {
+      await onSave(trimmed, Array.from(selectedTagIds))
+      onClose()
+    } catch (err) {
+      // 同名グループの UNIQUE 違反などを閉じずに伝える
+      console.error('[TagGroupModal] Failed to save the group', err)
+      setSaveError(true)
+    } finally {
+      setSaving(false)
+    }
   }
 
   if (!isOpen) return null
@@ -163,6 +182,10 @@ export const TagGroupModal = ({
           </div>
         </div>
 
+        {saveError && (
+          <p className="px-4 pt-2 text-xs text-red-400">{t('groupModal.saveFailed')}</p>
+        )}
+
         {/* Footer */}
         <div className="p-4 border-t border-gray-800 flex justify-between shrink-0 bg-gray-900/50">
           <div>
@@ -190,7 +213,7 @@ export const TagGroupModal = ({
             </button>
             <button
               onClick={handleSave}
-              disabled={!name.trim()}
+              disabled={!name.trim() || saving}
               className="px-4 py-2 rounded-lg text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               {groupToEdit ? t('common.save') : t('common.create')}
