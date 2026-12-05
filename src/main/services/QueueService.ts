@@ -3,6 +3,9 @@ import { generateTags } from '../tagger'
 import { getUnprocessedImages, getSettings, processImageResultsBulk } from '../db'
 import type { Image } from '../../shared/types'
 
+/** 一度にメモリへ載せる未処理画像の数 */
+const BATCH_SIZE = 200
+
 let currentTargetThreads = 2
 let isProcessing = false
 // ライブラリ切替のたびに進める世代。古い実行の結果は保存しない
@@ -61,17 +64,16 @@ async function runQueue(win: BrowserWindow, myGeneration: number): Promise<Queue
   const stopped = () => myGeneration !== generation
 
   try {
-    const queue = await getUnprocessedImages.get()
+    const totalToProcess = await getUnprocessedImages.count()
     const settings = await getSettings.get()
     // 開始を待つ間に停止されていたら、設定からスレッド数を戻さない
     if (stopped()) return { success: true, count: 0, canceled: true }
     currentTargetThreads = Math.max(1, settings.threadCount || 2)
 
     console.log(
-      `[QueueService] Found ${queue.length} unprocessed images. Threads: ${currentTargetThreads}`
+      `[QueueService] Found ${totalToProcess} unprocessed images. Threads: ${currentTargetThreads}`
     )
 
-    const totalToProcess = queue.length
     if (totalToProcess === 0) return { success: true, count: 0 }
 
     if (!win.isDestroyed()) {
@@ -101,7 +103,7 @@ async function runQueue(win: BrowserWindow, myGeneration: number): Promise<Queue
       processedCount++
 
       const now = Date.now()
-      if (now - lastProgressUpdate > PROGRESS_THROTTLE_MS || queue.length === 0) {
+      if (now - lastProgressUpdate > PROGRESS_THROTTLE_MS) {
         lastProgressUpdate = now
         if (!win.isDestroyed()) {
           win.webContents.send('scan:progress', {
@@ -117,24 +119,36 @@ async function runQueue(win: BrowserWindow, myGeneration: number): Promise<Queue
       if (resultsBuffer.length >= 10) await flushResults()
     }
 
-    const worker = async () => {
-      while (queue.length > 0) {
-        if (win.isDestroyed() || currentTargetThreads === 0 || stopped()) break
-        const image = queue.shift()
-        if (!image) break
-        try {
-          await processOne(image)
-        } catch (e) {
-          // 失敗した画像は processed にしない (次回の実行で再試行する)
-          failedCount++
-          console.error(`Error processing ${image.filepath}`, e)
+    const runBatch = async (batch: Image[]) => {
+      const queue = [...batch]
+      const worker = async () => {
+        while (queue.length > 0) {
+          if (win.isDestroyed() || currentTargetThreads === 0 || stopped()) break
+          const image = queue.shift()
+          if (!image) break
+          try {
+            await processOne(image)
+          } catch (e) {
+            // 失敗した画像は processed にしない (次回の実行で再試行する)
+            failedCount++
+            console.error(`Error processing ${image.filepath}`, e)
+          }
         }
       }
+
+      const workerCount = Math.min(currentTargetThreads, batch.length)
+      await Promise.all(Array.from({ length: workerCount }, () => worker()))
+      await flushResults()
     }
 
-    const workerCount = Math.min(currentTargetThreads, totalToProcess)
-    await Promise.all(Array.from({ length: workerCount }, () => worker()))
-    await flushResults()
+    // 未処理を全件メモリへ載せず、LIMIT で少しずつ取って処理する
+    while (!stopped() && !win.isDestroyed() && currentTargetThreads > 0) {
+      const batch = await getUnprocessedImages.batch(BATCH_SIZE)
+      if (batch.length === 0) break
+      await runBatch(batch)
+      // 最後のバッチに届いたら次の取得は不要 (空振りを 1 回減らす)
+      if (batch.length < BATCH_SIZE) break
+    }
 
     return { success: true, count: processedCount, failed: failedCount }
   } catch (error) {

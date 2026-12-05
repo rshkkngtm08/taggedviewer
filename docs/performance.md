@@ -33,6 +33,21 @@
 | スライドショーの毎フレーム再描画    | `setTimeout` + CSS アニメーション                          | `Slideshow.tsx`、`index.css`        |
 | 監視の削除が 1 件ずつ               | バルク削除 + `mtime` 付き登録                              | `WatcherService.ts`                 |
 
+### 2026-12-05 の追加改善 (ホットパス)
+
+| 課題                                         | 対応                                                                     | 場所                                 |
+| :------------------------------------------- | :----------------------------------------------------------------------- | :----------------------------------- |
+| `media://` のたびに DB を引く                | 許可パスをメモリに保持 (ライブラリ切替で破棄)、存在確認とキーは 1 回の stat | `src/main/media-allow.ts`, `main-app.ts` |
+| 差し替えた画像に古いサムネイル               | キャッシュキーへサイズ + mtime を追加                                    | `src/main/thumbnail-cache.ts`        |
+| 書き込み途中の JPEG を読む                   | `.tmp` へ書いて rename                                                  | `src/main/thumbnail-cache.ts`        |
+| 同じ画像の同時要求で二重生成                 | 実行中の Promise を共有 (single-flight)                                  | `src/main/thumbnail-pipeline.ts`     |
+| 未処理を全件メモリへ載せる                   | 200 件ずつ `LIMIT` で取得                                                | `src/main/services/QueueService.ts`  |
+| サイドバーのタグ分類が毎レンダー全件 filter  | `useMemo` でタグ一覧と表示設定だけ再計算                                  | `Sidebar.tsx`                        |
+
+`media://` は元画像の `stat` を 1 回だけ行い、そのサイズと mtime をサムネイルのキーに使う。
+許可パスのキャッシュは `lib:switch` の DB 接続時に破棄するので、別ライブラリのパスが残らない。
+効果は未計測 (`npm run bench:launch` / `bench:scroll` で比べられる)。
+
 ## 現在の挙動
 
 - 既存 DB があれば、ウィンドウ表示直後に一覧を描画する。同期とタグ付けはその裏で進む

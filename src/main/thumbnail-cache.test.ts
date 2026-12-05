@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtemp, mkdir, writeFile, readFile, rm, utimes, stat } from 'fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, utimes, stat } from 'fs/promises'
 import { join, sep } from 'path'
 import { tmpdir } from 'os'
 
@@ -18,6 +18,15 @@ describe('thumbnailCachePath', () => {
     const a = thumbnailCachePath('C:/cache', 'E:/images/a.png')
     const b = thumbnailCachePath('C:/cache', 'E:/images/b.png')
     expect(a).not.toBe(b)
+  })
+
+  it('サイズか mtime が変われば別のキャッシュ先になる', () => {
+    const before = thumbnailCachePath('C:/cache', 'E:/images/a.png', { size: 10, mtimeMs: 1 })
+    const resized = thumbnailCachePath('C:/cache', 'E:/images/a.png', { size: 11, mtimeMs: 1 })
+    const touched = thumbnailCachePath('C:/cache', 'E:/images/a.png', { size: 10, mtimeMs: 2 })
+
+    expect(resized).not.toBe(before)
+    expect(touched).not.toBe(before)
   })
 
   it('2 文字のサブディレクトリに分けて置く', () => {
@@ -154,6 +163,25 @@ describe('createThumbnailCache', () => {
     now += 10 * 60 * 1000
     await cache.maybePrune()
     await expect(existsOnDisk(thumbnailCachePath(root, 'b'))).resolves.toBe(false)
+  })
+
+  it('mtime が変わった画像は古いサムネイルを返さない', async () => {
+    const cache = createThumbnailCache({ root })
+    const old = { size: 10, mtimeMs: 1_000 }
+    const fresh = { size: 10, mtimeMs: 2_000 }
+    await cache.write('E:/images/a.png', Buffer.from('old'), old)
+
+    await expect(cache.read('E:/images/a.png', fresh)).resolves.toBeNull()
+    await expect(cache.read('E:/images/a.png', old)).resolves.toEqual(Buffer.from('old'))
+  })
+
+  it('書き込みは一時ファイルを残さない (途中の JPEG を読ませない)', async () => {
+    const cache = createThumbnailCache({ root })
+    await cache.write('E:/images/a.png', Buffer.from('jpeg'))
+
+    const path = thumbnailCachePath(root, 'E:/images/a.png')
+    const entries = await readdir(join(path, '..'))
+    expect(entries).toEqual([path.slice(path.lastIndexOf(sep) + 1)])
   })
 
   it('書き込み時に mkdir する', async () => {

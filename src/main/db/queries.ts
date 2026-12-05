@@ -128,8 +128,17 @@ export const insertImagesBulk = {
 }
 
 export const getUnprocessedImages = {
-  get: async (): Promise<Image[]> => {
-    return prepare(db(), 'SELECT * FROM images WHERE processed = 0').all() as Image[]
+  /** 未処理を LIMIT で取る (全件をメモリに載せない) */
+  batch: async (limit: number): Promise<Image[]> => {
+    return prepare(db(), 'SELECT * FROM images WHERE processed = 0 ORDER BY id LIMIT ?').all(
+      limit
+    ) as Image[]
+  },
+  count: async (): Promise<number> => {
+    const row = prepare(db(), 'SELECT COUNT(*) as count FROM images WHERE processed = 0').get() as {
+      count: number
+    }
+    return row.count
   },
 }
 
