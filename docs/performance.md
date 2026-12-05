@@ -43,6 +43,9 @@
 | 同じ画像の同時要求で二重生成                 | 実行中の Promise を共有 (single-flight)                                  | `src/main/thumbnail-pipeline.ts`     |
 | 未処理を全件メモリへ載せる                   | 200 件ずつ `LIMIT` で取得                                                | `src/main/services/QueueService.ts`  |
 | サイドバーのタグ分類が毎レンダー全件 filter  | `useMemo` でタグ一覧と表示設定だけ再計算                                  | `Sidebar.tsx`                        |
+| スキャンの stat が階層ごとに掛け算           | スキャン全体で 32 件のリミッタ (`createLimiter`)                          | `src/main/scanner.ts`, `limiter.ts`  |
+| タググループ取得の N+1                      | 1 回の LEFT JOIN で組み立て                                              | `src/main/db/queries.ts`             |
+| メタデータで画像全体を読む                   | PNG はチャンク単位、探索は先頭 256 KB だけ読む                            | `services/MetadataService.ts`        |
 
 `media://` は元画像の `stat` を 1 回だけ行い、そのサイズと mtime をサムネイルのキーに使う。
 許可パスのキャッシュは `lib:switch` の DB 接続時に破棄するので、別ライブラリのパスが残らない。
