@@ -50,6 +50,26 @@ describe('Slideshow', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('shows the position in the list and moves with the arrow buttons', () => {
+    render(
+      <Slideshow images={mockImages} startIndex={0} onClose={onClose} onImageClick={onImageClick} />
+    )
+
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('slideshow.next'))
+    expect(screen.getByText('2 / 2')).toBeInTheDocument()
+  })
+
+  it('toggles the keyboard shortcut help', () => {
+    render(
+      <Slideshow images={mockImages} startIndex={0} onClose={onClose} onImageClick={onImageClick} />
+    )
+
+    expect(screen.queryByText('slideshow.shortcutsHint')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('slideshow.shortcuts'))
+    expect(screen.getByText('slideshow.shortcutsHint')).toBeInTheDocument()
+  })
+
   it('handles image clicking to open detail view', () => {
     render(
       <Slideshow images={mockImages} startIndex={0} onClose={onClose} onImageClick={onImageClick} />

@@ -9,6 +9,7 @@ import {
   Shuffle,
   Repeat,
   Clock,
+  HelpCircle,
 } from 'lucide-react'
 import { Image as ImageType } from '../../types'
 import { useTranslation } from 'react-i18next'
@@ -16,6 +17,7 @@ import { mediaUrl } from '../../lib/media'
 import { useImageMetadata } from '../../hooks/useImageMetadata'
 import { shuffledOrder } from '../../lib/shuffle'
 import { isTypingTarget } from '../../lib/keyboard'
+import { ipc } from '../../lib/ipc'
 
 interface SlideshowProps {
   images: ImageType[]
@@ -32,6 +34,7 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
   const [playOrder, setPlayOrder] = useState<'normal' | 'random'>('normal')
   const [isLoop, setIsLoop] = useState(true)
   const [showInfo, setShowInfo] = useState(false)
+  const [showShortcuts, setShowShortcuts] = useState(false)
   const [isControlsVisible, setIsControlsVisible] = useState(true)
 
   // Random playback history / order
@@ -49,6 +52,57 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
   const currentImage = images[currentIndex]
 
   const metadata = useImageMetadata(currentImage?.filepath, showInfo)
+
+  // 前回の再生設定を引き継ぐ
+  useEffect(() => {
+    let cancelled = false
+    ipc.settings
+      .get()
+      .then((saved) => {
+        if (cancelled || !saved) return
+        if (typeof saved.slideshowInterval === 'number' && saved.slideshowInterval > 0) {
+          setIntervalSeconds(saved.slideshowInterval)
+        }
+        if (typeof saved.slideshowLoop === 'boolean') setIsLoop(saved.slideshowLoop)
+        if (saved.slideshowShuffle === true) setPlayOrder('random')
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const persistSlideshow = useCallback(
+    (patch: {
+      slideshowInterval?: number
+      slideshowLoop?: boolean
+      slideshowShuffle?: boolean
+    }) => {
+      ipc.settings.set(patch).catch(() => {})
+    },
+    []
+  )
+
+  const togglePlayOrder = () => {
+    const next = playOrder === 'normal' ? 'random' : 'normal'
+    setPlayOrder(next)
+    persistSlideshow({ slideshowShuffle: next === 'random' })
+  }
+
+  const toggleLoop = () => {
+    const next = !isLoop
+    setIsLoop(next)
+    persistSlideshow({ slideshowLoop: next })
+  }
+
+  // 切り替え時に空白が出ないよう、前後の画像を先に読み込んでおく
+  useEffect(() => {
+    for (const neighbor of [images[currentIndex + 1], images[currentIndex - 1]]) {
+      if (!neighbor) continue
+      const preload = new window.Image()
+      preload.src = mediaUrl(neighbor.filepath)
+    }
+  }, [images, currentIndex])
 
   // Initialize and handle playOrder changes
   useEffect(() => {
@@ -160,6 +214,9 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
         case 'I':
           setShowInfo((prev) => !prev)
           break
+        case '?':
+          setShowShortcuts((prev) => !prev)
+          break
         default:
           break
       }
@@ -200,8 +257,11 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
           }`}
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="text-white text-sm font-bold truncate pr-4 max-w-[70%]">
-            {currentImage.filepath.split(/[\\\/]/).pop()}
+          <div className="flex items-baseline gap-3 text-white text-sm font-bold truncate pr-4 max-w-[70%]">
+            <span className="font-mono text-xs text-indigo-300 shrink-0">
+              {currentIndex + 1} / {images.length}
+            </span>
+            <span className="truncate">{currentImage.filepath.split(/[\\\/]/).pop()}</span>
           </div>
           <button
             onClick={onClose}
@@ -218,6 +278,7 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
             e.stopPropagation()
             handlePrev()
           }}
+          aria-label={t('slideshow.prev')}
           className={`absolute left-6 top-1/2 -translate-y-1/2 p-4 bg-black/40 hover:bg-black/60 border border-white/5 text-white rounded-full transition-all duration-300 z-10 ${
             isControlsVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-90 pointer-events-none'
           }`}
@@ -231,6 +292,7 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
             e.stopPropagation()
             handleNext()
           }}
+          aria-label={t('slideshow.next')}
           className={`absolute right-6 top-1/2 -translate-y-1/2 p-4 bg-black/40 hover:bg-black/60 border border-white/5 text-white rounded-full transition-all duration-300 z-10 ${
             isControlsVisible ? 'opacity-100 scale-100' : 'opacity-0 scale-90 pointer-events-none'
           }`}
@@ -272,6 +334,19 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
           </div>
         )}
 
+        {/* Keyboard shortcuts panel */}
+        {showShortcuts && (
+          <div
+            className="absolute bottom-28 right-6 p-4 bg-gray-950/80 backdrop-blur-md rounded-2xl border border-white/10 text-white max-w-sm z-10 animate-in slide-in-from-bottom duration-300"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h4 className="text-[10px] font-black text-indigo-400 uppercase tracking-wider mb-2">
+              {t('slideshow.shortcuts')}
+            </h4>
+            <p className="text-xs text-gray-300">{t('slideshow.shortcutsHint')}</p>
+          </div>
+        )}
+
         {/* Bottom Control Bar */}
         <div
           className={`absolute bottom-6 left-1/2 -translate-x-1/2 p-4 bg-gray-950/90 backdrop-blur-md rounded-2xl border border-white/10 flex items-center gap-6 shadow-2xl transition-all duration-300 z-20 ${
@@ -296,7 +371,7 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
 
           {/* Shuffle Mode */}
           <button
-            onClick={() => setPlayOrder((prev) => (prev === 'normal' ? 'random' : 'normal'))}
+            onClick={togglePlayOrder}
             className={`p-2.5 rounded-xl border transition-all active:scale-95 ${
               playOrder === 'random'
                 ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30'
@@ -309,7 +384,7 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
 
           {/* Loop Mode */}
           <button
-            onClick={() => setIsLoop(!isLoop)}
+            onClick={toggleLoop}
             className={`p-2.5 rounded-xl border transition-all active:scale-95 ${
               isLoop
                 ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30'
@@ -327,7 +402,11 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
             <Clock className="w-4 h-4 text-gray-500" />
             <select
               value={intervalSeconds}
-              onChange={(e) => setIntervalSeconds(Number(e.target.value))}
+              onChange={(e) => {
+                const seconds = Number(e.target.value)
+                setIntervalSeconds(seconds)
+                persistSlideshow({ slideshowInterval: seconds })
+              }}
               className="bg-gray-900 border border-white/10 text-white text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-indigo-500 cursor-pointer"
             >
               {[3, 5, 10, 15, 30].map((s) => (
@@ -339,6 +418,20 @@ export const Slideshow = ({ images, startIndex, onClose, onImageClick }: Slidesh
           </div>
 
           <div className="h-6 w-px bg-white/10" />
+
+          {/* Keyboard shortcuts */}
+          <button
+            onClick={() => setShowShortcuts((prev) => !prev)}
+            aria-label={t('slideshow.shortcuts')}
+            title={t('slideshow.shortcuts')}
+            className={`p-2.5 rounded-xl border transition-all active:scale-95 ${
+              showShortcuts
+                ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30'
+                : 'text-gray-400 border-white/5 hover:bg-white/5'
+            }`}
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
 
           {/* Toggle Info */}
           <button
