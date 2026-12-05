@@ -15,6 +15,19 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 
+// ランダム順を決定的にする (先頭だけ現在の画像へ寄せる)
+vi.mock('../../lib/shuffle', () => ({
+  shuffledOrder: (length: number, startIndex: number) => {
+    const indices = Array.from({ length }, (_, i) => i)
+    const pos = indices.indexOf(startIndex)
+    if (pos > 0) {
+      indices.splice(pos, 1)
+      indices.unshift(startIndex)
+    }
+    return indices
+  },
+}))
+
 describe('Slideshow', () => {
   const onClose = vi.fn()
   const onImageClick = vi.fn()
@@ -68,6 +81,34 @@ describe('Slideshow', () => {
     expect(screen.queryByText('slideshow.shortcutsHint')).not.toBeInTheDocument()
     fireEvent.click(screen.getByLabelText('slideshow.shortcuts'))
     expect(screen.getByText('slideshow.shortcutsHint')).toBeInTheDocument()
+  })
+
+  it('keeps the shuffled history when more images are loaded', () => {
+    const three: Image[] = [
+      ...mockImages,
+      { id: 3, filepath: 'C:\\test\\image3.png', scanned_at: new Date().toISOString() },
+    ]
+    const four: Image[] = [
+      ...three,
+      { id: 4, filepath: 'C:\\test\\image4.png', scanned_at: new Date().toISOString() },
+    ]
+
+    const { rerender } = render(
+      <Slideshow images={three} startIndex={0} onClose={onClose} onImageClick={onImageClick} />
+    )
+
+    fireEvent.click(screen.getByTitle('slideshow.order'))
+    expect(screen.getByText('1 / 3')).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('slideshow.next'))
+    expect(screen.getByText('2 / 3')).toBeInTheDocument()
+
+    // 追加読み込みで枚数が増えても、再生済みの履歴と次の順番は保たれる
+    rerender(
+      <Slideshow images={four} startIndex={0} onClose={onClose} onImageClick={onImageClick} />
+    )
+    expect(screen.getByText('2 / 4')).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('slideshow.next'))
+    expect(screen.getByText('3 / 4')).toBeInTheDocument()
   })
 
   it('handles image clicking to open detail view', () => {
