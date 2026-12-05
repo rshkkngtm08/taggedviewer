@@ -76,6 +76,8 @@ describe('App', () => {
           return Promise.resolve([])
         case 'db:getTagGroups':
           return Promise.resolve([])
+        case 'db:getSmartFolders':
+          return Promise.resolve([])
         default:
           return Promise.resolve(null)
       }
@@ -108,6 +110,8 @@ describe('App', () => {
         case 'db:getTags':
           return Promise.resolve([])
         case 'db:getTagGroups':
+          return Promise.resolve([])
+        case 'db:getSmartFolders':
           return Promise.resolve([])
         default:
           return Promise.resolve(null)

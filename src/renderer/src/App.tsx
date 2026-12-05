@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { FolderOpen, Play } from 'lucide-react'
-import type { Settings, Tag } from './types'
+import type { Settings, SmartFolder, Tag } from './types'
 import { useIpc } from './hooks/useIpc'
 import { useLibraryData } from './hooks/useLibraryData'
 import { useTagGroups } from './hooks/useTagGroups'
@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { SettingsModal } from './components/SettingsModal/SettingsModal'
 import { Sidebar } from './components/Sidebar/Sidebar'
 import { TagGroupModal } from './components/TagGroupModal/TagGroupModal'
+import { TagManagerModal } from './components/TagManager/TagManagerModal'
 import { ImageGrid } from './components/Gallery/ImageGrid'
 import { ImageViewer } from './components/Gallery/ImageViewer'
 import { Slideshow } from './components/Gallery/Slideshow'
@@ -20,6 +21,7 @@ import { SortControl } from './components/Gallery/SortControl'
 import { PromptSearchBar } from './components/Gallery/PromptSearchBar'
 import { SelectionBar } from './components/Gallery/SelectionBar'
 import { rangeSelection, toggleSelection } from './lib/selection'
+import { replaceTagInFilter } from './lib/tagFilter'
 import { UpdateNotification } from './components/UpdateNotification/UpdateNotification'
 
 function App(): JSX.Element {
@@ -29,8 +31,12 @@ function App(): JSX.Element {
     images,
     tags,
     filteredTags,
-    selectedTags,
-    setSelectedTags,
+    tagFilter,
+    setTagFilter,
+    tagMode,
+    setTagMode,
+    removeTag,
+    clearTagFilter,
     sortKey,
     setSortKey,
     sortOrder,
@@ -72,6 +78,8 @@ function App(): JSX.Element {
   )
   const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null)
+  const [smartFolders, setSmartFolders] = useState<SmartFolder[]>([])
+  const [showTagManager, setShowTagManager] = useState(false)
 
   const {
     isScanning,
@@ -93,6 +101,11 @@ function App(): JSX.Element {
     getCurrentLibrary,
   } = useIpc(() => loadData(true, 0))
 
+  // IPC が null を返してもサイドパーを壊さないよう配列に揃える
+  const applySmartFolders = useCallback((folders: SmartFolder[] | null) => {
+    setSmartFolders(Array.isArray(folders) ? folders : [])
+  }, [])
+
   useEffect(() => {
     const init = async () => {
       const savedSettings = await ipc.settings.get()
@@ -105,6 +118,7 @@ function App(): JSX.Element {
 
       setLibraryPath(await getCurrentLibrary())
       loadTagGroups()
+      applySmartFolders(await ipc.db.getSmartFolders())
 
       // 未処理画像のタグ付けキューはバックグラウンドで再開し、UI 初期化をブロックしない
       ipc.scan.resume().catch((err) => {
@@ -112,13 +126,13 @@ function App(): JSX.Element {
       })
     }
     init()
-  }, [loadTagGroups, i18n, getCurrentLibrary])
+  }, [loadTagGroups, i18n, getCurrentLibrary, applySmartFolders])
 
   // 絞り込みが変わったら選択を解除する (見えなくなった画像を一括操作しないため)
   useEffect(() => {
     setSelectedIds([])
     setSelectionAnchor(null)
-  }, [selectedTags, promptMode])
+  }, [tagFilter, promptMode])
 
   // プロンプト索引の進捗 (バックグラウンド)。total=0 で終了
   useEffect(() => {
@@ -175,8 +189,8 @@ function App(): JSX.Element {
   }, [selectedImageId])
 
   const groupModalInitialTags = useMemo(
-    () => (groupToEdit ? groupToEdit.tags : tags.filter((t) => selectedTags.includes(t.name))),
-    [groupToEdit, tags, selectedTags]
+    () => (groupToEdit ? groupToEdit.tags : tags.filter((t) => tagFilter.all.includes(t.name))),
+    [groupToEdit, tags, tagFilter]
   )
 
   const updateSettings = async (patch: Partial<Settings>) => {
@@ -191,7 +205,48 @@ function App(): JSX.Element {
   }
 
   const handleGroupClick = (group: { tags: Tag[] }) => {
-    setSelectedTags(group.tags.map((tag) => tag.name))
+    setTagFilter({ all: group.tags.map((tag) => tag.name), any: [], none: [] })
+    setSelectedImageIndex(null)
+  }
+
+  // タグの統合・改名の後は、一覧・タグ・グループを取り直す
+  const refreshAfterTagChange = async () => {
+    await loadData(true, 0)
+    loadTagGroups()
+  }
+
+  const handleTagRename = async (tagId: number, name: string) => {
+    const before = tags.find((tag) => tag.id === tagId)?.name
+    const result = await ipc.db.renameTag(tagId, name)
+    if (result.success) {
+      // 絞り込みに残っていると結果が空になるので、条件側の名前も追従させる
+      if (before) setTagFilter((prev) => replaceTagInFilter(prev, before, name.trim()))
+      await refreshAfterTagChange()
+    }
+    return result
+  }
+
+  const handleTagMerge = async (sourceId: number, targetId: number) => {
+    const source = tags.find((tag) => tag.id === sourceId)?.name
+    const target = tags.find((tag) => tag.id === targetId)?.name
+    const result = await ipc.db.mergeTags(sourceId, targetId)
+    if (result.merged) {
+      if (source && target) setTagFilter((prev) => replaceTagInFilter(prev, source, target))
+      await refreshAfterTagChange()
+    }
+    return result
+  }
+
+  const handleSaveSmartFolder = async (name: string) => {
+    applySmartFolders(await ipc.db.saveSmartFolder(name, tagFilter))
+  }
+
+  const handleDeleteSmartFolder = async (id: number) => {
+    applySmartFolders(await ipc.db.deleteSmartFolder(id))
+  }
+
+  const handleSmartFolderClick = (folder: SmartFolder) => {
+    setTagFilter(folder.filter)
     setSelectedImageIndex(null)
   }
 
@@ -258,8 +313,15 @@ function App(): JSX.Element {
       <div className="flex flex-1 overflow-hidden">
         <Sidebar
           tags={filteredTags}
-          activeTags={selectedTags}
+          tagFilter={tagFilter}
+          tagMode={tagMode}
+          onTagModeChange={setTagMode}
           onTagClick={handleTagClick}
+          onOpenTagManager={() => setShowTagManager(true)}
+          smartFolders={smartFolders}
+          onSmartFolderClick={handleSmartFolderClick}
+          onSaveSmartFolder={handleSaveSmartFolder}
+          onDeleteSmartFolder={handleDeleteSmartFolder}
           onToggleSort={() => setTagSort((prev) => (prev === 'name' ? 'count' : 'name'))}
           onOpenSettings={() => setShowSettings(true)}
           tagSearchTerm={tagSearchTerm}
@@ -279,9 +341,9 @@ function App(): JSX.Element {
         <main className="flex-1 flex flex-col min-w-0 bg-gray-950/50 relative">
           <div className="flex items-center justify-between p-2 pb-0">
             <SelectedTagsBar
-              selectedTags={selectedTags}
-              onRemoveTag={(t) => handleTagClick(t)}
-              onClearAll={() => setSelectedTags([])}
+              filter={tagFilter}
+              onRemoveTag={removeTag}
+              onClearAll={clearTagFilter}
             />
             <div className="ml-auto px-2 flex items-center gap-2">
               <PromptSearchBar
@@ -371,7 +433,7 @@ function App(): JSX.Element {
               onOpenFolder={showItemInFolder}
               onToggleFavorite={toggleFavorite}
               onTagClick={(name) => {
-                setSelectedTags([name])
+                setTagFilter({ all: [name], any: [], none: [] })
                 setSelectedImageIndex(null)
               }}
               onSearchPrompt={(query) => {
@@ -415,6 +477,15 @@ function App(): JSX.Element {
           onSelectLibrary={async () => {
             await openLibrary()
           }}
+        />
+
+        <TagManagerModal
+          isOpen={showTagManager}
+          onClose={() => setShowTagManager(false)}
+          tags={tags}
+          onRename={handleTagRename}
+          onMerge={handleTagMerge}
+          onChanged={refreshAfterTagChange}
         />
 
         <TagGroupModal

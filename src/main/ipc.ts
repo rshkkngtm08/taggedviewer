@@ -301,9 +301,9 @@ export function setupIPC(win: BrowserWindow) {
 
   ipcMain.handle(
     'db:searchImagesByPrompt',
-    async (_, query: string, limit, offset, sortBy, order) => {
+    async (_, query: string, limit, offset, sortBy, order, filter?) => {
       if (!dbManager.isOpen()) return { images: [], total: 0 }
-      return await searchImagesByPrompt.get({ query, limit, offset, sortBy, order })
+      return await searchImagesByPrompt.get({ query, filter, limit, offset, sortBy, order })
     }
   )
 
@@ -366,6 +366,45 @@ export function setupIPC(win: BrowserWindow) {
 
   ipcMain.handle('db:getTagsForImage', async (_, imageId: number) => {
     return await getTagsForImage.get({ imageId })
+  })
+
+  ipcMain.handle(
+    'db:getImagesByTagFilter',
+    async (_, filter, limit?: number, offset?: number, sortBy?: string, order?: 'asc' | 'desc') => {
+      if (!dbManager.isOpen()) return { images: [], total: 0 }
+      const { getImagesByTagFilter } = await import('./db')
+      return await getImagesByTagFilter.get({ filter, limit, offset, sortBy, order })
+    }
+  )
+
+  ipcMain.handle('db:mergeTags', async (_, sourceId: number, targetId: number) => {
+    if (!dbManager.isOpen()) return { merged: false, moved: 0 }
+    const { mergeTags } = await import('./db')
+    return await mergeTags.run({ sourceId, targetId })
+  })
+
+  ipcMain.handle('db:renameTag', async (_, tagId: number, name: string) => {
+    if (!dbManager.isOpen()) return { success: false, reason: 'missing' }
+    const { renameTag } = await import('./db')
+    return await renameTag.run({ tagId, name })
+  })
+
+  ipcMain.handle('db:getSmartFolders', async () => {
+    if (!dbManager.isOpen()) return []
+    const { getSmartFolders } = await import('./db')
+    return await getSmartFolders.get()
+  })
+
+  ipcMain.handle('db:saveSmartFolder', async (_, pt: { name: string; filter: any }) => {
+    if (!dbManager.isOpen()) return []
+    const { saveSmartFolder } = await import('./db')
+    return await saveSmartFolder.run({ name: pt?.name ?? '', filter: pt?.filter ?? {} })
+  })
+
+  ipcMain.handle('db:deleteSmartFolder', async (_, id: number) => {
+    if (!dbManager.isOpen()) return []
+    const { deleteSmartFolder } = await import('./db')
+    return await deleteSmartFolder.run(id)
   })
 
   ipcMain.handle('shell:showItemInFolder', async (_, filepath: string) => {

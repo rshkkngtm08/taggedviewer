@@ -75,6 +75,14 @@ export function initSchema(db: any) {
       name TEXT UNIQUE
     );
 
+    -- タグ条件を名前付きで保存する (スマートフォルダ)。filter は JSON
+    CREATE TABLE IF NOT EXISTS smart_folders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT UNIQUE NOT NULL,
+      filter TEXT NOT NULL,
+      created_at TEXT
+    );
+
     CREATE TABLE IF NOT EXISTS tag_group_tags (
       group_id INTEGER,
       tag_id INTEGER,

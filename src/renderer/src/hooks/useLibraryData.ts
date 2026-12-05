@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
-import type { Image, Tag } from '../types'
+import type { Image, Tag, TagFilter } from '../types'
 import type { SortKey, SortOrder } from '../components/Gallery/SortControl'
 import { ipc } from '../lib/ipc'
 
@@ -8,10 +8,19 @@ const PAGE_SIZE = 100
 export const PROMPT_SEARCH_MIN_LENGTH = 2
 const PROMPT_SEARCH_DEBOUNCE_MS = 250
 
+/** サイドバーで選んだタグをどの条件に入れるか */
+export type TagMode = keyof TagFilter
+
+export const emptyTagFilter = (): TagFilter => ({ all: [], any: [], none: [] })
+
+export const hasTagFilter = (filter: TagFilter) =>
+  filter.all.length + filter.any.length + filter.none.length > 0
+
 export const useLibraryData = () => {
   const [images, setImages] = useState<Image[]>([])
   const [tags, setTags] = useState<Tag[]>([])
-  const [selectedTags, setSelectedTags] = useState<string[]>([])
+  const [tagFilter, setTagFilter] = useState<TagFilter>(emptyTagFilter)
+  const [tagMode, setTagMode] = useState<TagMode>('all')
   const [sortKey, setSortKey] = useState<SortKey>('date')
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
   const [tagSort, setTagSort] = useState<'name' | 'count'>('count')
@@ -34,6 +43,7 @@ export const useLibraryData = () => {
   }, [promptQuery])
 
   const promptMode = debouncedPrompt.length >= PROMPT_SEARCH_MIN_LENGTH
+  const filtered = hasTagFilter(tagFilter)
 
   const loadData = useCallback(
     async (isInitial = false, offsetOverride?: number) => {
@@ -42,24 +52,25 @@ export const useLibraryData = () => {
 
       try {
         const offset = offsetOverride ?? 0
-        const tagged = !promptMode && selectedTags.length > 0
 
         if (isInitial) {
           if (promptMode) {
+            // プロンプト検索中も、選択中のタグ条件 (AND / OR / NOT) で絞る
             const page = await ipc.db.searchImagesByPrompt(
               debouncedPrompt,
               PAGE_SIZE,
               offset,
               sortKey,
-              sortOrder
+              sortOrder,
+              tagFilter
             )
             setImages(page.images)
             setPromptTotal(page.total)
             setHasMore(page.images.length < page.total)
-          } else if (tagged) {
+          } else if (filtered) {
             // 一覧と総件数は同じクエリから返る (件数用の 2 往復目をなくす)
-            const page = await ipc.db.getImagesByTags(
-              selectedTags,
+            const page = await ipc.db.getImagesByTagFilter(
+              tagFilter,
               PAGE_SIZE,
               offset,
               sortKey,
@@ -84,15 +95,23 @@ export const useLibraryData = () => {
               PAGE_SIZE,
               offset,
               sortKey,
-              sortOrder
+              sortOrder,
+              tagFilter
             )
             setImages((prev) => [...prev, ...page.images])
             setPromptTotal(page.total)
             setHasMore(page.images.length === PAGE_SIZE)
           } else {
-            const imgs = tagged
-              ? (await ipc.db.getImagesByTags(selectedTags, PAGE_SIZE, offset, sortKey, sortOrder))
-                  .images
+            const imgs = filtered
+              ? (
+                  await ipc.db.getImagesByTagFilter(
+                    tagFilter,
+                    PAGE_SIZE,
+                    offset,
+                    sortKey,
+                    sortOrder
+                  )
+                ).images
               : await ipc.db.getImages(PAGE_SIZE, offset, sortKey, sortOrder)
 
             setImages((prev) => [...prev, ...imgs])
@@ -103,7 +122,7 @@ export const useLibraryData = () => {
         loadingRef.current = false
       }
     },
-    [selectedTags, sortKey, sortOrder, promptMode, debouncedPrompt]
+    [tagFilter, filtered, sortKey, sortOrder, promptMode, debouncedPrompt]
   )
 
   // フィルタやソートが変わったら先頭から読み直す
@@ -117,15 +136,34 @@ export const useLibraryData = () => {
     loadData(false, images.length)
   }, [loadData, images.length])
 
-  const toggleTag = useCallback((tagName: string | null) => {
-    if (!tagName) {
-      setSelectedTags([])
-      return
-    }
-    setSelectedTags((prev) =>
-      prev.includes(tagName) ? prev.filter((t) => t !== tagName) : [...prev, tagName]
-    )
+  /** 現在のモードにタグを足す / 外す。1 つのタグは 1 つのモードだけに入る */
+  const toggleTag = useCallback(
+    (tagName: string | null) => {
+      if (!tagName) {
+        setTagFilter(emptyTagFilter())
+        return
+      }
+      setTagFilter((prev) => {
+        const next: TagFilter = { all: [...prev.all], any: [...prev.any], none: [...prev.none] }
+        if (next[tagMode].includes(tagName)) {
+          next[tagMode] = next[tagMode].filter((name) => name !== tagName)
+          return next
+        }
+        for (const mode of ['all', 'any', 'none'] as const) {
+          next[mode] = next[mode].filter((name) => name !== tagName)
+        }
+        next[tagMode].push(tagName)
+        return next
+      })
+    },
+    [tagMode]
+  )
+
+  const removeTag = useCallback((mode: TagMode, tagName: string) => {
+    setTagFilter((prev) => ({ ...prev, [mode]: prev[mode].filter((name) => name !== tagName) }))
   }, [])
+
+  const clearTagFilter = useCallback(() => setTagFilter(emptyTagFilter()), [])
 
   // 並べ替えと小文字化はタグ一覧・並び順が変わったときだけ行う。
   // 検索の 1 文字ごとに 10,000 件を sort / toLowerCase しないための分離
@@ -147,8 +185,13 @@ export const useLibraryData = () => {
     images,
     tags,
     filteredTags,
-    selectedTags,
-    setSelectedTags,
+    tagFilter,
+    setTagFilter,
+    tagMode,
+    setTagMode,
+    toggleTag,
+    removeTag,
+    clearTagFilter,
     sortKey,
     setSortKey,
     sortOrder,
@@ -160,7 +203,6 @@ export const useLibraryData = () => {
     hasMore,
     loadData,
     loadNextPage,
-    toggleTag,
     promptQuery,
     setPromptQuery,
     promptMode,
