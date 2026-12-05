@@ -20,7 +20,22 @@
     "addFavorite": "Add to favorites",
     "removeFavorite": "Remove from favorites",
     "hideTag": "Hide tag",
-    "unhideTag": "Unhide tag"
+    "unhideTag": "Unhide tag",
+    "tagModeAll": "AND mode: must have all",
+    "tagModeAny": "OR mode: must have any",
+    "tagModeNone": "NOT mode: must not have",
+    "tagModeShort": {
+      "all": "AND",
+      "any": "OR",
+      "none": "NOT"
+    },
+    "manageTags": "Merge or rename tags",
+    "smartFolders": "Smart folders",
+    "noSmartFolders": "No saved filters",
+    "addSmartFolder": "Save the current filter",
+    "smartFolderName": "Name",
+    "deleteSmartFolder": "Delete smart folder",
+    "deleteSmartFolderConfirm": "Delete \"{{name}}\"?"
   },
   "settings": {
     "title": "Settings",
@@ -95,6 +110,10 @@
     "ext": "Extension",
     "random": "Random",
     "filters": "Filters:",
+    "filterAll": "All of",
+    "filterAny": "Any of",
+    "filterNone": "None of",
+    "removeFilter": "Remove filter",
     "scanning": "Scanning Library",
     "tagging": "Generating Tags",
     "indexing": "Indexing Prompts",
@@ -115,6 +134,21 @@
     "clear": "Clear",
     "copy": "Copy"
   },
+  "tagManager": {
+    "title": "Manage tags",
+    "nameLabel": "Tag name",
+    "rename": "Rename",
+    "duplicate": "A tag with that name already exists. Use merge instead",
+    "invalid": "Enter a name",
+    "missing": "Tag not found",
+    "startMerge": "Merge into another tag",
+    "pickTarget": "Pick the tag to merge into",
+    "mergeConfirm": "Merge {{source}} into {{target}}",
+    "merge": "Merge",
+    "failed": "Could not update the tag",
+    "searchPlaceholder": "Search tags...",
+    "close": "Close"
+  },
   "groupModal": {
     "newTitle": "New Tag Group",
     "editTitle": "Edit Tag Group",
@@ -131,10 +165,18 @@
     "removeTag": "Remove",
     "retag": "Re-tag",
     "retagHint": "Reset the selected images and generate their AI tags again",
+    "copy": "Copy",
+    "move": "Move",
+    "moveConfirm": "Move {{count}} images to {{dir}}? They will be deleted from their current location.",
+    "failed": "{{count}} images could not be processed",
     "clear": "Clear selection"
   },
   "slideshow": {
     "start": "Start Slideshow",
+    "prev": "Previous image",
+    "next": "Next image",
+    "shortcuts": "Keyboard shortcuts",
+    "shortcutsHint": "Space: play / pause　← →: previous / next　I: info　?: this help　Esc: close",
     "play": "Play",
     "pause": "Pause",
     "order": "Order",

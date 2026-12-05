@@ -20,7 +20,22 @@
     "addFavorite": "お気に入りに追加",
     "removeFavorite": "お気に入りから削除",
     "hideTag": "タグを非表示にする",
-    "unhideTag": "タグを表示する"
+    "unhideTag": "タグを表示する",
+    "tagModeAll": "AND モード: すべて含む",
+    "tagModeAny": "OR モード: どれか含む",
+    "tagModeNone": "NOT モード: 含まない",
+    "tagModeShort": {
+      "all": "AND",
+      "any": "OR",
+      "none": "NOT"
+    },
+    "manageTags": "タグを統合・改名",
+    "smartFolders": "スマートフォルダ",
+    "noSmartFolders": "保存した条件はありません",
+    "addSmartFolder": "現在の条件を保存",
+    "smartFolderName": "名前",
+    "deleteSmartFolder": "スマートフォルダを削除",
+    "deleteSmartFolderConfirm": "「{{name}}」を削除しますか？"
   },
   "settings": {
     "title": "設定",
@@ -95,6 +110,10 @@
     "ext": "拡張子",
     "random": "ランダム",
     "filters": "フィルタ:",
+    "filterAll": "すべて含む",
+    "filterAny": "どれか含む",
+    "filterNone": "含まない",
+    "removeFilter": "条件から外す",
     "scanning": "ライブラリをスキャン中",
     "tagging": "AIタグを生成中",
     "indexing": "プロンプトを解析中",
@@ -115,6 +134,21 @@
     "clear": "消去",
     "copy": "コピー"
   },
+  "tagManager": {
+    "title": "タグの管理",
+    "nameLabel": "タグ名",
+    "rename": "名前を変更",
+    "duplicate": "同じ名前のタグが既にあります。統合を使ってください",
+    "invalid": "名前を入力してください",
+    "missing": "タグが見つかりません",
+    "startMerge": "統合する",
+    "pickTarget": "統合先のタグを選んでください",
+    "mergeConfirm": "{{source}} を {{target}} に統合します",
+    "merge": "統合を実行",
+    "failed": "変更できませんでした",
+    "searchPlaceholder": "タグを検索...",
+    "close": "閉じる"
+  },
   "groupModal": {
     "newTitle": "新規タググループ",
     "editTitle": "タググループを編集",
@@ -131,10 +165,18 @@
     "removeTag": "削除",
     "retag": "未タグに戻す",
     "retagHint": "選択した画像を未タグに戻し、AI タグを付け直します",
+    "copy": "コピー",
+    "move": "移動",
+    "moveConfirm": "{{count}} 枚を {{dir}} へ移動します。元の場所からは削除されます。よろしいですか？",
+    "failed": "{{count}} 枚の処理に失敗しました",
     "clear": "選択を解除"
   },
   "slideshow": {
     "start": "スライドショーを開始",
+    "prev": "前の画像",
+    "next": "次の画像",
+    "shortcuts": "キーボード操作",
+    "shortcutsHint": "Space: 再生 / 停止　← →: 前後へ　I: 情報　?: このヘルプ　Esc: 閉じる",
     "play": "再生",
     "pause": "一時停止",
     "order": "表示順",

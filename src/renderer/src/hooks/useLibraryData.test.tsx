@@ -7,7 +7,8 @@ vi.mock('../lib/ipc', () => ({
       getImages: vi.fn(),
       getImageCount: vi.fn(),
       getTags: vi.fn(),
-      getImagesByTags: vi.fn(),
+      getImagesByTagFilter: vi.fn(),
+      searchImagesByPrompt: vi.fn(),
     },
   },
 }))
@@ -23,7 +24,8 @@ describe('useLibraryData', () => {
     vi.mocked(ipc.db.getImages).mockReset()
     vi.mocked(ipc.db.getImageCount).mockReset()
     vi.mocked(ipc.db.getTags).mockReset()
-    vi.mocked(ipc.db.getImagesByTags).mockReset()
+    vi.mocked(ipc.db.getImagesByTagFilter).mockReset()
+    vi.mocked(ipc.db.searchImagesByPrompt).mockReset()
   })
 
   it('loads the first page and the tag list once', async () => {
@@ -59,7 +61,7 @@ describe('useLibraryData', () => {
     vi.mocked(ipc.db.getImages).mockResolvedValue([image(1)])
     vi.mocked(ipc.db.getImageCount).mockResolvedValue(1)
     vi.mocked(ipc.db.getTags).mockResolvedValue([])
-    vi.mocked(ipc.db.getImagesByTags).mockResolvedValue({ images: [image(1)], total: 7 })
+    vi.mocked(ipc.db.getImagesByTagFilter).mockResolvedValue({ images: [image(1)], total: 7 })
 
     const { result } = renderHook(() => useLibraryData())
     await waitFor(() => expect(result.current.images).toHaveLength(1))
@@ -67,9 +69,63 @@ describe('useLibraryData', () => {
     act(() => result.current.toggleTag('cat'))
 
     await waitFor(() =>
-      expect(ipc.db.getImagesByTags).toHaveBeenCalledWith(['cat'], 100, 0, 'date', 'desc')
+      expect(ipc.db.getImagesByTagFilter).toHaveBeenCalledWith(
+        { all: ['cat'], any: [], none: [] },
+        100,
+        0,
+        'date',
+        'desc'
+      )
     )
     expect(ipc.db.getTags).toHaveBeenCalledTimes(2)
+  })
+
+  it('OR モードで選んだタグは any に入る', async () => {
+    vi.mocked(ipc.db.getImages).mockResolvedValue([image(1)])
+    vi.mocked(ipc.db.getImageCount).mockResolvedValue(1)
+    vi.mocked(ipc.db.getTags).mockResolvedValue([])
+    vi.mocked(ipc.db.getImagesByTagFilter).mockResolvedValue({ images: [], total: 0 })
+
+    const { result } = renderHook(() => useLibraryData())
+    await waitFor(() => expect(result.current.images).toHaveLength(1))
+
+    act(() => result.current.setTagMode('any'))
+    act(() => result.current.toggleTag('blue'))
+    act(() => result.current.toggleTag('red'))
+
+    await waitFor(() =>
+      expect(ipc.db.getImagesByTagFilter).toHaveBeenCalledWith(
+        { all: [], any: ['blue', 'red'], none: [] },
+        100,
+        0,
+        'date',
+        'desc'
+      )
+    )
+  })
+
+  it('NOT モードで選んだタグは none に入り、他のモードからは外れる', async () => {
+    vi.mocked(ipc.db.getImages).mockResolvedValue([image(1)])
+    vi.mocked(ipc.db.getImageCount).mockResolvedValue(1)
+    vi.mocked(ipc.db.getTags).mockResolvedValue([])
+    vi.mocked(ipc.db.getImagesByTagFilter).mockResolvedValue({ images: [], total: 0 })
+
+    const { result } = renderHook(() => useLibraryData())
+    await waitFor(() => expect(result.current.images).toHaveLength(1))
+
+    act(() => result.current.toggleTag('cat'))
+    act(() => result.current.setTagMode('none'))
+    act(() => result.current.toggleTag('cat'))
+
+    await waitFor(() =>
+      expect(ipc.db.getImagesByTagFilter).toHaveBeenCalledWith(
+        { all: [], any: [], none: ['cat'] },
+        100,
+        0,
+        'date',
+        'desc'
+      )
+    )
   })
 
   it('filters tags case-insensitively and keeps the current sort order', async () => {
@@ -113,11 +169,54 @@ describe('useLibraryData', () => {
     expect(result.current.filteredTags.map((t) => t.name)).toEqual(['alpha'])
   })
 
+  it('passes the selected tags together with the prompt query', async () => {
+    vi.mocked(ipc.db.getImages).mockResolvedValue([image(1)])
+    vi.mocked(ipc.db.getImageCount).mockResolvedValue(1)
+    vi.mocked(ipc.db.getTags).mockResolvedValue([])
+    vi.mocked(ipc.db.getImagesByTagFilter).mockResolvedValue({ images: [image(1)], total: 1 })
+    vi.mocked(ipc.db.searchImagesByPrompt).mockResolvedValue({ images: [image(2)], total: 1 })
+
+    const { result } = renderHook(() => useLibraryData())
+    await waitFor(() => expect(result.current.images).toHaveLength(1))
+
+    act(() => result.current.toggleTag('cat'))
+    await waitFor(() => expect(ipc.db.getImagesByTagFilter).toHaveBeenCalled())
+
+    act(() => result.current.setPromptQuery('blue hair'))
+    await waitFor(
+      () =>
+        expect(ipc.db.searchImagesByPrompt).toHaveBeenCalledWith(
+          'blue hair',
+          100,
+          0,
+          'date',
+          'desc',
+          { all: ['cat'], any: [], none: [] }
+        ),
+      { timeout: 2000 }
+    )
+
+    // 検索中のタグ変更でも、新しい条件で引き直す
+    act(() => result.current.toggleTag('smile'))
+    await waitFor(
+      () =>
+        expect(ipc.db.searchImagesByPrompt).toHaveBeenCalledWith(
+          'blue hair',
+          100,
+          0,
+          'date',
+          'desc',
+          { all: ['cat', 'smile'], any: [], none: [] }
+        ),
+      { timeout: 2000 }
+    )
+  })
+
   it('decides hasMore from the total returned with the tag page', async () => {
     vi.mocked(ipc.db.getImages).mockResolvedValue([image(1)])
     vi.mocked(ipc.db.getImageCount).mockResolvedValue(5)
     vi.mocked(ipc.db.getTags).mockResolvedValue([])
-    vi.mocked(ipc.db.getImagesByTags).mockResolvedValue({ images: [image(1)], total: 1 })
+    vi.mocked(ipc.db.getImagesByTagFilter).mockResolvedValue({ images: [image(1)], total: 1 })
 
     const { result } = renderHook(() => useLibraryData())
     await waitFor(() => expect(result.current.images).toHaveLength(1))

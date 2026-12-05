@@ -1,4 +1,4 @@
-import type { Image, Settings, Tag, TagGroup } from '../types'
+import type { Image, Settings, SmartFolder, Tag, TagFilter, TagGroup } from '../types'
 
 // contextBridge で公開された ipcRenderer は型が緩いので、ここだけで吸収する
 const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> =>
@@ -63,12 +63,28 @@ export const ipc = {
         sortBy,
         order
       ),
+    getImagesByTagFilter: (
+      filter: TagFilter,
+      limit: number,
+      offset: number,
+      sortBy: string,
+      order: string
+    ) =>
+      invoke<{ images: Image[]; total: number }>(
+        'db:getImagesByTagFilter',
+        filter,
+        limit,
+        offset,
+        sortBy,
+        order
+      ),
     searchImagesByPrompt: (
       query: string,
       limit: number,
       offset: number,
       sortBy: string,
-      order: string
+      order: string,
+      filter: TagFilter
     ) =>
       invoke<{ images: Image[]; total: number }>(
         'db:searchImagesByPrompt',
@@ -76,7 +92,16 @@ export const ipc = {
         limit,
         offset,
         sortBy,
-        order
+        order,
+        filter
+      ),
+    mergeTags: (sourceId: number, targetId: number) =>
+      invoke<{ merged: boolean; moved: number }>('db:mergeTags', sourceId, targetId),
+    renameTag: (tagId: number, name: string) =>
+      invoke<{ success: boolean; reason?: 'invalid' | 'missing' | 'duplicate' }>(
+        'db:renameTag',
+        tagId,
+        name
       ),
     getTagsForImage: (imageId: number) => invoke<Tag[]>('db:getTagsForImage', imageId),
     toggleFavoriteTag: (id: number) => invoke<Tag>('db:toggleFavoriteTag', id),
@@ -88,6 +113,10 @@ export const ipc = {
       invoke<TagGroup[]>('db:updateTagGroup', { id, name, tagIds }),
     deleteTagGroup: (id: number) => invoke<TagGroup[]>('db:deleteTagGroup', { id }),
     getTagGroups: () => invoke<TagGroup[]>('db:getTagGroups'),
+    getSmartFolders: () => invoke<SmartFolder[]>('db:getSmartFolders'),
+    saveSmartFolder: (name: string, filter: TagFilter) =>
+      invoke<SmartFolder[]>('db:saveSmartFolder', { name, filter }),
+    deleteSmartFolder: (id: number) => invoke<SmartFolder[]>('db:deleteSmartFolder', id),
     addTagsToImages: (imageIds: number[], tagNames: string[]) =>
       invoke<number>('db:addTagsToImages', imageIds, tagNames),
     removeTagsFromImages: (imageIds: number[], tagNames: string[]) =>

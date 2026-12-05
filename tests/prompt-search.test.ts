@@ -32,6 +32,14 @@ const fields = (patch: Partial<PromptFields> = {}): PromptFields => ({
   ...patch,
 })
 
+const linkTag = (imageId: number, name: string) => {
+  dbManager.db.prepare('INSERT OR IGNORE INTO tags (name) VALUES (?)').run(name)
+  const tag = dbManager.db.prepare('SELECT id FROM tags WHERE name = ?').get(name) as { id: number }
+  dbManager.db
+    .prepare('INSERT OR IGNORE INTO image_tags (image_id, tag_id) VALUES (?, ?)')
+    .run(imageId, tag.id)
+}
+
 describe('プロンプト検索 (FTS5)', () => {
   const testLibPath = join(tmpdir(), `taggedviewer-prompt-${process.pid}`)
   let ids: number[] = []
@@ -124,6 +132,78 @@ describe('プロンプト検索 (FTS5)', () => {
     })
     expect(page.images).toHaveLength(1)
     expect(page.total).toBe(2)
+  })
+
+  it('タグ条件と併用すると両方を満たす画像だけを返す', async () => {
+    linkTag(ids[0], 'cat')
+    linkTag(ids[1], 'dog')
+
+    const result = await searchImagesByPrompt.get({
+      query: 'blue hair',
+      filter: { all: ['cat'], any: [], none: [] },
+      limit: 10,
+      offset: 0,
+      sortBy: 'date',
+      order: 'desc',
+    })
+
+    expect(result.total).toBe(1)
+    expect(result.images.map((image) => image.id)).toEqual([ids[0]])
+  })
+
+  it('複数タグは AND で絞り、ページングしても total は絞り込み後の件数', async () => {
+    linkTag(ids[0], 'cat')
+    linkTag(ids[0], 'smile')
+    linkTag(ids[1], 'cat')
+
+    const both = await searchImagesByPrompt.get({
+      query: 'blue hair',
+      filter: { all: ['cat', 'smile'], any: [], none: [] },
+      limit: 10,
+      offset: 0,
+      sortBy: 'date',
+      order: 'desc',
+    })
+    expect(both.images.map((image) => image.id)).toEqual([ids[0]])
+
+    const page = await searchImagesByPrompt.get({
+      query: 'blue hair',
+      filter: { all: ['cat'], any: [], none: [] },
+      limit: 1,
+      offset: 1,
+      sortBy: 'date',
+      order: 'desc',
+    })
+    expect(page.images).toHaveLength(1)
+    expect(page.total).toBe(2)
+  })
+
+  it('タグが一致しなければ空', async () => {
+    linkTag(ids[0], 'cat')
+
+    const result = await searchImagesByPrompt.get({
+      query: 'blue hair',
+      filter: { all: ['missing'], any: [], none: [] },
+      limit: 10,
+      offset: 0,
+      sortBy: 'date',
+      order: 'desc',
+    })
+    expect(result).toEqual({ images: [], total: 0 })
+  })
+
+  it('条件が空ならタグで絞らない', async () => {
+    linkTag(ids[0], 'cat')
+
+    const result = await searchImagesByPrompt.get({
+      query: 'blue hair',
+      filter: { all: [], any: [], none: [] },
+      limit: 10,
+      offset: 0,
+      sortBy: 'date',
+      order: 'desc',
+    })
+    expect(result.total).toBe(2)
   })
 
   it('索引を上書きすると古い語では当たらなくなる', async () => {

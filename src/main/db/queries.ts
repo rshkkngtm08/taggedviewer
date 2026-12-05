@@ -1,5 +1,5 @@
 import { existsSync, statSync } from 'fs'
-import type { Image, Tag, TagGroup, Settings } from '../../shared/types'
+import type { Image, SmartFolder, Tag, TagFilter, TagGroup, Settings } from '../../shared/types'
 import { dbManager } from './connection'
 import { prepare } from './statements'
 import { buildFtsQuery } from '../prompt-search'
@@ -355,6 +355,84 @@ export const processImageResultsBulk = {
   },
 }
 
+/** タグ条件を正規化する (前後の空白と重複を除く) */
+export const normalizeTagFilter = (filter?: Partial<TagFilter> | null): TagFilter => {
+  const clean = (names?: string[]) => {
+    const unique: string[] = []
+    for (const name of names ?? []) {
+      const trimmed = name.trim()
+      if (trimmed && !unique.includes(trimmed)) unique.push(trimmed)
+    }
+    return unique
+  }
+  return { all: clean(filter?.all), any: clean(filter?.any), none: clean(filter?.none) }
+}
+
+export const isEmptyTagFilter = (filter: TagFilter) =>
+  filter.all.length === 0 && filter.any.length === 0 && filter.none.length === 0
+
+/** タグ条件を `images i` に対する WHERE 断片にする。params は SQL の ? と同じ順 */
+export const buildTagFilterSql = (filter: TagFilter): { sql: string; params: string[] } => {
+  const parts: string[] = []
+  const params: string[] = []
+  const placeholders = (names: string[]) => names.map(() => '?').join(',')
+  const exists = (operator: 'EXISTS' | 'NOT EXISTS', names: string[]) =>
+    `AND ${operator} (SELECT 1 FROM image_tags it JOIN tags t ON it.tag_id = t.id
+        WHERE it.image_id = i.id AND t.name IN (${placeholders(names)}))`
+
+  for (const name of filter.all) {
+    parts.push(exists('EXISTS', [name]))
+    params.push(name)
+  }
+  if (filter.any.length > 0) {
+    parts.push(exists('EXISTS', filter.any))
+    params.push(...filter.any)
+  }
+  if (filter.none.length > 0) {
+    parts.push(exists('NOT EXISTS', filter.none))
+    params.push(...filter.none)
+  }
+  return { sql: parts.join('\n      '), params }
+}
+
+const toImagePage = (rows: (Image & { total: number })[]) => {
+  if (rows.length === 0) return { images: [] as Image[], total: 0 }
+  const total = rows[0].total
+  const images = rows.map((row) => {
+    const image = { ...row } as Image & { total?: number }
+    delete image.total
+    return image as Image
+  })
+  return { images, total }
+}
+
+export const getImagesByTagFilter = {
+  get: async (pt: {
+    filter?: Partial<TagFilter>
+    limit?: number
+    offset?: number
+    sortBy?: string
+    order?: 'asc' | 'desc'
+  }): Promise<{ images: Image[]; total: number }> => {
+    const filter = normalizeTagFilter(pt.filter)
+    const { sql: filterSql, params } = buildTagFilterSql(filter)
+    const where = filterSql ? `WHERE 1 = 1\n      ${filterSql}` : ''
+    // COUNT(*) OVER () は LIMIT の前に評価されるので、絞り込み全体の件数を
+    // 一覧と同じクエリで受け取れる (件数取得の 2 往復目をなくすため)
+    const sql = `
+      SELECT i.*, COUNT(*) OVER () as total FROM images i
+      ${where}
+      ${getOrderByClause(pt.sortBy, pt.order)}
+      LIMIT ? OFFSET ?
+    `
+    const rows = prepare(db(), sql).all(...params, pt.limit || 100, pt.offset || 0) as (Image & {
+      total: number
+    })[]
+    return toImagePage(rows)
+  },
+}
+
+/** すべてのタグを持つ画像だけを返す (従来の AND 絞り込み) */
 export const getImagesByTags = {
   get: async (pt: {
     tagNames: string[]
@@ -364,36 +442,26 @@ export const getImagesByTags = {
     order?: 'asc' | 'desc'
   }): Promise<{ images: Image[]; total: number }> => {
     if (!pt.tagNames || pt.tagNames.length === 0) return { images: [], total: 0 }
-
-    const placeholders = pt.tagNames.map(() => '?').join(',')
-    // COUNT(*) OVER () は LIMIT の前に評価されるので、絞り込み全体の件数を
-    // 一覧と同じクエリで受け取れる (件数取得の 2 往復目をなくすため)
-    const sql = `
-      SELECT i.*, COUNT(*) OVER () as total FROM images i
-      JOIN image_tags it ON i.id = it.image_id
-      JOIN tags t ON it.tag_id = t.id
-      WHERE t.name IN (${placeholders})
-      GROUP BY i.id
-      HAVING COUNT(DISTINCT t.id) = ?
-      ${getOrderByClause(pt.sortBy, pt.order)}
-      LIMIT ? OFFSET ?
-    `
-    const rows = prepare(db(), sql).all(
-      ...pt.tagNames,
-      pt.tagNames.length,
-      pt.limit || 100,
-      pt.offset || 0
-    ) as (Image & { total: number })[]
-
-    if (rows.length === 0) return { images: [], total: 0 }
-
-    const total = rows[0].total
-    const images = rows.map((row) => {
-      const image = { ...row } as Image & { total?: number }
-      delete image.total
-      return image as Image
+    return getImagesByTagFilter.get({
+      filter: { all: pt.tagNames, any: [], none: [] },
+      limit: pt.limit,
+      offset: pt.offset,
+      sortBy: pt.sortBy,
+      order: pt.order,
     })
-    return { images, total }
+  },
+}
+
+/** レンダラーから来た ID のパスだけを返す (ファイル操作の対象解決) */
+export const getImagePathsByIds = {
+  get: async (ids: number[]): Promise<string[]> => {
+    const unique = [...new Set(ids.filter((id) => Number.isInteger(id)))]
+    if (unique.length === 0) return []
+    const placeholders = unique.map(() => '?').join(',')
+    const rows = prepare(db(), `SELECT filepath FROM images WHERE id IN (${placeholders})`).all(
+      ...unique
+    ) as { filepath: string }[]
+    return rows.map((row) => row.filepath)
   },
 }
 
@@ -407,6 +475,92 @@ export const getTagsForImage = {
       ORDER BY t.is_hidden ASC, t.name ASC
     `
     return prepare(db(), sql).all(pt.imageId) as Tag[]
+  },
+}
+
+/**
+ * タグを target へ統合する。リンク・グループ所属・お気に入り/非表示を引き継ぎ、
+ * 元のタグ行は削除する。moved は新しく付いた枚数。
+ */
+export const mergeTags = {
+  run: async (pt: {
+    sourceId: number
+    targetId: number
+  }): Promise<{ merged: boolean; moved: number }> => {
+    if (pt.sourceId === pt.targetId) return { merged: false, moved: 0 }
+    const database = db()
+    const getTag = prepare(
+      database,
+      'SELECT id, name, is_favorite, is_hidden FROM tags WHERE id = ?'
+    )
+    const source = getTag.get(pt.sourceId) as Tag | undefined
+    const target = getTag.get(pt.targetId) as Tag | undefined
+    if (!source || !target) return { merged: false, moved: 0 }
+
+    let moved = 0
+    database.transaction(() => {
+      moved = (
+        prepare(
+          database,
+          `SELECT COUNT(*) as count FROM image_tags it
+           WHERE it.tag_id = ?
+             AND NOT EXISTS (
+               SELECT 1 FROM image_tags x WHERE x.image_id = it.image_id AND x.tag_id = ?
+             )`
+        ).get(pt.sourceId, pt.targetId) as { count: number }
+      ).count
+
+      prepare(
+        database,
+        `INSERT OR IGNORE INTO image_tags (image_id, tag_id, score)
+         SELECT image_id, ?, score FROM image_tags WHERE tag_id = ?`
+      ).run(pt.targetId, pt.sourceId)
+      prepare(database, 'DELETE FROM image_tags WHERE tag_id = ?').run(pt.sourceId)
+
+      // タググループのメンバーも引き継ぐ (元の行は CASCADE で消えるため先に入れる)
+      prepare(
+        database,
+        `INSERT OR IGNORE INTO tag_group_tags (group_id, tag_id)
+         SELECT group_id, ? FROM tag_group_tags WHERE tag_id = ?`
+      ).run(pt.targetId, pt.sourceId)
+
+      prepare(database, 'UPDATE tags SET is_favorite = ?, is_hidden = ? WHERE id = ?').run(
+        target.is_favorite || source.is_favorite ? 1 : 0,
+        target.is_hidden || source.is_hidden ? 1 : 0,
+        pt.targetId
+      )
+      prepare(database, 'DELETE FROM tags WHERE id = ?').run(pt.sourceId)
+    })()
+
+    invalidateTagsCache()
+    return { merged: true, moved }
+  },
+}
+
+/** タグ名を変える。既存名との衝突は duplicate として拒否する (統合を使う) */
+export const renameTag = {
+  run: async (pt: {
+    tagId: number
+    name: string
+  }): Promise<{ success: boolean; reason?: 'invalid' | 'missing' | 'duplicate' }> => {
+    const name = pt.name.trim()
+    if (!name) return { success: false, reason: 'invalid' }
+
+    const database = db()
+    const current = prepare(database, 'SELECT name FROM tags WHERE id = ?').get(pt.tagId) as
+      | { name: string }
+      | undefined
+    if (!current) return { success: false, reason: 'missing' }
+    if (current.name === name) return { success: true }
+
+    const duplicate = prepare(database, 'SELECT id FROM tags WHERE name = ?').get(name) as
+      | { id: number }
+      | undefined
+    if (duplicate) return { success: false, reason: 'duplicate' }
+
+    prepare(database, 'UPDATE tags SET name = ? WHERE id = ?').run(name, pt.tagId)
+    invalidateTagsCache()
+    return { success: true }
   },
 }
 
@@ -476,6 +630,8 @@ export const saveImagePrompts = {
 export const searchImagesByPrompt = {
   get: async (pt: {
     query: string
+    /** 指定すると、タグ条件 (AND / OR / NOT) も満たす画像だけに絞る */
+    filter?: Partial<TagFilter>
     limit?: number
     offset?: number
     sortBy?: string
@@ -484,17 +640,27 @@ export const searchImagesByPrompt = {
     const match = buildFtsQuery(pt.query)
     if (!match) return { images: [], total: 0 }
 
+    const { sql: filterSql, params: filterParams } = buildTagFilterSql(
+      normalizeTagFilter(pt.filter)
+    )
+
     const sql = `
       SELECT i.*, COUNT(*) OVER () as total FROM images i
       JOIN image_prompt_fts ON image_prompt_fts.rowid = i.id
       WHERE image_prompt_fts MATCH ?
+      ${filterSql}
       ${getOrderByClause(pt.sortBy, pt.order)}
       LIMIT ? OFFSET ?
     `
 
     let rows: (Image & { total: number })[]
     try {
-      rows = prepare(db(), sql).all(match, pt.limit || 100, pt.offset || 0) as (Image & {
+      rows = prepare(db(), sql).all(
+        match,
+        ...filterParams,
+        pt.limit || 100,
+        pt.offset || 0
+      ) as (Image & {
         total: number
       })[]
     } catch (err) {
@@ -629,6 +795,50 @@ export const getAllTagGroups = {
       ...group,
       tags: tagsForGroup.all(group.id) as Tag[],
     }))
+  },
+}
+
+// --- スマートフォルダ (タグ条件の保存) -----------------------------------
+
+export const getSmartFolders = {
+  get: async (): Promise<SmartFolder[]> => {
+    const rows = prepare(
+      db(),
+      'SELECT id, name, filter FROM smart_folders ORDER BY name ASC'
+    ).all() as {
+      id: number
+      name: string
+      filter: string
+    }[]
+    return rows.map((row) => {
+      let filter: TagFilter = { all: [], any: [], none: [] }
+      try {
+        filter = normalizeTagFilter(JSON.parse(row.filter))
+      } catch {
+        // 壊れた条件は空として扱う (一覧は消さない)
+      }
+      return { id: row.id, name: row.name, filter }
+    })
+  },
+}
+
+export const saveSmartFolder = {
+  run: async (pt: { name: string; filter: Partial<TagFilter> }): Promise<SmartFolder[]> => {
+    const name = pt.name.trim()
+    if (!name) throw new Error('smart folder name is required')
+    prepare(
+      db(),
+      `INSERT INTO smart_folders (name, filter, created_at) VALUES (?, ?, ?)
+       ON CONFLICT(name) DO UPDATE SET filter = excluded.filter`
+    ).run(name, JSON.stringify(normalizeTagFilter(pt.filter)), new Date().toISOString())
+    return getSmartFolders.get()
+  },
+}
+
+export const deleteSmartFolder = {
+  run: async (id: number): Promise<SmartFolder[]> => {
+    prepare(db(), 'DELETE FROM smart_folders WHERE id = ?').run(id)
+    return getSmartFolders.get()
   },
 }
 
