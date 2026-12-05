@@ -5,7 +5,10 @@ import { join } from 'path'
 const mocks = vi.hoisted(() => {
   const cache = {
     exists: vi.fn(),
+    has: vi.fn(),
+    read: vi.fn(),
     write: vi.fn(),
+    maybePrune: vi.fn(),
   }
   return {
     cache,
@@ -15,6 +18,7 @@ const mocks = vi.hoisted(() => {
     createThumbnail: vi.fn(),
     disposeService: vi.fn(),
     spawnThumbnailWorker: vi.fn(),
+    getFileStamp: vi.fn(),
   }
 })
 
@@ -34,17 +38,37 @@ vi.mock('./thumbnail-os', () => ({
   getThumbnailQuality: mocks.getThumbnailQuality,
 }))
 
-vi.mock('./thumbnail-cache', () => ({ createThumbnailCache: mocks.createThumbnailCache }))
+vi.mock('./thumbnail-cache', () => ({
+  createThumbnailCache: mocks.createThumbnailCache,
+  getFileStamp: mocks.getFileStamp,
+}))
 
 import {
   disposeThumbnails,
   generateThumbnailBuffer,
   getThumbnailCache,
+  loadThumbnail,
   warmThumbnailFiles,
 } from './thumbnail-pipeline'
 
 const osBuffer = Buffer.from('os')
 const sharpBuffer = Buffer.from('sharp')
+
+describe('getThumbnailCache', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('userData/thumbnails を root にして 1 つだけ作る', () => {
+    const cache = getThumbnailCache()
+
+    expect(mocks.createThumbnailCache).toHaveBeenCalledTimes(1)
+    expect(mocks.createThumbnailCache).toHaveBeenCalledWith({
+      root: join('/userdata', 'thumbnails'),
+    })
+    expect(getThumbnailCache()).toBe(cache)
+  })
+})
 
 describe('generateThumbnailBuffer', () => {
   beforeEach(() => {
@@ -76,19 +100,47 @@ describe('generateThumbnailBuffer', () => {
   })
 })
 
-describe('getThumbnailCache', () => {
+describe('loadThumbnail', () => {
+  const stamp = { size: 10, mtimeMs: 1_000 }
+
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.getThumbnailQuality.mockReturnValue('high')
+    mocks.createThumbnail.mockResolvedValue(sharpBuffer)
+    mocks.cache.read.mockResolvedValue(null)
+    mocks.cache.write.mockResolvedValue(undefined)
+    mocks.cache.maybePrune.mockResolvedValue({ removed: 0, freedBytes: 0 })
   })
 
-  it('userData/thumbnails を root にして 1 つだけ作る', () => {
-    const cache = getThumbnailCache()
+  it('キャッシュにあれば生成しない', async () => {
+    mocks.cache.read.mockResolvedValue(osBuffer)
 
-    expect(mocks.createThumbnailCache).toHaveBeenCalledTimes(1)
-    expect(mocks.createThumbnailCache).toHaveBeenCalledWith({
-      root: join('/userdata', 'thumbnails'),
-    })
-    expect(getThumbnailCache()).toBe(cache)
+    await expect(loadThumbnail('C:/lib/a.png', stamp)).resolves.toBe(osBuffer)
+    expect(mocks.createThumbnail).not.toHaveBeenCalled()
+    expect(mocks.cache.read).toHaveBeenCalledWith('C:/lib/a.png', stamp)
+  })
+
+  it('同じ画像の同時要求は生成を 1 回にまとめる', async () => {
+    let release: ((buffer: Buffer) => void) | null = null
+    mocks.createThumbnail.mockImplementation(
+      () => new Promise<Buffer>((resolve) => (release = resolve))
+    )
+
+    const first = loadThumbnail('C:/lib/a.png', stamp)
+    const second = loadThumbnail('C:/lib/a.png', stamp)
+    await new Promise((r) => setTimeout(r, 0))
+    release!(sharpBuffer)
+
+    await expect(first).resolves.toBe(sharpBuffer)
+    await expect(second).resolves.toBe(sharpBuffer)
+    expect(mocks.createThumbnail).toHaveBeenCalledTimes(1)
+    expect(mocks.cache.write).toHaveBeenCalledTimes(1)
+  })
+
+  it('生成したら mtime 付きで保存する', async () => {
+    await loadThumbnail('C:/lib/a.png', stamp)
+
+    expect(mocks.cache.write).toHaveBeenCalledWith('C:/lib/a.png', sharpBuffer, stamp)
   })
 })
 
@@ -97,19 +149,20 @@ describe('warmThumbnailFiles', () => {
     vi.clearAllMocks()
     mocks.getThumbnailQuality.mockReturnValue('fast')
     mocks.createOsThumbnailBuffer.mockResolvedValue(osBuffer)
-    mocks.cache.exists.mockReturnValue(false)
+    mocks.cache.has.mockReturnValue(false)
     mocks.cache.write.mockResolvedValue(undefined)
+    mocks.getFileStamp.mockResolvedValue({ size: 1, mtimeMs: 1 })
   })
 
   it('生成したサムネイルをキャッシュへ書き、キャッシュ済みは飛ばす', async () => {
-    mocks.cache.exists.mockImplementation((path: string) => path === 'cached')
+    mocks.cache.has.mockImplementation(async (path: string) => path === 'cached')
 
     const result = await warmThumbnailFiles(['cached', 'new'])
 
     expect(result).toMatchObject({ generated: 1, skipped: 1, failed: 0, stopped: false })
     expect(mocks.createOsThumbnailBuffer).toHaveBeenCalledTimes(1)
     expect(mocks.createOsThumbnailBuffer).toHaveBeenCalledWith('new')
-    expect(mocks.cache.write).toHaveBeenCalledWith('new', osBuffer)
+    expect(mocks.cache.write).toHaveBeenCalledWith('new', osBuffer, { size: 1, mtimeMs: 1 })
   })
 
   it('1 枚失敗しても残りを温め、失敗数を返す', async () => {
