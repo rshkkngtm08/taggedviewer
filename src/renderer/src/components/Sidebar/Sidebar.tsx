@@ -40,7 +40,8 @@ interface SidebarProps {
   onEditGroup: (group: TagGroup) => void
   smartFolders: SmartFolder[]
   onSmartFolderClick: (folder: SmartFolder) => void
-  onSaveSmartFolder: (name: string) => void
+  /** 保存できたら true。同名の上書きをやめたときは false */
+  onSaveSmartFolder: (name: string) => Promise<boolean> | boolean
   onDeleteSmartFolder: (id: number) => void
   libraryPath: string | null
   onOpenLibrary: () => void
@@ -159,10 +160,12 @@ export const Sidebar = ({
     )
   }
 
-  const submitFolderName = () => {
+  const submitFolderName = async () => {
     const name = folderName.trim()
     if (!name) return
-    onSaveSmartFolder(name)
+    const saved = await onSaveSmartFolder(name)
+    // 同名の上書きをやめたときは、入力した名前を残しておく
+    if (saved === false) return
     setFolderName('')
     setAddingFolder(false)
   }
@@ -362,13 +365,13 @@ export const Sidebar = ({
                 placeholder={t('sidebar.smartFolderName')}
                 onChange={(e) => setFolderName(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') submitFolderName()
+                  if (e.key === 'Enter') void submitFolderName()
                   if (e.key === 'Escape') setAddingFolder(false)
                 }}
                 className="flex-1 min-w-0 bg-gray-900 border border-gray-800 rounded-md px-2 py-1 text-xs text-gray-200 focus:outline-none focus:border-indigo-500/50"
               />
               <button
-                onClick={submitFolderName}
+                onClick={() => void submitFolderName()}
                 disabled={!folderName.trim()}
                 className="px-2 py-1 rounded-md text-[10px] font-bold bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-40 transition-colors"
               >

@@ -534,6 +534,43 @@ export const getTagsForImage = {
 }
 
 /**
+ * 保存済みのタグ条件 (スマートフォルダ) のタグ名を置き換える。
+ * 改名・統合に追従させ、条件を空にしないための処理。
+ */
+const replaceTagNameInSmartFolders = (
+  database: ReturnType<typeof db>,
+  from: string,
+  to: string
+) => {
+  if (from === to) return
+  const rows = prepare(database, 'SELECT id, filter FROM smart_folders').all() as {
+    id: number
+    filter: string
+  }[]
+  if (rows.length === 0) return
+
+  const update = prepare(database, 'UPDATE smart_folders SET filter = ? WHERE id = ?')
+  const replace = (names: string[]) => names.map((name) => (name === from ? to : name))
+
+  for (const row of rows) {
+    let filter: TagFilter
+    try {
+      filter = normalizeTagFilter(JSON.parse(row.filter))
+    } catch {
+      continue
+    }
+    const next = normalizeTagFilter({
+      all: replace(filter.all),
+      any: replace(filter.any),
+      none: replace(filter.none),
+    })
+    if (JSON.stringify(next) !== JSON.stringify(filter)) {
+      update.run(JSON.stringify(next), row.id)
+    }
+  }
+}
+
+/**
  * タグを target へ統合する。リンク・グループ所属・お気に入り/非表示を引き継ぎ、
  * 元のタグ行は削除する。moved は新しく付いた枚数。
  */
@@ -585,6 +622,7 @@ export const mergeTags = {
         pt.targetId
       )
       prepare(database, 'DELETE FROM tags WHERE id = ?').run(pt.sourceId)
+      replaceTagNameInSmartFolders(database, source.name, target.name)
     })()
 
     invalidateTagsCache()
@@ -613,7 +651,10 @@ export const renameTag = {
       | undefined
     if (duplicate) return { success: false, reason: 'duplicate' }
 
-    prepare(database, 'UPDATE tags SET name = ? WHERE id = ?').run(name, pt.tagId)
+    database.transaction(() => {
+      prepare(database, 'UPDATE tags SET name = ? WHERE id = ?').run(name, pt.tagId)
+      replaceTagNameInSmartFolders(database, current.name, name)
+    })()
     invalidateTagsCache()
     return { success: true }
   },
