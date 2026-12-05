@@ -42,10 +42,6 @@
       `src/main/main-app.ts`, `src/renderer/index.html`
 - [ ] **`scan:start` は任意のパスを受け付ける**: 初回スキャンのため登録済みチェックができない。
       初回も `lib:open` に統合するか、ダイアログで選んだパスだけ許可する。`src/main/ipc.ts`
-- [ ] **名前順がファイル名ではなくフルパス順**: 階層のあるライブラリで表示と並びが一致しない。
-      `src/main/db/queries.ts`
-- [ ] **スライドショーのランダム履歴がページ追加でリセット**: `images.length` の変化で
-      シャッフルを引き直す。`src/renderer/src/components/Gallery/Slideshow.tsx`
 - [ ] **キーボード / スクリーンリーダー**: グリッドのセルが `div` の onClick、
       `ImageViewer` のタグは `button` の中に click する `div`。フォーカス可能な要素に直す。
       `src/renderer/src/components/Gallery/ImageGrid.tsx`,
