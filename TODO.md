@@ -12,13 +12,6 @@
 - [ ] **E2E を CI に載せる**: Ubuntu ランナーでは `xvfb-run` が必要
 - [ ] **`RUN_INTEGRITY=1` の定期実行**: 実モデル推論とビルド成果物を使うテストは opt-in
 
-## 改善 (性能)
-
-- [ ] **タググループ編集モーダルが全タグを DOM に描画**: 10,000 タグで開くと重い。仮想化するか
-      上限を置く。`src/renderer/src/components/TagGroupModal/TagGroupModal.tsx`
-- [ ] **ファイル操作が逐次で進捗もキャンセルもない**: コピー/移動の進捗と並列化を入れる。
-      `src/main/file-ops.ts`, `src/renderer/src/components/Gallery/SelectionBar.tsx`
-
 ## 改善 (保守性・仕様)
 
 - [ ] **スキーマのバージョン管理がない**: `initSchema` へ後方互換の ALTER を足していく方式で、

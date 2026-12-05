@@ -145,9 +145,11 @@ export const ipc = {
         copied: number
         moved: number
         failed: number
+        canceled: boolean
         movedFrom: string[]
         errors: string[]
       }>('images:fileOperation', { imageIds, targetDir, mode }),
+    cancelFileOperation: () => invoke<boolean>('images:cancelFileOperation'),
   },
   dialog: {
     openDirectory: () => invoke<string | null>('dialog:openDirectory'),

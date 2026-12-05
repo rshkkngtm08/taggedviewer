@@ -49,6 +49,8 @@
 | 初回の一覧 + 件数で IPC 2 往復               | `db:getImages` が `COUNT(*) OVER ()` 付きで `{ images, total }` を返す      | `queries.ts`, `useLibraryData.ts`    |
 | プロンプト索引の過剰な読み取り・進捗         | 非 PNG は読まない、進捗は 200ms に間引く                                  | `prompt-index-runner.ts`             |
 | 未索引のバッチごとに全走査                   | ID カーソル + `NOT EXISTS`。最終バッチで空振りもしない                     | `queries.ts`, `prompt-index.ts`      |
+| タググループモーダルが全タグを描画           | `VirtuosoGrid` で仮想化 (10,000 タグでも表示分だけ)                        | `TagGroupModal.tsx`                  |
+| コピー / 移動が逐次で進捗なし                | 4 並列 + `files:progress` + 中止 IPC                                      | `file-ops.ts`, `ipc.ts`, `SelectionBar.tsx` |
 
 `media://` は元画像の `stat` を 1 回だけ行い、そのサイズと mtime をサムネイルのキーに使う。
 許可パスのキャッシュは `lib:switch` の DB 接続時に破棄するので、別ライブラリのパスが残らない。
