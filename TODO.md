@@ -3,7 +3,7 @@
 未着手・未完了の作業だけを置く。完了した作業は `CHANGELOG.md`、設計と実測は `docs/` にある。
 
 2026-12-05 に、ドキュメントの仕様と現在の実装を突き合わせて監査した。P1 (挙動・データが
-壊れるもの) は同じ日に修正済み。残りは性能 (P2) と保守性・仕様の整理。着手したら TDD で
+壊れるもの) は同じ日に修正済み。残りは保守性・仕様の整理、配布、実ライブラリでの計測。着手したら TDD で
 先にテストを書き、`npm run test:unit` (DB 変更時は build + `npm run test:e2e`) を通す。
 
 ## 機能
@@ -24,7 +24,7 @@
       sandbox 有効化を検討する。CSP の `img-src https:` も絞る。`src/preload/index.ts`,
       `src/main/main-app.ts`, `src/renderer/index.html`
 - [ ] **`scan:start` は任意のパスを受け付ける**: 初回スキャンのため登録済みチェックができない。
-      初回も `lib:open` に統合するか、ダイアログで選んだパスだけ許可する。`src/main/ipc.ts`
+      初回も `lib:open` に統合するか、ダイアログで選んだパスだけ許可する。`src/main/ipc/library.ts`
 - [ ] **キーボード / スクリーンリーダー**: グリッドのセルが `div` の onClick、
       `ImageViewer` のタグは `button` の中に click する `div`。フォーカス可能な要素に直す。
       `src/renderer/src/components/Gallery/ImageGrid.tsx`,

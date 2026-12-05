@@ -10,7 +10,7 @@
 | :------------------------------------------- | :-------------------------------------------------------------- | :---------------------------------- |
 | 起動時に `scan:resume` を await して UI 停止 | `await` せずバックグラウンドでキックする                        | `src/renderer/src/App.tsx`          |
 | 日付ソートで全件テンポラリソート             | 式インデックス `idx_images_date` を追加                         | `src/main/db/schema.ts`             |
-| タグ集計の相関サブクエリ                     | `LEFT JOIN` + `GROUP BY` に変更                                 | `src/main/db/queries.ts`            |
+| タグ集計の相関サブクエリ                     | `LEFT JOIN` + `GROUP BY` に変更                                 | `src/main/db/queries/tags.ts`       |
 | ディレクトリ判定の `stat` 直列               | `readdir({ withFileTypes: true })` と隠しディレクトリのスキップ | `src/main/scanner.ts`               |
 | 画像 `stat` の直列実行                       | 32 件ずつの並行取得                                             | `src/main/scanner.ts`               |
 | サブディレクトリの逐次走査                   | 4 並行で再帰                                                    | `src/main/scanner.ts`               |
@@ -25,9 +25,9 @@
 | 課題                                | 対応                                                       | 場所                                |
 | :---------------------------------- | :--------------------------------------------------------- | :---------------------------------- |
 | 呼び出しごとに `prepare`            | 接続インスタンス単位のステートメントキャッシュ (`WeakMap`) | `src/main/db/statements.ts`         |
-| 画像登録の 1 件ずつ SELECT + INSERT | `INSERT OR IGNORE` + 既存時のみ SELECT                     | `src/main/db/queries.ts`            |
-| タグ付け結果のタグごと SELECT       | トランザクション内でタグ ID をメモ化                       | `src/main/db/queries.ts`            |
-| ページ追加ごとの全タグ集計          | 初回読み込みとスキャン完了時のみ取得 + 件数キャッシュ      | `src/main/db/queries.ts`            |
+| 画像登録の 1 件ずつ SELECT + INSERT | `INSERT OR IGNORE` + 既存時のみ SELECT                     | `src/main/db/queries/library.ts`    |
+| タグ付け結果のタグごと SELECT       | トランザクション内でタグ ID をメモ化                       | `src/main/db/queries/tags.ts`       |
+| ページ追加ごとの全タグ集計          | 初回読み込みとスキャン完了時のみ取得 + 件数キャッシュ      | `src/main/db/queries/tags.ts`       |
 | キュー監視の 500ms ポーリング       | 単純なワーカープール (`Promise.all`) に置き換え            | `src/main/services/QueueService.ts` |
 | サムネイルの同期書き込み            | `fs/promises` に変更                                       | `src/main/main-app.ts`              |
 | スライドショーの毎フレーム再描画    | `setTimeout` + CSS アニメーション                          | `Slideshow.tsx`、`index.css`        |
@@ -44,13 +44,13 @@
 | 未処理を全件メモリへ載せる                   | 200 件ずつ `LIMIT` で取得                                                | `src/main/services/QueueService.ts`  |
 | サイドバーのタグ分類が毎レンダー全件 filter  | `useMemo` でタグ一覧と表示設定だけ再計算                                  | `Sidebar.tsx`                        |
 | スキャンの stat が階層ごとに掛け算           | スキャン全体で 32 件のリミッタ (`createLimiter`)                          | `src/main/scanner.ts`, `limiter.ts`  |
-| タググループ取得の N+1                      | 1 回の LEFT JOIN で組み立て                                              | `src/main/db/queries.ts`             |
+| タググループ取得の N+1                      | 1 回の LEFT JOIN で組み立て                                              | `src/main/db/queries/tag-groups.ts`  |
 | メタデータで画像全体を読む                   | PNG はチャンク単位、探索は先頭 256 KB だけ読む                            | `services/MetadataService.ts`        |
-| 初回の一覧 + 件数で IPC 2 往復               | `db:getImages` が `COUNT(*) OVER ()` 付きで `{ images, total }` を返す      | `queries.ts`, `useLibraryData.ts`    |
+| 初回の一覧 + 件数で IPC 2 往復               | `db:getImages` が `COUNT(*) OVER ()` 付きで `{ images, total }` を返す      | `db/queries/library.ts`, `useLibraryData.ts` |
 | プロンプト索引の過剰な読み取り・進捗         | 非 PNG は読まない、進捗は 200ms に間引く                                  | `prompt-index-runner.ts`             |
-| 未索引のバッチごとに全走査                   | ID カーソル + `NOT EXISTS`。最終バッチで空振りもしない                     | `queries.ts`, `prompt-index.ts`      |
+| 未索引のバッチごとに全走査                   | ID カーソル + `NOT EXISTS`。最終バッチで空振りもしない                     | `db/queries/prompts.ts`, `prompt-index.ts` |
 | タググループモーダルが全タグを描画           | `VirtuosoGrid` で仮想化 (10,000 タグでも表示分だけ)                        | `TagGroupModal.tsx`                  |
-| コピー / 移動が逐次で進捗なし                | 4 並列 + `files:progress` + 中止 IPC                                      | `file-ops.ts`, `ipc.ts`, `SelectionBar.tsx` |
+| コピー / 移動が逐次で進捗なし                | 4 並列 + `files:progress` + 中止 IPC                                      | `file-ops.ts`, `ipc/images.ts`, `SelectionBar.tsx` |
 
 `media://` は元画像の `stat` を 1 回だけ行い、そのサイズと mtime をサムネイルのキーに使う。
 許可パスのキャッシュは DB 接続の切替時に破棄するので、別ライブラリのパスが残らない。
@@ -431,8 +431,8 @@ npm run bench:scroll  # ビルド + グリッドをホイールでスクロー�
 - タグ絞り込みの総件数は一覧クエリの `total` に入っている。ページが空のときは 0 を返すので、
   `hasMore` の判定は初回ページ (offset 0) でのみ行う
 - `insertImagesBulk` のバッチサイズ (500) を変えると進捗イベントの粒度も変わる
-- 遅延同期のタイマーは `ipc.ts` の `stopBackgroundTasks` で必ず止める。ライブラリ切替時に残すと
-  前のライブラリを同期してしまう
+- 遅延同期のタイマーは `ipc.ts` の `stopBackgroundTasks` で必ず止める (タイマー自体は
+  `ipc/auto-sync-timer.ts`)。ライブラリ切替時に残すと前のライブラリを同期してしまう
 - 進捗の間引きを外すと、数万枚のライブラリで IPC と DB クエリが増えて逆に遅くなる
 - タグ一覧のキャッシュは書き込み側で `invalidateTagsCache()` を呼ぶこと。呼び忘れると
   サイドバーの件数が古いままになる
