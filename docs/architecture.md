@@ -187,6 +187,8 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 
 ## テストと CI
 
+- `npm run typecheck` は `tsconfig.json` の `include` (`src` / `tests` / `bench`) をすべて
+  型チェックする。`@renderer/*` は `src/renderer/src/*` を指す
 - 単体テスト: Vitest。レンダラーは jsdom、`src/main` と `tests/` は
   `// @vitest-environment node` で実行する。`tests/e2e/**` は Playwright 用なので `exclude` で外す
 - `src/main/integrity.test.ts` は実モデル推論と `out/` のビルド成果物を使うため、既定では
@@ -198,8 +200,8 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
   (実 PNG とタグをシード) と一時 `userData` を作るため、実ユーザーのライブラリ・設定は変更しない。
   Windows の起動は `node_modules/electron/dist/electron.exe` を直接指定する (`.cmd` は起動待ちが返らない)。
   現状は手動実行のみで、CI では走らせていない
-- CI (`.github/workflows/ci.yml`): Ubuntu + Node 20 で lint → build → `npm run test`
-  (`npm run test` は lint と typecheck を再実行してから vitest を走らせる)
+- CI (`.github/workflows/ci.yml`): Ubuntu + Node 20 で `npm ci` → lint → build (typecheck を
+  内包) → `npx vitest run`。lint / typecheck の二重実行はしない
 - リリース (`.github/workflows/release.yml`): `v*` タグの push または手動実行 (workflow_dispatch) で、
   Windows ランナーが lint → `npm run build` (typecheck を内包) → `npx vitest run` →
   `electron-builder --win --publish always` を実行する。`test:unit` は lint / typecheck を

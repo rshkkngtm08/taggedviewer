@@ -72,6 +72,9 @@
 
 ### 改善
 
+- `tsconfig.json` の型チェック対象を `tests/` と `bench/` まで広げた。`@renderer/*` の
+  path も Vite の alias (`src/renderer/src`) に合わせた。対象外だったテストで見つかった
+  `vi` の未 import と `{}` のインデックスを直した
 - `ipc.ts` (656 行) を `src/main/ipc/` のドメイン別ハンドラ (`library` / `images` / tags /
   prompts / settings / app) に分割した。共有するウィンドウ・後片付け・自動同期は
   `IpcContext` で渡し、ハンドラの挙動は変えていない
