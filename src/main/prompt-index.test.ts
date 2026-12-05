@@ -60,6 +60,33 @@ describe('indexPrompts', () => {
     expect(failedRow.fields).toEqual(emptyFields())
   })
 
+  it('次のバッチは前のバッチの最後の ID より後ろを取る', async () => {
+    const cursors: number[] = []
+    const all = [...items]
+
+    await indexPrompts(
+      makeDeps({
+        batchSize: 2,
+        listUnindexed: (limit, afterId) => {
+          cursors.push(afterId)
+          return all.filter((item) => item.id > afterId).slice(0, limit)
+        },
+      })
+    )
+
+    expect(cursors).toEqual([0, 2])
+  })
+
+  it('同じ ID の行を何度も試さない (失敗行は次回の実行に任せる)', async () => {
+    const readText = vi.fn(async () => {
+      throw new Error('read failed')
+    })
+    const result = await indexPrompts(makeDeps({ batchSize: 2, readText }))
+
+    expect(readText).toHaveBeenCalledTimes(3)
+    expect(result).toMatchObject({ indexed: 0, failed: 3, stopped: false })
+  })
+
   it('onProgress は処理済みと総数を伝える', async () => {
     const onProgress = vi.fn()
     await indexPrompts(makeDeps({ onProgress }))

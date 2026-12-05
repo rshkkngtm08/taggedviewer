@@ -80,11 +80,15 @@ describe('runPromptIndex', () => {
     await runPromptIndex()
 
     expect(received.totalUnindexed()).toBe(7)
-    await received.listUnindexed(200)
-    expect(mocks.listUnindexed).toHaveBeenCalledWith(200)
+    await received.listUnindexed(200, 0)
+    expect(mocks.listUnindexed).toHaveBeenCalledWith(200, 0)
 
     await received.readText('C:/lib/a.png')
     expect(mocks.readPromptText).toHaveBeenCalledWith('C:/lib/a.png')
+
+    // PNG 以外は読まずに空として索引化する
+    await expect(received.readText('C:/lib/b.jpg')).resolves.toEqual({})
+    expect(mocks.readPromptText).toHaveBeenCalledTimes(1)
 
     const rows = [{ imageId: 1, prompt: 'cat' }]
     await received.save(rows)
@@ -125,6 +129,24 @@ describe('runPromptIndex', () => {
 
     mocks.indexPrompts.mockResolvedValue({ indexed: 3, failed: 0, stopped: false })
     await expect(runPromptIndex(win)).resolves.toMatchObject({ indexed: 3 })
+  })
+
+  it('進捗は 200ms に間引いて送る', async () => {
+    const win = createWindow()
+    mocks.indexPrompts.mockImplementation(async (opts: any) => {
+      for (let i = 1; i <= 5; i++) opts.onProgress({ processed: i, total: 5 })
+      return { indexed: 5, failed: 0, stopped: false }
+    })
+
+    await runPromptIndex(win)
+
+    const progress = (win!.webContents.send as any).mock.calls.filter(
+      (call: any[]) => call[0] === 'prompt:progress'
+    )
+    // 最初の 1 回 + 終了の total=0 だけ
+    expect(progress).toHaveLength(2)
+    expect(progress[0][1]).toEqual({ current: 1, total: 5 })
+    expect(progress[1][1]).toEqual({ current: 0, total: 0 })
   })
 
   it('破棄済みのウィンドウには進捗を送らない', async () => {

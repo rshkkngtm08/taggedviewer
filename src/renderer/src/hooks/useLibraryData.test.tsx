@@ -29,7 +29,7 @@ describe('useLibraryData', () => {
   })
 
   it('loads the first page and the tag list once', async () => {
-    vi.mocked(ipc.db.getImages).mockResolvedValue([image(1)])
+    vi.mocked(ipc.db.getImages).mockResolvedValue({ images: [image(1)], total: 1 })
     vi.mocked(ipc.db.getImageCount).mockResolvedValue(1)
     vi.mocked(ipc.db.getTags).mockResolvedValue([{ name: 'cat', count: 1 }] as any)
 
@@ -43,8 +43,8 @@ describe('useLibraryData', () => {
 
   it('appends the next page without refetching tags', async () => {
     vi.mocked(ipc.db.getImages)
-      .mockResolvedValueOnce([image(1)])
-      .mockResolvedValueOnce([image(2)])
+      .mockResolvedValueOnce({ images: [image(1)], total: 2 })
+      .mockResolvedValueOnce({ images: [image(2)], total: 2 })
     vi.mocked(ipc.db.getImageCount).mockResolvedValue(2)
     vi.mocked(ipc.db.getTags).mockResolvedValue([])
 
@@ -58,7 +58,7 @@ describe('useLibraryData', () => {
   })
 
   it('refetches images and tags when a tag filter is selected', async () => {
-    vi.mocked(ipc.db.getImages).mockResolvedValue([image(1)])
+    vi.mocked(ipc.db.getImages).mockResolvedValue({ images: [image(1)], total: 1 })
     vi.mocked(ipc.db.getImageCount).mockResolvedValue(1)
     vi.mocked(ipc.db.getTags).mockResolvedValue([])
     vi.mocked(ipc.db.getImagesByTagFilter).mockResolvedValue({ images: [image(1)], total: 7 })
@@ -81,7 +81,7 @@ describe('useLibraryData', () => {
   })
 
   it('OR モードで選んだタグは any に入る', async () => {
-    vi.mocked(ipc.db.getImages).mockResolvedValue([image(1)])
+    vi.mocked(ipc.db.getImages).mockResolvedValue({ images: [image(1)], total: 1 })
     vi.mocked(ipc.db.getImageCount).mockResolvedValue(1)
     vi.mocked(ipc.db.getTags).mockResolvedValue([])
     vi.mocked(ipc.db.getImagesByTagFilter).mockResolvedValue({ images: [], total: 0 })
@@ -105,7 +105,7 @@ describe('useLibraryData', () => {
   })
 
   it('NOT モードで選んだタグは none に入り、他のモードからは外れる', async () => {
-    vi.mocked(ipc.db.getImages).mockResolvedValue([image(1)])
+    vi.mocked(ipc.db.getImages).mockResolvedValue({ images: [image(1)], total: 1 })
     vi.mocked(ipc.db.getImageCount).mockResolvedValue(1)
     vi.mocked(ipc.db.getTags).mockResolvedValue([])
     vi.mocked(ipc.db.getImagesByTagFilter).mockResolvedValue({ images: [], total: 0 })
@@ -129,7 +129,7 @@ describe('useLibraryData', () => {
   })
 
   it('filters tags case-insensitively and keeps the current sort order', async () => {
-    vi.mocked(ipc.db.getImages).mockResolvedValue([])
+    vi.mocked(ipc.db.getImages).mockResolvedValue({ images: [], total: 0 })
     vi.mocked(ipc.db.getImageCount).mockResolvedValue(0)
     vi.mocked(ipc.db.getTags).mockResolvedValue([
       { name: 'Cat', count: 2 },
@@ -149,7 +149,7 @@ describe('useLibraryData', () => {
   })
 
   it('re-sorts tags when the sort mode changes', async () => {
-    vi.mocked(ipc.db.getImages).mockResolvedValue([])
+    vi.mocked(ipc.db.getImages).mockResolvedValue({ images: [], total: 0 })
     vi.mocked(ipc.db.getImageCount).mockResolvedValue(0)
     vi.mocked(ipc.db.getTags).mockResolvedValue([
       { name: 'alpha', count: 1 },
@@ -170,7 +170,7 @@ describe('useLibraryData', () => {
   })
 
   it('passes the selected tags together with the prompt query', async () => {
-    vi.mocked(ipc.db.getImages).mockResolvedValue([image(1)])
+    vi.mocked(ipc.db.getImages).mockResolvedValue({ images: [image(1)], total: 1 })
     vi.mocked(ipc.db.getImageCount).mockResolvedValue(1)
     vi.mocked(ipc.db.getTags).mockResolvedValue([])
     vi.mocked(ipc.db.getImagesByTagFilter).mockResolvedValue({ images: [image(1)], total: 1 })
@@ -213,7 +213,7 @@ describe('useLibraryData', () => {
   })
 
   it('decides hasMore from the total returned with the tag page', async () => {
-    vi.mocked(ipc.db.getImages).mockResolvedValue([image(1)])
+    vi.mocked(ipc.db.getImages).mockResolvedValue({ images: [image(1)], total: 5 })
     vi.mocked(ipc.db.getImageCount).mockResolvedValue(5)
     vi.mocked(ipc.db.getTags).mockResolvedValue([])
     vi.mocked(ipc.db.getImagesByTagFilter).mockResolvedValue({ images: [image(1)], total: 1 })
@@ -226,6 +226,17 @@ describe('useLibraryData', () => {
 
     await waitFor(() => expect(result.current.hasMore).toBe(false))
     // 件数は一覧クエリに同梱されるので、件数用の追加呼び出しは起きない
-    expect(ipc.db.getImageCount).toHaveBeenCalledTimes(1)
+    expect(ipc.db.getImageCount).not.toHaveBeenCalled()
+  })
+
+  it('未絞り込みの初回も一覧と同じ応答の総件数で hasMore を決める', async () => {
+    vi.mocked(ipc.db.getImages).mockResolvedValue({ images: [image(1)], total: 250 })
+    vi.mocked(ipc.db.getTags).mockResolvedValue([])
+
+    const { result } = renderHook(() => useLibraryData())
+
+    await waitFor(() => expect(result.current.images).toHaveLength(1))
+    expect(result.current.hasMore).toBe(true)
+    expect(ipc.db.getImageCount).not.toHaveBeenCalled()
   })
 })
