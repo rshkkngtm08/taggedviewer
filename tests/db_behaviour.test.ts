@@ -38,7 +38,7 @@ describe('DB behaviour', () => {
     await clearDatabase.run()
   })
 
-  it('does not duplicate filepaths and keeps the stored mtime', async () => {
+  it('does not duplicate filepaths and refreshes the mtime of a changed file', async () => {
     const mtime = '2020-01-01T00:00:00.000Z'
     const first = await insertImagesBulk.run(['a.png'], { 'a.png': mtime })
     expect(first[0].inserted).toBe(true)
@@ -51,7 +51,7 @@ describe('DB behaviour', () => {
 
     const rows = await getAllImages.all()
     expect(rows).toHaveLength(1)
-    expect(rows[0].file_modified_at).toBe(mtime)
+    expect(rows[0].file_modified_at).toBe('2021-01-01T00:00:00.000Z')
   })
 
   it('deduplicates tag names and refreshes the tag cache', async () => {

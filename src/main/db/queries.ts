@@ -49,14 +49,22 @@ export const getAllTags = {
 // --- 画像 ---------------------------------------------------------------
 
 export const insertImagesBulk = {
-  run: async (filepaths: string[], mtimes?: Record<string, string>) => {
+  run: async (
+    filepaths: string[],
+    mtimes?: Record<string, string>
+  ): Promise<{ id: number; filepath: string; inserted: boolean; updated: boolean }[]> => {
     const database = db()
-    const results: { id: number; filepath: string; inserted: boolean }[] = []
+    const results: { id: number; filepath: string; inserted: boolean; updated: boolean }[] = []
     const insertStmt = prepare(
       database,
       'INSERT OR IGNORE INTO images (filepath, scanned_at, file_modified_at, processed) VALUES (?, ?, ?, 0)'
     )
     const selectStmt = prepare(database, 'SELECT id FROM images WHERE filepath = ?')
+    // 差し替えられた画像は日付とタグを更新する (mtime が変わったら付け直す)
+    const updateStmt = prepare(
+      database,
+      'UPDATE images SET file_modified_at = ?, processed = 0 WHERE id = ? AND file_modified_at IS NOT ?'
+    )
     const now = new Date().toISOString()
 
     database.transaction(() => {
@@ -64,11 +72,19 @@ export const insertImagesBulk = {
         const mtime = mtimes ? mtimes[filepath] : null
         const res = insertStmt.run(filepath, now, mtime)
         if (res.changes > 0) {
-          results.push({ id: res.lastInsertRowid as number, filepath, inserted: true })
-        } else {
-          const existing = selectStmt.get(filepath) as { id: number } | undefined
-          if (existing) results.push({ id: existing.id, filepath, inserted: false })
+          results.push({
+            id: res.lastInsertRowid as number,
+            filepath,
+            inserted: true,
+            updated: false,
+          })
+          continue
         }
+
+        const existing = selectStmt.get(filepath) as { id: number } | undefined
+        if (!existing) continue
+        const changed = mtime ? updateStmt.run(mtime, existing.id, mtime).changes > 0 : false
+        results.push({ id: existing.id, filepath, inserted: false, updated: changed })
       }
     })()
 

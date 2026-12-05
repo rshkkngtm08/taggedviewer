@@ -16,6 +16,7 @@ function isVersionNewer(current: string, latest: string): boolean {
 import { scanDirectory } from './scanner'
 import dbManager, {
   addFilesInBatches,
+  getSyncToken,
   getAllImages,
   getAllTags,
   clearDatabase,
@@ -248,11 +249,14 @@ export function setupIPC(win: BrowserWindow) {
     if (!target) throw new Error('No library open')
 
     console.log(`Starting scan for ${target}`)
+    // ライブラリ切替の abort を引き継がないよう、走査の前にトークンを控える
+    const token = getSyncToken()
     const files = await scanDirectory(target)
 
     if (!dbManager.isOpen()) throw new Error('No library open')
 
     await addFilesInBatches(files, {
+      token,
       onProgress: (current, total) => {
         if (!currentWindow.isDestroyed()) {
           currentWindow.webContents.send('scan:progress', { total, current })

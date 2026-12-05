@@ -3,12 +3,16 @@ import { scanDirectory, type ScannedFile } from '../scanner'
 import { dbManager } from './connection'
 import { deleteImagesBulkByPaths, getImagesInPathScope, insertImagesBulk } from './queries'
 
-let isSyncAborted = false
+// 実行ごとのトークン。abortSync() で値を進めるので、中断フラグを戻す必要がない
+let syncToken = 0
 
 export const abortSync = () => {
-  isSyncAborted = true
+  syncToken++
   console.log('[DB] Library sync abortion requested.')
 }
+
+/** 実行開始時に控えるトークン。実行中に値が変わったら中断とみなす */
+export const getSyncToken = () => syncToken
 
 /**
  * スキャン結果を 500 件ずつ DB へ登録する。
@@ -19,14 +23,17 @@ export async function addFilesInBatches(
   options: {
     onProgress?: (current: number, total: number) => void
     shouldAbort?: () => boolean
+    /** 実行開始時に控えたトークン。省略すると中断を見ない */
+    token?: number
   } = {}
 ): Promise<{ added: number }> {
-  const { onProgress, shouldAbort } = options
+  const { onProgress, shouldAbort, token } = options
   const BATCH_SIZE = 500
   let added = 0
+  const aborted = () => (token !== undefined && token !== syncToken) || shouldAbort?.()
 
   for (let i = 0; i < files.length; i += BATCH_SIZE) {
-    if (isSyncAborted || shouldAbort?.()) break
+    if (aborted()) break
 
     const batch = files.slice(i, i + BATCH_SIZE)
     const filepaths = batch.map((f) => f.path)
@@ -64,11 +71,12 @@ export const syncLibrary = {
       }
     }
 
+    // 前の実行の中断で立てたフラグは持たない (トークンが変わったときだけ中断する)
+    const token = getSyncToken()
     let files: ScannedFile[] = []
     let filePaths = new Set<string>()
 
     if (!options.skipScan) {
-      isSyncAborted = false
       console.log(`[DB] Starting library sync for: ${libPath}`)
       send('scan:start')
       files = await scanDirectory(libPath)
@@ -76,7 +84,15 @@ export const syncLibrary = {
       filePaths = new Set(files.map((f) => f.path))
     }
 
+    // 走査中にライブラリが切り替わったら、古い結果を登録しない
+    if (token !== getSyncToken()) {
+      console.log('[DB] Library sync aborted while scanning.')
+      send('scan:complete')
+      return { added: 0, removed: 0 }
+    }
+
     const { added } = await addFilesInBatches(files, {
+      token,
       onProgress: (current, total) => send('scan:progress', { total, current }),
       shouldAbort: () => !!mainWindow && mainWindow.isDestroyed(),
     })
@@ -107,7 +123,7 @@ export const syncLibrary = {
       console.log(`[DB] Sync: Removing ${toDelete.length} missing files in scope.`)
       const DELETE_BATCH_SIZE = 500
       for (let i = 0; i < toDelete.length; i += DELETE_BATCH_SIZE) {
-        if (isSyncAborted || (mainWindow && mainWindow.isDestroyed())) break
+        if (token !== getSyncToken() || (mainWindow && mainWindow.isDestroyed())) break
         removed += await deleteImagesBulkByPaths.run(toDelete.slice(i, i + DELETE_BATCH_SIZE))
         await new Promise((resolve) => setImmediate(resolve))
       }
