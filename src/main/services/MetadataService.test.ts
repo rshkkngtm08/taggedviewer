@@ -11,6 +11,7 @@ describe('MetadataService', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.spyOn(fs, 'readFileSync').mockReturnValue(Buffer.from(''))
+    vi.spyOn(fs, 'statSync').mockReturnValue({ size: undefined } as any)
     vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
