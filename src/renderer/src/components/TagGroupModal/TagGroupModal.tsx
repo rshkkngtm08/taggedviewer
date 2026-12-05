@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { X, Search, Check, Plus, Tag as TagIcon, Trash2 } from 'lucide-react'
 import { Tag, TagGroup } from '../../types'
 import { useTranslation } from 'react-i18next'
+import { VirtuosoGrid } from 'react-virtuoso'
 
 // 呼び出し側が毎回新しい配列を渡しても effect が回り続けないよう、空配列は共有する
 const NO_TAGS: Tag[] = []
@@ -148,36 +149,39 @@ export const TagGroupModal = ({
               )}
             </div>
 
-            {/* Tag List */}
-            <div className="flex-1 overflow-y-auto custom-scrollbar border border-gray-800 rounded-lg bg-gray-950/50 p-2 mt-2">
-              <div className="grid grid-cols-2 gap-2">
-                {filteredTags.map((tag) => {
-                  const isSelected = selectedTagIds.has(tag.id)
-                  return (
-                    <button
-                      key={tag.id}
-                      onClick={() => toggleTag(tag.id)}
-                      className={`flex items-center justify-between px-3 py-2 rounded-md text-sm border transition-all ${
-                        isSelected
-                          ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-300'
-                          : 'bg-gray-900 border-gray-800 text-gray-400 hover:bg-gray-800 hover:text-gray-200'
-                      }`}
-                    >
-                      <span className="truncate mr-2">{tag.name}</span>
-                      {isSelected ? (
-                        <Check className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                      ) : (
-                        <Plus className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 shrink-0" />
-                      )}
-                    </button>
-                  )
-                })}
-                {filteredTags.length === 0 && (
-                  <div className="col-span-2 text-center text-gray-500 py-4 text-xs">
-                    {t('groupModal.noTagsFound')} "{searchTerm}"
-                  </div>
-                )}
-              </div>
+            {/* Tag List (10,000 タグでも描画しきらないよう仮想化する) */}
+            <div className="flex-1 min-h-0 border border-gray-800 rounded-lg bg-gray-950/50 mt-2 overflow-hidden">
+              {filteredTags.length === 0 ? (
+                <div className="text-center text-gray-500 py-4 text-xs">
+                  {t('groupModal.noTagsFound')} "{searchTerm}"
+                </div>
+              ) : (
+                <VirtuosoGrid
+                  style={{ height: '100%' }}
+                  data={filteredTags}
+                  listClassName="grid grid-cols-2 gap-2 p-2"
+                  itemContent={(_, tag) => {
+                    const isSelected = selectedTagIds.has(tag.id)
+                    return (
+                      <button
+                        onClick={() => toggleTag(tag.id)}
+                        className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-sm border transition-all ${
+                          isSelected
+                            ? 'bg-indigo-500/20 border-indigo-500/30 text-indigo-300'
+                            : 'bg-gray-900 border-gray-800 text-gray-400 hover:bg-gray-800 hover:text-gray-200'
+                        }`}
+                      >
+                        <span className="truncate mr-2">{tag.name}</span>
+                        {isSelected ? (
+                          <Check className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                        ) : (
+                          <Plus className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 shrink-0" />
+                        )}
+                      </button>
+                    )
+                  }}
+                />
+              )}
             </div>
           </div>
         </div>

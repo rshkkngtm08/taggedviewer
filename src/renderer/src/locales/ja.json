@@ -169,6 +169,8 @@
     "retagHint": "選択した画像を未タグに戻し、AI タグを付け直します",
     "copy": "コピー",
     "move": "移動",
+    "fileProgress": "処理中 {{current}} / {{total}}",
+    "cancelFileOp": "中止",
     "moveConfirm": "{{count}} 枚を {{dir}} へ移動します。元の場所からは削除されます。よろしいですか？",
     "failed": "{{count}} 枚の処理に失敗しました",
     "clear": "選択を解除"

@@ -7,14 +7,24 @@
 import { constants } from 'fs'
 import { access, copyFile, mkdir, rename, unlink } from 'fs/promises'
 import { basename, extname, join } from 'path'
+import { createLimiter } from './limiter'
 
 export interface FileOpOutcome {
   copied: number
   moved: number
   failed: number
+  /** 途中で止めた (残りは処理していない) */
+  canceled: boolean
   /** 移動で元の場所から消えたファイル (DB から消す対象) */
   movedFrom: string[]
   errors: string[]
+}
+
+export interface FileOpOptions {
+  /** 同時に動かすファイル数 (既定 4) */
+  concurrency?: number
+  onProgress?: (done: number, total: number) => void
+  shouldStop?: () => boolean
 }
 
 const exists = async (path: string) => {
@@ -63,34 +73,54 @@ export const copyWithoutOverwrite = async (targetDir: string, source: string): P
 export const operateOnFiles = async (
   paths: string[],
   targetDir: string,
-  mode: 'copy' | 'move'
+  mode: 'copy' | 'move',
+  options: FileOpOptions = {}
 ): Promise<FileOpOutcome> => {
-  const outcome: FileOpOutcome = { copied: 0, moved: 0, failed: 0, movedFrom: [], errors: [] }
+  const outcome: FileOpOutcome = {
+    copied: 0,
+    moved: 0,
+    failed: 0,
+    canceled: false,
+    movedFrom: [],
+    errors: [],
+  }
   await mkdir(targetDir, { recursive: true })
 
-  for (const source of paths) {
+  const limit = createLimiter(Math.max(1, options.concurrency ?? 4))
+  const total = paths.length
+  let done = 0
+
+  const runOne = async (source: string) => {
+    if (options.shouldStop?.()) {
+      outcome.canceled = true
+      return
+    }
+
     try {
       if (mode === 'copy') {
         await copyWithoutOverwrite(targetDir, source)
         outcome.copied++
-        continue
+      } else {
+        const target = await uniqueTargetPath(targetDir, source)
+        try {
+          await rename(source, target)
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException)?.code !== 'EXDEV') throw err
+          await copyFile(source, target)
+          await unlink(source)
+        }
+        outcome.moved++
+        outcome.movedFrom.push(source)
       }
-
-      const target = await uniqueTargetPath(targetDir, source)
-      try {
-        await rename(source, target)
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException)?.code !== 'EXDEV') throw err
-        await copyFile(source, target)
-        await unlink(source)
-      }
-      outcome.moved++
-      outcome.movedFrom.push(source)
     } catch (err) {
       outcome.failed++
       outcome.errors.push(`${basename(source)}: ${(err as Error)?.message ?? String(err)}`)
     }
+
+    done++
+    options.onProgress?.(done, total)
   }
 
+  await Promise.all(paths.map((source) => limit(() => runOne(source))))
   return outcome
 }

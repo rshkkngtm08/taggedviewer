@@ -116,6 +116,32 @@ describe('SelectionBar', () => {
     await waitFor(() => expect(props.onMove).toHaveBeenCalledTimes(1))
   })
 
+  it('ファイル操作の進捗とキャンセルを出す', () => {
+    const onCancelFileOp = vi.fn()
+    const props = {
+      count: 3,
+      onClear: vi.fn(),
+      onAddTag: vi.fn(async () => {}),
+      onRemoveTag: vi.fn(async () => {}),
+      onRetag: vi.fn(async () => {}),
+      onCopy: vi.fn(async () => {}),
+      onMove: vi.fn(async () => {}),
+      progress: { current: 2, total: 5 },
+      onCancelFileOp,
+    }
+    render(<SelectionBar {...props} />)
+
+    expect(screen.getByText(/selection\.fileProgress/)).toHaveTextContent('"current":2')
+    fireEvent.click(screen.getByRole('button', { name: 'selection.cancelFileOp' }))
+    expect(onCancelFileOp).toHaveBeenCalledTimes(1)
+  })
+
+  it('進捗が無いときはキャンセルを出さない', () => {
+    setup()
+
+    expect(screen.queryByRole('button', { name: 'selection.cancelFileOp' })).toBeNull()
+  })
+
   it('解除ボタンは onClear を呼ぶ', () => {
     const props = setup()
 

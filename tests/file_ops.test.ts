@@ -32,7 +32,14 @@ describe('ファイルのコピー / 移動', () => {
 
     const result = await operateOnFiles([source], targetDir, 'copy')
 
-    expect(result).toEqual({ copied: 1, moved: 0, failed: 0, movedFrom: [], errors: [] })
+    expect(result).toEqual({
+      copied: 1,
+      moved: 0,
+      failed: 0,
+      canceled: false,
+      movedFrom: [],
+      errors: [],
+    })
     expect(existsSync(source)).toBe(true)
     expect(readFileSync(join(targetDir, 'a.png'), 'utf8')).toBe('fake-png')
   })
@@ -83,6 +90,38 @@ describe('ファイルのコピー / 移動', () => {
     expect(target).toBe(join(targetDir, 'race (1).png'))
     expect(readFileSync(join(targetDir, 'race.png'), 'utf8')).toBe('existing')
     expect(readFileSync(join(targetDir, 'race (1).png'), 'utf8')).toBe('fake-png')
+  })
+
+  it('並列に処理しても進捗を 1 件ずつ伝える', async () => {
+    const sources = ['p1.png', 'p2.png', 'p3.png'].map((name) => writeImage(name))
+    const seen: number[] = []
+
+    const result = await operateOnFiles(sources, targetDir, 'copy', {
+      concurrency: 3,
+      onProgress: (done, total) => {
+        expect(total).toBe(3)
+        seen.push(done)
+      },
+    })
+
+    expect(result.copied).toBe(3)
+    expect(seen.sort((a, b) => a - b)).toEqual([1, 2, 3])
+  })
+
+  it('shouldStop が true になったら残りを処理せず canceled を返す', async () => {
+    const sources = Array.from({ length: 6 }, (_, i) => writeImage(`s${i}.png`))
+    let stopped = false
+
+    const result = await operateOnFiles(sources, targetDir, 'copy', {
+      concurrency: 1,
+      shouldStop: () => stopped,
+      onProgress: () => {
+        stopped = true
+      },
+    })
+
+    expect(result.canceled).toBe(true)
+    expect(result.copied).toBeLessThan(6)
   })
 
   it('拡張子のないファイルも連番で扱える', async () => {

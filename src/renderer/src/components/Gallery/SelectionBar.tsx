@@ -4,6 +4,9 @@ import { useTranslation } from 'react-i18next'
 
 interface SelectionBarProps {
   count: number
+  /** コピー / 移動の進捗 (表示中だけ) */
+  progress?: { current: number; total: number } | null
+  onCancelFileOp?: () => void
   onClear: () => void
   onAddTag: (tagName: string) => Promise<void>
   onRemoveTag: (tagName: string) => Promise<void>
@@ -14,6 +17,8 @@ interface SelectionBarProps {
 
 export const SelectionBar = ({
   count,
+  progress,
+  onCancelFileOp,
   onClear,
   onAddTag,
   onRemoveTag,
@@ -48,6 +53,22 @@ export const SelectionBar = ({
           <CheckSquare className="w-4 h-4" />
           {t('selection.count', { count })}
         </div>
+
+        {progress && (
+          <>
+            <div className="flex items-center gap-2 text-xs text-indigo-300 whitespace-nowrap">
+              {t('selection.fileProgress', progress)}
+            </div>
+            {onCancelFileOp && (
+              <button
+                onClick={onCancelFileOp}
+                className="px-2.5 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg text-xs font-bold transition-colors"
+              >
+                {t('selection.cancelFileOp')}
+              </button>
+            )}
+          </>
+        )}
 
         <div className="w-px h-6 bg-white/10" />
 
