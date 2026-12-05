@@ -1,4 +1,5 @@
 import { existsSync } from 'fs'
+import { sep } from 'path'
 import { scanDirectory, type ScannedFile } from '../scanner'
 import { dbManager } from './connection'
 import { deleteImagesBulkByPaths, getImagesInPathScope, insertImagesBulk } from './queries'
@@ -54,6 +55,15 @@ export async function addFilesInBatches(
 
 const escapeLike = (str: string) => str.replace(/[!%_]/g, '!$&')
 
+/**
+ * ライブラリ配下の LIKE パターン。区切り文字まで含めるので、`D:\\images` が
+ * `D:\\images_old` のような兄弟ディレクトリにも一致しない。
+ */
+export const pathScopePattern = (libraryPath: string): string => {
+  const withSep = libraryPath.endsWith(sep) ? libraryPath : libraryPath + sep
+  return escapeLike(withSep) + '%'
+}
+
 export const syncLibrary = {
   run: async (
     mainWindow?: any,
@@ -104,7 +114,7 @@ export const syncLibrary = {
     }
 
     // ライブラリ配下の登録済み画像だけを掃除対象にする
-    const pattern = escapeLike(libPath) + '%'
+    const pattern = pathScopePattern(libPath)
     const imagesInScope = await getImagesInPathScope.get(pattern)
 
     if (options.skipScan) {

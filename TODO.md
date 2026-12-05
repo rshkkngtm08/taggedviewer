@@ -31,9 +31,6 @@
       `src/main/db/schema.ts`, `src/shared/types.ts`
 - [ ] **巨大ファイルと `any`**: `queries.ts` 887 行 / `ipc.ts` 630 行 / `: any` 48 箇所。
       ドメイン別に分割し、DB 行の型を付ける。`src/main/db/queries.ts`, `src/main/ipc.ts`
-- [ ] **DB 設定の `JSON.parse` が無防備**: `settings` の 1 値が壊れると `settings:get` が throw し、
-      レンダラーの初期化が途中で止まる。キーごとに fallback する。
-      `src/main/db/queries.ts`
 - [ ] **`global-settings.json` の書き込みが非原子的で形も検証しない**: tmp → rename と
       既定値マージにする。`src/main/GlobalSettings.ts`
 - [ ] **仕様書と実装のズレ**: プロンプト検索はタグ条件と併用できる (architecture は
@@ -50,21 +47,10 @@
 - [ ] **renderer から渡るパスの検証が不統一**: `image:getMetadata`, `ondragstart`, `scan:start` は
       任意パスを受け付ける。`media://` と同じ「登録済みのみ」の方針にする。
       `src/main/ipc.ts`
-- [ ] **クリーンアップの `LIKE` が兄弟ディレクトリを含む**: `libraryPath + '%'` は `D:\images` が
-      `D:\images_old` にも一致する。区切り文字まで含める。`src/main/db/sync.ts`
-- [ ] **`getImagePathsByIds` が SQLite の変数上限 (32,766) を超え得る**: 選択枚数が多いと
-      `too many SQL variables` になる。500 件ずつに分ける。`src/main/db/queries.ts`
 - [ ] **名前順がファイル名ではなくフルパス順**: 階層のあるライブラリで表示と並びが一致しない。
       `src/main/db/queries.ts`
-- [ ] **ファイル名に `#` を含む画像が開けない**: `mediaUrl` の `encodeURI` は `#` を残すため
-      フラグメント扱いになる。セグメント単位でエンコードする。
-      `src/renderer/src/lib/media.ts`
 - [ ] **`Ctrl/Cmd+A` は読み込み済みの画像だけを選ぶ**: 仕様の「全選択」と違う。全 ID を選ぶか、
       文言を「表示中を全選択」に直す。`src/renderer/src/App.tsx`
-- [ ] **`db:clear` が `tag_groups` と `smart_folders` を残す**: タグ削除後も空のグループ/条件が
-      残る。消すか、残すと決めて表示を直す。`src/main/db/queries.ts`
-- [ ] **FK は better-sqlite3 の既定 (ON) に依存している**: `initPragma` で明示し、CASCADE の
-      テストを置く。`src/main/db/schema.ts`
 - [ ] **メタデータ表示が前の画像のまま**: `useImageMetadata` は filepath 変更時に前回値を
       保持する。読み込み中は null にする。`src/renderer/src/hooks/useImageMetadata.ts`
 - [ ] **スライドショーのランダム履歴がページ追加でリセット**: `images.length` の変化で

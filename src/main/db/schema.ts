@@ -141,4 +141,6 @@ export function initPragma(db: any) {
   db.pragma('synchronous = NORMAL')
   db.pragma('temp_store = MEMORY')
   db.pragma('cache_size = -64000') // 64MB cache
+  // better-sqlite3 の既定に頼らず明示する (CASCADE を効かせる)
+  db.pragma('foreign_keys = ON')
 }
