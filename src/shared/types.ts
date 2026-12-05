@@ -1,7 +1,6 @@
 export interface Image {
   id: number
   filepath: string
-  hash?: string
   scanned_at: string
   file_modified_at?: string
   processed?: boolean

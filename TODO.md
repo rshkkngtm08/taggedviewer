@@ -27,12 +27,8 @@
       `db:resetProcessed`, `db:maintenance:fixDates`。`lib:switch` / `lib:getRecent` は
       クライアント定義だけがあり画面から使えない。`src/main/ipc.ts`,
       `src/renderer/src/lib/ipc.ts`
-- [ ] **`images.hash` が未使用**: 変更検知に使うか、列を削除する。
-      `src/main/db/schema.ts`, `src/shared/types.ts`
 - [ ] **巨大ファイルと `any`**: `queries.ts` 887 行 / `ipc.ts` 630 行 / `: any` 48 箇所。
       ドメイン別に分割し、DB 行の型を付ける。`src/main/db/queries.ts`, `src/main/ipc.ts`
-- [ ] **`global-settings.json` の書き込みが非原子的で形も検証しない**: tmp → rename と
-      既定値マージにする。`src/main/GlobalSettings.ts`
 - [ ] **仕様書と実装のズレ**: プロンプト検索はタグ条件と併用できる (architecture は
       「無視する」)、`pitfalls` の `ESCAPE '\'` と `HAVING` は現行と違う、README の
       「sharp」と「AND 検索のみ」も古い。`docs/architecture.md`, `docs/pitfalls.md`,
@@ -44,25 +40,16 @@
 - [ ] **renderer へ `ipcRenderer` 全体を公開し `sandbox: false`**: 必要チャンネルだけの preload と
       sandbox 有効化を検討する。CSP の `img-src https:` も絞る。`src/preload/index.ts`,
       `src/main/main-app.ts`, `src/renderer/index.html`
-- [ ] **renderer から渡るパスの検証が不統一**: `image:getMetadata`, `ondragstart`, `scan:start` は
-      任意パスを受け付ける。`media://` と同じ「登録済みのみ」の方針にする。
-      `src/main/ipc.ts`
+- [ ] **`scan:start` は任意のパスを受け付ける**: 初回スキャンのため登録済みチェックができない。
+      初回も `lib:open` に統合するか、ダイアログで選んだパスだけ許可する。`src/main/ipc.ts`
 - [ ] **名前順がファイル名ではなくフルパス順**: 階層のあるライブラリで表示と並びが一致しない。
       `src/main/db/queries.ts`
-- [ ] **`Ctrl/Cmd+A` は読み込み済みの画像だけを選ぶ**: 仕様の「全選択」と違う。全 ID を選ぶか、
-      文言を「表示中を全選択」に直す。`src/renderer/src/App.tsx`
-- [ ] **メタデータ表示が前の画像のまま**: `useImageMetadata` は filepath 変更時に前回値を
-      保持する。読み込み中は null にする。`src/renderer/src/hooks/useImageMetadata.ts`
 - [ ] **スライドショーのランダム履歴がページ追加でリセット**: `images.length` の変化で
       シャッフルを引き直す。`src/renderer/src/components/Gallery/Slideshow.tsx`
 - [ ] **キーボード / スクリーンリーダー**: グリッドのセルが `div` の onClick、
       `ImageViewer` のタグは `button` の中に click する `div`。フォーカス可能な要素に直す。
       `src/renderer/src/components/Gallery/ImageGrid.tsx`,
       `src/renderer/src/components/Gallery/ImageViewer.tsx`
-- [ ] **React の ErrorBoundary がない**: 描画中の例外で画面が白くなる。境界を置く。
-      `src/renderer/src/main.tsx`
-- [ ] **main に `unhandledRejection` のハンドラがない**: 待っていない `processQueue` などの
-      失敗が握り潰される/プロセスを落とす。ログを残す。`src/main/index.ts`
 
 ## 配布 (F)
 

@@ -30,7 +30,6 @@ export function initSchema(db: any) {
     CREATE TABLE IF NOT EXISTS images (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       filepath TEXT UNIQUE,
-      hash TEXT,
       scanned_at TEXT,
       file_modified_at TEXT,
       processed INTEGER DEFAULT 0,

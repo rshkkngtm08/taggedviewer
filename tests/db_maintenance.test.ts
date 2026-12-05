@@ -41,6 +41,12 @@ describe('DB の保守性', () => {
     expect(pathScopePattern(root + sep)).toBe(root + sep + '%')
   })
 
+  it('使っていない hash 列を持たない', () => {
+    const columns = dbManager.db.prepare('PRAGMA table_info(images)').all() as { name: string }[]
+
+    expect(columns.map((column) => column.name)).not.toContain('hash')
+  })
+
   it('兄弟ディレクトリ (_old) をクリーンアップの対象にしない', async () => {
     await insertImagesBulk.run(['/lib/images/a.png', '/lib/images_old/b.png', '/lib/images/c.png'])
 

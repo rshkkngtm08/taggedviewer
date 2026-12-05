@@ -1,8 +1,12 @@
+import { installProcessErrorHandlers } from './process-errors'
+
 /**
  * Entry point for both Main and Worker processes.
  * We avoid top-level imports of 'electron' modules like 'app' to prevent
  * crashes when running in UtilityProcess (worker mode).
  */
+
+installProcessErrorHandlers()
 
 async function bootstrap() {
   if (process.argv.includes('--worker-mode')) {

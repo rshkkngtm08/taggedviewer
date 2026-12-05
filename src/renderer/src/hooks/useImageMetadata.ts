@@ -17,6 +17,9 @@ export const useImageMetadata = (filepath: string | undefined, enabled = true) =
     if (!filepath || !enabled) return
     let cancelled = false
 
+    // 前の画像の値を残すと別の画像の情報を表示してしまうので、毎回消す
+    setMetadata(null)
+
     ipc.image
       .getMetadata(filepath)
       .then((meta) => {
