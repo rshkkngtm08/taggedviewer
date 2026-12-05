@@ -53,7 +53,7 @@
 | コピー / 移動が逐次で進捗なし                | 4 並列 + `files:progress` + 中止 IPC                                      | `file-ops.ts`, `ipc.ts`, `SelectionBar.tsx` |
 
 `media://` は元画像の `stat` を 1 回だけ行い、そのサイズと mtime をサムネイルのキーに使う。
-許可パスのキャッシュは `lib:switch` の DB 接続時に破棄するので、別ライブラリのパスが残らない。
+許可パスのキャッシュは DB 接続の切替時に破棄するので、別ライブラリのパスが残らない。
 効果は未計測 (`npm run bench:launch` / `bench:scroll` で比べられる)。
 
 ## 現在の挙動

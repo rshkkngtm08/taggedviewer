@@ -27,7 +27,7 @@
 ### 3. 🔍 超高速タグ検索 ＆ タググループ
 
 - アニメ特徴・ポーズ・背景など、お好みのタグをまとめた**「カスタムタググループ」**を作成可能。
-- お気に入りタグのピン留め、非表示タグのフィルタリング、高速 AND 検索に対応。
+- お気に入りタグのピン留め、非表示タグのフィルタリング、高速な AND / OR / NOT 検索に対応。
 - WebUI / ComfyUI の**生成プロンプトも全文検索**できます（A1111・ComfyUI・NovelAI のメタデータ）。
 - **複数選択で一括タグ付け・タグ削除**、未タグに戻して付け直しもまとめて実行。
 
@@ -88,7 +88,7 @@ npm run dist
 | **Desktop Shell**         | Electron, Vite, electron-vite                    |
 | **AI / Machine Learning** | ONNX Runtime (WD14 Tagger / ConvNeXt Model)      |
 | **Database / Metadata**   | SQLite (better-sqlite3)                          |
-| **Image Processing**      | sharp                                            |
+| **Image Processing**      | OS のサムネイル (WIC / QuickLook)、sharp (高品質設定) |
 
 ---
 

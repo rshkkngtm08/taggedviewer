@@ -20,23 +20,8 @@
 - [ ] **`tsconfig.json` の `include` が `src` のみ**: `tests/` と `bench/` は型チェックされない。
       別の tsconfig で `tsc --noEmit` を通す。`@renderer/*` の path も Vite の alias
       (`src/renderer/src`) とずれている。`tsconfig.json`, `package.json`
-- [ ] **CI が `npm install --legacy-peer-deps`**: ロックファイルとのズレを検出できない。
-      `npm ci` に揃え、peer 依存の衝突を解消する。lint / typecheck の二重実行も整理する。
-      `.github/workflows/ci.yml`
-- [ ] **未使用の IPC / クライアントを整理**: `db:getImagesByTags`, `lib:cleanup`,
-      `db:resetProcessed`, `db:maintenance:fixDates`。`lib:switch` / `lib:getRecent` は
-      クライアント定義だけがあり画面から使えない。`src/main/ipc.ts`,
-      `src/renderer/src/lib/ipc.ts`
 - [ ] **巨大ファイルと `any`**: `queries.ts` 887 行 / `ipc.ts` 630 行 / `: any` 48 箇所。
       ドメイン別に分割し、DB 行の型を付ける。`src/main/db/queries.ts`, `src/main/ipc.ts`
-- [ ] **仕様書と実装のズレ**: プロンプト検索はタグ条件と併用できる (architecture は
-      「無視する」)、`pitfalls` の `ESCAPE '\'` と `HAVING` は現行と違う、README の
-      「sharp」と「AND 検索のみ」も古い。`docs/architecture.md`, `docs/pitfalls.md`,
-      `README.md`
-- [ ] **`integrity.test.ts` の `it.skip` は `RUN_INTEGRITY=1` でも走らない**: 実装するか削除する。
-      `src/main/integrity.test.ts`
-- [ ] **`package.json` の説明が "Local LLM Tagging"、author が Antigravity、license / engines が
-      ない**: 配布物のメタデータを直す。`package.json`, `electron-builder.yml`
 - [ ] **renderer へ `ipcRenderer` 全体を公開し `sandbox: false`**: 必要チャンネルだけの preload と
       sandbox 有効化を検討する。CSP の `img-src https:` も絞る。`src/preload/index.ts`,
       `src/main/main-app.ts`, `src/renderer/index.html`
