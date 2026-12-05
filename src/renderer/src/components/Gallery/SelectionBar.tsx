@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckSquare, Minus, RotateCcw, Tag, X } from 'lucide-react'
+import { CheckSquare, Copy, FolderInput, Minus, RotateCcw, Tag, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 interface SelectionBarProps {
@@ -8,6 +8,8 @@ interface SelectionBarProps {
   onAddTag: (tagName: string) => Promise<void>
   onRemoveTag: (tagName: string) => Promise<void>
   onRetag: () => Promise<void>
+  onCopy: () => Promise<void>
+  onMove: () => Promise<void>
 }
 
 export const SelectionBar = ({
@@ -16,6 +18,8 @@ export const SelectionBar = ({
   onAddTag,
   onRemoveTag,
   onRetag,
+  onCopy,
+  onMove,
 }: SelectionBarProps) => {
   const { t } = useTranslation()
   const [tagName, setTagName] = useState('')
@@ -90,6 +94,24 @@ export const SelectionBar = ({
         >
           <RotateCcw className="w-3.5 h-3.5" />
           {t('selection.retag')}
+        </button>
+
+        <button
+          onClick={() => run(onCopy)}
+          disabled={busy}
+          className="flex items-center gap-1 px-2.5 py-1.5 bg-gray-800 hover:bg-gray-700 disabled:opacity-40 text-gray-200 rounded-lg text-xs font-bold transition-all active:scale-95"
+        >
+          <Copy className="w-3.5 h-3.5" />
+          {t('selection.copy')}
+        </button>
+
+        <button
+          onClick={() => run(onMove)}
+          disabled={busy}
+          className="flex items-center gap-1 px-2.5 py-1.5 bg-gray-800 hover:bg-gray-700 disabled:opacity-40 text-gray-200 rounded-lg text-xs font-bold transition-all active:scale-95"
+        >
+          <FolderInput className="w-3.5 h-3.5" />
+          {t('selection.move')}
         </button>
 
         <button
