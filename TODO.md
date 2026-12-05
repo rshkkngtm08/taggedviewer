@@ -17,9 +17,6 @@
 - [ ] **スキーマのバージョン管理がない**: `initSchema` へ後方互換の ALTER を足していく方式で、
       適用順を追えない。`PRAGMA user_version` と連番マイグレーションにする。
       `src/main/db/schema.ts`
-- [ ] **`tsconfig.json` の `include` が `src` のみ**: `tests/` と `bench/` は型チェックされない。
-      別の tsconfig で `tsc --noEmit` を通す。`@renderer/*` の path も Vite の alias
-      (`src/renderer/src`) とずれている。`tsconfig.json`, `package.json`
 - [ ] **`any` の削減**: `wd14.ts` (9)、`worker-app.ts` (6)、`services/MetadataService.ts` (3)、
       `useIpc.ts` (3) などに残る。DB 層と IPC は分割済み。`src/main/wd14.ts`,
       `src/main/worker-app.ts`
