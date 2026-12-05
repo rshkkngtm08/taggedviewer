@@ -34,8 +34,6 @@ export const ipc = {
   library: {
     /** パスを渡すとダイアログを出さずにそのフォルダをライブラリとして開く */
     open: (dirPath?: string) => invoke<string | null>('lib:open', dirPath),
-    switch: (path: string) => invoke<boolean>('lib:switch', path),
-    getRecent: () => invoke<string[]>('lib:getRecent'),
     current: () => invoke<string | null>('lib:current'),
     rescan: () => invoke<{ success: boolean }>('lib:rescan'),
     sync: () => invoke<{ added: number; removed: number }>('lib:sync'),
@@ -56,23 +54,6 @@ export const ipc = {
       ),
     getImageCount: () => invoke<number>('db:getImageCount'),
     getTags: () => invoke<Tag[]>('db:getTags'),
-    getImagesByTags: (
-      tagNames: string[],
-      limit: number,
-      offset: number,
-      sortBy: string,
-      order: string,
-      seed?: number
-    ) =>
-      invoke<{ images: Image[]; total: number }>(
-        'db:getImagesByTags',
-        tagNames,
-        limit,
-        offset,
-        sortBy,
-        order,
-        seed
-      ),
     getImagesByTagFilter: (
       filter: TagFilter,
       limit: number,

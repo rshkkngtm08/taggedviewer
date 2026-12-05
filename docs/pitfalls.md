@@ -2,13 +2,14 @@
 
 ## SQLite の LIKE と Windows パス
 
-`ESCAPE '\'` を使うとき、検索パターン中の `\` も `\\` にしないとパス区切りが
-エスケープ文字として解釈され、一致しなくなる。
+エスケープ文字には `!` を使う。`\` は Windows のパス区切りと衝突し、パターン側の二重化を
+忘れやすい。`src/main/db/sync.ts` の `escapeLike` は `!` `%` `_` を `!` でエスケープし、
+`pathScopePattern` がライブラリのパスに区切り文字を足してから `%` を付ける。
+`D:\images` が `D:\images_old` に一致しないのはこの区切りのおかげ。
 
 ```ts
-const escapeLike = (str: string) => str.replace(/[\\%_]/g, '\\$&')
-const pattern = escapeLike(libraryPath) + '%'
-db.prepare("SELECT id, filepath FROM images WHERE filepath LIKE ? ESCAPE '\\'").all(pattern)
+const escapeLike = (str: string) => str.replace(/[!%_]/g, '!$&')
+db.prepare("SELECT id, filepath FROM images WHERE filepath LIKE ? ESCAPE '!'").all(pattern)
 ```
 
 ## Prettier の "Delete CR"
@@ -67,15 +68,17 @@ URL は `lib/media.ts` の `mediaUrl` が組み立てる。`encodeURI` では `#
 `main-app.ts` 側でホスト名 (`C:`) を復元し、先頭の `/` を落として `normalize` する。
 パスの組み立てを変えるときはこの両方を確認する。
 
-## タグ絞り込みは AND
+## タグ絞り込みは AND / OR / NOT
 
-`db:getImagesByTags` は選択タグをすべて含む画像だけを返す (`HAVING COUNT(DISTINCT t.id) = ?`)。
-OR 検索を足すときはチャンネルを分け、既存の AND の意味を変えない。
+一覧は `getImagesByTagFilter` が `{all, any, none}` を受け取り、`all` はタグごとの `EXISTS`、
+`any` は `IN`、`none` は `NOT EXISTS` で判定して AND でつなぐ。旧来の `getImagesByTags` は
+`all` だけの条件に委譲する。総件数は `COUNT(*) OVER ()` で一覧と同じクエリから返る。
 
 ## サムネイルキャッシュ
 
-キャッシュキーはファイルパスの MD5 のみ。同じパスの画像を差し替えても古いサムネイルが残る。
-`<userData>/thumbnails/` を消せば再生成される。
+キャッシュキーはファイルパスと元画像のサイズ・mtime のハッシュ。差し替えた画像に古い
+サムネイルは返さない。1 枚 1 ファイルで、容量 (既定 512 MB) を超えたら最後に使われたのが
+古いものから消す。`<userData>/thumbnails/` を消せば再生成される。
 
 ## リリースの publish 先
 
@@ -93,5 +96,6 @@ OR 検索を足すときはチャンネルを分け、既存の AND の意味を
 
 ## ライブラリ切替
 
-`lib:open` / `lib:switch` は DB を閉じる前に `stopBackgroundTasks` で監視・キュー・遅延同期を
-止め、最後にウィンドウをリロードする。停止を忘れると前のライブラリへ書き込む。
+`lib:open` は DB を閉じる前に `stopBackgroundTasks` で監視・キュー・遅延同期を止め、最後に
+ウィンドウをリロードする。停止を忘れると前のライブラリへ書き込む。別のライブラリへ
+切り替えるときも `lib:open` にパスを渡す。
