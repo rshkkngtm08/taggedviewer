@@ -136,6 +136,11 @@ export const useLibraryData = () => {
     loadData(false, images.length)
   }, [loadData, images.length])
 
+  /** タグの件数だけ取り直す。進捗中に一覧を捨てないための軽い更新 */
+  const refreshTags = useCallback(async () => {
+    setTags(await ipc.db.getTags())
+  }, [])
+
   /** 現在のモードにタグを足す / 外す。1 つのタグは 1 つのモードだけに入る */
   const toggleTag = useCallback(
     (tagName: string | null) => {
@@ -203,6 +208,7 @@ export const useLibraryData = () => {
     hasMore,
     loadData,
     loadNextPage,
+    refreshTags,
     promptQuery,
     setPromptQuery,
     promptMode,

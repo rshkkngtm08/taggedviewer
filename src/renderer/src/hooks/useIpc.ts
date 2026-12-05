@@ -25,7 +25,11 @@ export interface ScanProgress {
   phase?: ProgressPhase
 }
 
-export const useIpc = (loadData: () => void) => {
+/** 同じフォルダかどうか (区切り文字と大文字小文字の差を無視する) */
+const sameDirectory = (a: string, b: string) =>
+  a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase()
+
+export const useIpc = (loadData: () => void, refreshTags?: () => void) => {
   const [isScanning, setIsScanning] = useState(false)
   const [scanProgress, setScanProgress] = useState<ScanProgress>({
     current: 0,
@@ -45,6 +49,12 @@ export const useIpc = (loadData: () => void) => {
   useEffect(() => {
     loadDataRef.current = loadData
   }, [loadData])
+
+  // 進捗中は一覧を捨てずにタグの件数だけ取り直す
+  const refreshTagsRef = useRef(refreshTags)
+  useEffect(() => {
+    refreshTagsRef.current = refreshTags
+  }, [refreshTags])
 
   const checkForUpdates = useCallback(async () => {
     setUpdateStatus((s) => ({ ...s, checking: true }))
@@ -91,11 +101,12 @@ export const useIpc = (loadData: () => void) => {
         setScanProgress({ total: data.total, current: data.current, phase })
         setIsScanning(data.current < data.total)
 
-        // 進行中は2秒間隔、完了時は即時リロード
+        // 進行中は 2 秒間隔でタグの件数だけ更新する。一覧は scan:complete で読み直すので、
+        // 読み込み済みのページや Lightbox / スライドショーの位置を進捗で失わない
         const now = Date.now()
-        if (now - lastReloadRef.current > 2000 || data.current === data.total) {
+        if (now - lastReloadRef.current > 2000) {
           lastReloadRef.current = now
-          loadDataRef.current()
+          refreshTagsRef.current?.()
         }
       }
     )
@@ -157,11 +168,23 @@ export const useIpc = (loadData: () => void) => {
 
   const openFolder = async () => {
     const dir = await ipc.dialog.openDirectory()
-    if (dir) {
-      setIsScanning(true)
+    if (!dir) return
+
+    setIsScanning(true)
+    try {
+      const current = await ipc.library.current()
+      // 未接続、または別のフォルダを選んだときは、そのフォルダをライブラリとして開く。
+      // 開いた状態で別のフォルダを選んでも、今のライブラリへ登録しない
+      if (!current || !sameDirectory(current, dir)) {
+        await ipc.library.open(dir)
+        return
+      }
       await ipc.scan.start(dir)
-      setIsScanning(false)
       loadDataRef.current()
+    } catch (err) {
+      console.error('[useIpc] Failed to open the folder', err)
+    } finally {
+      setIsScanning(false)
     }
   }
 
