@@ -704,6 +704,9 @@ export const getSettings = {
     const libRow = getValue('libraryPath')
     const watchRow = getValue('watchEnabled')
     const qualityRow = getValue('thumbnailQuality')
+    const slideshowIntervalRow = getValue('slideshowInterval')
+    const slideshowLoopRow = getValue('slideshowLoop')
+    const slideshowShuffleRow = getValue('slideshowShuffle')
 
     return {
       threadCount: threadRow ? JSON.parse(threadRow.value) : 2,
@@ -711,6 +714,9 @@ export const getSettings = {
       libraryPath: libRow ? JSON.parse(libRow.value) : undefined,
       watchEnabled: watchRow ? JSON.parse(watchRow.value) : false,
       thumbnailQuality: qualityRow && JSON.parse(qualityRow.value) === 'high' ? 'high' : 'fast',
+      slideshowInterval: slideshowIntervalRow ? JSON.parse(slideshowIntervalRow.value) : 5,
+      slideshowLoop: slideshowLoopRow ? JSON.parse(slideshowLoopRow.value) : true,
+      slideshowShuffle: slideshowShuffleRow ? JSON.parse(slideshowShuffleRow.value) : false,
     }
   },
 }
@@ -725,6 +731,9 @@ export const updateSettings = {
       'libraryPath',
       'watchEnabled',
       'thumbnailQuality',
+      'slideshowInterval',
+      'slideshowLoop',
+      'slideshowShuffle',
     ] as const) {
       if (settings[key] !== undefined) upsert.run(key, JSON.stringify(settings[key]))
     }
