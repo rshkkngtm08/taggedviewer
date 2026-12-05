@@ -72,6 +72,7 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
 | `settings`       | `key`, `value` (JSON 文字列)                                                                           |
 | `tag_groups`     | `id`, `name` (UNIQUE)                                                                                  |
 | `tag_group_tags` | `group_id`, `tag_id`                                                                                   |
+| `smart_folders`  | `id`, `name` (UNIQUE), `filter` (JSON: `{all, any, none}`), `created_at`                               |
 | `image_prompts`  | `image_id` (PK), `prompt`, `negative`, `model`, `seed`, `raw`, `indexed_at`                            |
 
 `image_prompts` の本文は FTS5 の外部コンテンツテーブル `image_prompt_fts` に写す (トリガーで同期)。
@@ -79,9 +80,13 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
 FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す。
 
 - 設定キー: `threadCount`、`language`、`libraryPath`、`watchEnabled`、`thumbnailQuality`
-  (`fast` = OS のサムネイル生成、`high` = sharp。既定は `fast`)
+  (`fast` = OS のサムネイル生成、`high` = sharp。既定は `fast`)、`slideshowInterval`、
+  `slideshowLoop`、`slideshowShuffle`
 - 並び順: `date` (`COALESCE(file_modified_at, scanned_at)`)、`name`、`ext`、`random`
-- タグ絞り込みは AND。選択タグ数と `COUNT(DISTINCT tag_id)` の一致で判定する
+- タグ絞り込みは `{all, any, none}` の条件。`all` はタグごとの `EXISTS`、`any` は `IN`、
+  `none` は `NOT EXISTS` で判定し、すべての条件を AND でつなぐ。旧来の AND 絞り込みは
+  `getImagesByTags` が `all` だけの条件に委譲する。総件数は `COUNT(*) OVER ()` で一覧と同じ
+  クエリから返す
 - 主なインデックス: `idx_images_date` (式インデックス)、`idx_images_file_modified_at`、
   `idx_images_scanned_at`、`idx_images_extension` (`extension, filepath`)、`idx_image_tags_tag_id`、
   `idx_image_tags_composite` (`tag_id, image_id`)、`idx_image_tags_image_id`、`idx_tags_name`
@@ -96,12 +101,12 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 | :----------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ライブラリ   | `lib:open`, `lib:switch`, `lib:getRecent`, `lib:current`, `lib:sync`, `lib:rescan`, `lib:cleanup`                                                                                                                           |
 | スキャン     | `scan:start`, `scan:resume`                                                                                                                                                                                                 |
-| 画像・タグ   | `db:getImages`, `db:getImageCount`, `db:getTags`, `db:getImagesByTags` (一覧と総件数を返す), `db:getTagsForImage`, `db:toggleFavoriteTag`, `db:toggleHiddenTag`, `db:clear`, `db:resetProcessed`, `db:maintenance:fixDates` |
-| タググループ | `db:createTagGroup`, `db:updateTagGroup`, `db:deleteTagGroup`, `db:getTagGroups`                                                                                                                                            |
+| 画像・タグ   | `db:getImages`, `db:getImageCount`, `db:getTags`, `db:getImagesByTags` (AND の一覧と総件数), `db:getImagesByTagFilter` (AND / OR / NOT の条件で一覧と総件数), `db:getTagsForImage`, `db:toggleFavoriteTag`, `db:toggleHiddenTag`, `db:mergeTags`, `db:renameTag`, `db:clear`, `db:resetProcessed`, `db:maintenance:fixDates` |
+| タググループ | `db:createTagGroup`, `db:updateTagGroup`, `db:deleteTagGroup`, `db:getTagGroups`, `db:getSmartFolders`, `db:saveSmartFolder`, `db:deleteSmartFolder`                                                                          |
 | 設定・その他 | `settings:get`, `settings:set`, `dialog:openDirectory`, `shell:showItemInFolder`, `shell:openExternal`, `image:getMetadata`, `app:getVersion`, `app:checkForUpdates`                                                        |
 | 更新         | `app:downloadUpdate`, `app:installUpdate`                                                                                                                                                                                   |
-| 先読み・検索 | `thumbs:prefetch`, `db:searchImagesByPrompt` (一覧と総件数を返す), `prompt:getForImage`, `prompt:index`                                                                                                                     |
-| 一括操作     | `db:addTagsToImages`, `db:removeTagsFromImages`, `images:retag`                                                                                                                                                             |
+| 先読み・検索 | `thumbs:prefetch`, `db:searchImagesByPrompt` (タグ条件を任意で受け取り、一覧と総件数を返す), `prompt:getForImage`, `prompt:index`                                                                                     |
+| 一括操作     | `db:addTagsToImages`, `db:removeTagsFromImages`, `images:retag`, `images:fileOperation` (選択画像のコピー / 移動)                                                                                                    |
 | メイン → UI  | `scan:start`, `scan:progress`, `scan:complete`, `prompt:progress`, `app:update-available`, `app:update-not-available`, `app:download-progress`, `app:update-downloaded`                                                     |
 
 `ondragstart` だけは `ipcRenderer.send` (メイン側は `ipcMain.on`)。

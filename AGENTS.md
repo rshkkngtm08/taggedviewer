@@ -68,6 +68,10 @@ npm run dist        # build + electron-builder (Windows)
   `os.tmpdir()` のライブラリへ接続してから実行)。外部依存 (ONNX モデル・実ファイル・`out/`) は
   モックするか `RUN_INTEGRITY=1` の opt-in に分離し、E2E は実データを触らない。例外は実機・
   外部サービスでしか確認できない事象だけで、理由を「現在の状況と引き継ぎ」に残す
+- **ブランチとマージ**: `main` はいつでもタグを打てる (CI が緑) 状態に保つ。DB スキーマ・IPC
+  チャンネル・依存追加・`CHANGELOG.md` に載る変更は `fix/<topic>` / `feat/<topic>` を切って
+  PR 経由で入れる。typo・docs・CI の 1 行は `main` 直でよい。PR では `TODO.md` の該当項目を
+  `CHANGELOG.md` へ移す。マージは squash で 1 変更 1 コミットに寄せる
 - **IPC**: レンダラーからは `src/renderer/src/lib/ipc.ts` の型付きクライアントを経由する。
   チャンネルを増やすときは `src/main/ipc.ts` と `lib/ipc.ts` の両方に追加する。
   一覧は `docs/architecture.md`。ハンドラ登録は `setupIPC` で 1 回だけ行う
@@ -82,14 +86,15 @@ npm run dist        # build + electron-builder (Windows)
 
 ## 現在の状況と引き継ぎ
 
-最終更新: 2026-12-04
+最終更新: 2026-12-05
 
 - バージョン 0.4.0 (2026-12-03、タグ `v0.4.0`、PR #7 で `main` にマージ済み)。Antigravity から
   `F:\codes\freebuff\taggedviewer` へ移設済み。`origin` と配布先は `rshkkngtm08/taggedviewer`
   (GitHub Releases に `v0.4.0` を公開済み)
 - 動くもの: ライブラリ選択・切替、スキャン (Dirent + 並行 stat)、WD14 タグ付け (UtilityProcess)、
-  タグ AND 検索、タググループ、お気に入り・非表示、Lightbox、スライドショー、自動同期
-  (chokidar)、手動同期・再構築、PNG メタデータ表示、更新通知、i18n (ja/en)
+  タグ検索 (AND / OR / NOT)、タグ管理 (統合・改名)、スマートフォルダ、タググループ、
+  お気に入り・非表示、Lightbox、スライドショー、複数選択と一括操作 (タグ・コピー / 移動)、
+  自動同期 (chokidar)、手動同期・再構築、PNG メタデータ検索、更新通知、i18n (ja/en)
 - 起動高速化 Phase 1〜3 は実装済み (`docs/performance.md`)。実測値も同書に記録済み
   (実データ 7,433 枚でアプリ起動 → 最初のサムネイル 809 ms、10,000 タグで起動 → タグ 347 ms)
 - DB テスト (`tests/db*.test.ts`) は `npm run test:unit` と CI の対象。各テストは
@@ -103,9 +108,14 @@ npm run dist        # build + electron-builder (Windows)
   未確認。本番ビルドでは main / worker の詳細ログを止める (`TAGGEDVIEWER_DEBUG=1` で有効)
 - 性能の計測基盤は `bench/`、実測値と分析は `docs/performance.md`。DB・スキャンは 10,000 枚で
   十分速く、タグ生成は DML の ConvNeXt v2 が最速 (401〜430 ms/枚、代替モデル・CPU スレッド調整に
-  伸びしろなし)。**性能の持ち越しはない**ので、次の一手は `TODO.md` の D〜F
+  伸びしろなし)。**性能の持ち越しはない**ので、次の一手は `TODO.md`。Electron → ネイティブ化は
+  見送り (シェル由来は 0.3〜0.4 秒だけで、支配的は画像デコード)
 - 0.4.0 のあと (未リリース): サムネイル先読み + キャッシュ上限 512 MB、プロンプト全文検索
-  (FTS5)、複数選択と一括操作。次は `TODO.md` の D (タグ統合・NOT/OR・スマートフォルダ)
+  (FTS5、タグ絞り込みとの併用を含む)、複数選択と一括操作、タグ管理 (統合・改名・
+  AND/OR/NOT・スマートフォルダ)、スライドショー UI の改善 (位置表示・先読み・設定の保持)。
+  次は `TODO.md` の配布 (F) とエクスポート / インポート、E2E の CI 化
+- 見送り / 後回し: WD14 タグの日本語表示は見送り (辞書の同梱とメンテの手間に見合わない)。
+  E (重複・類似画像) は後回し (現状求められていない)
 - E2E は 3 本 (画像読込・手動同期・お気に入り) が約 6 秒で通る。実データは触らない。
   DB・スキャンを変更したら `npm run test:unit` と E2E の両方を確認する
 - 触るときの注意: ライブラリ DB はユーザーデータ。`clear` / `rescan` 系の破壊範囲を確認する。
