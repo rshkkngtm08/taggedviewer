@@ -275,9 +275,16 @@ export function setupIPC(win: BrowserWindow) {
 
   ipcMain.handle(
     'db:getImages',
-    async (_, limit?: number, offset?: number, sortBy?: string, order?: 'asc' | 'desc') => {
+    async (
+      _,
+      limit?: number,
+      offset?: number,
+      sortBy?: string,
+      order?: 'asc' | 'desc',
+      seed?: number
+    ) => {
       if (!dbManager.isOpen()) return []
-      return await getAllImages.all(limit, offset, sortBy, order)
+      return await getAllImages.all(limit, offset, sortBy, order, seed)
     }
   )
 
@@ -300,11 +307,12 @@ export function setupIPC(win: BrowserWindow) {
       limit?: number,
       offset?: number,
       sortBy?: string,
-      order?: 'asc' | 'desc'
+      order?: 'asc' | 'desc',
+      seed?: number
     ) => {
       if (!dbManager.isOpen()) return []
       const { getImagesByTags } = await import('./db')
-      return await getImagesByTags.get({ tagNames, limit, offset, sortBy, order })
+      return await getImagesByTags.get({ tagNames, limit, offset, sortBy, order, seed })
     }
   )
 
@@ -322,9 +330,17 @@ export function setupIPC(win: BrowserWindow) {
 
   ipcMain.handle(
     'db:searchImagesByPrompt',
-    async (_, query: string, limit, offset, sortBy, order, filter?) => {
+    async (_, query: string, limit, offset, sortBy, order, filter?, seed?: number) => {
       if (!dbManager.isOpen()) return { images: [], total: 0 }
-      return await searchImagesByPrompt.get({ query, filter, limit, offset, sortBy, order })
+      return await searchImagesByPrompt.get({
+        query,
+        filter,
+        limit,
+        offset,
+        sortBy,
+        order,
+        seed,
+      })
     }
   )
 
@@ -416,10 +432,18 @@ export function setupIPC(win: BrowserWindow) {
 
   ipcMain.handle(
     'db:getImagesByTagFilter',
-    async (_, filter, limit?: number, offset?: number, sortBy?: string, order?: 'asc' | 'desc') => {
+    async (
+      _,
+      filter,
+      limit?: number,
+      offset?: number,
+      sortBy?: string,
+      order?: 'asc' | 'desc',
+      seed?: number
+    ) => {
       if (!dbManager.isOpen()) return { images: [], total: 0 }
       const { getImagesByTagFilter } = await import('./db')
-      return await getImagesByTagFilter.get({ filter, limit, offset, sortBy, order })
+      return await getImagesByTagFilter.get({ filter, limit, offset, sortBy, order, seed })
     }
   )
 

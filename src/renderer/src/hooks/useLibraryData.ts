@@ -26,6 +26,8 @@ export const useLibraryData = () => {
   const [tagSort, setTagSort] = useState<'name' | 'count'>('count')
   const [tagSearchTerm, setTagSearchTerm] = useState('')
   const [hasMore, setHasMore] = useState(true)
+  // ランダム順はページごとに引き直すと重複するので、同じシードで並びを固定する
+  const [randomSeed, setRandomSeed] = useState(() => Math.floor(Math.random() * 2 ** 31))
 
   // プロンプト検索。入力のたびに FTS を叩かないよう 250ms 待つ
   const [promptQuery, setPromptQuery] = useState('')
@@ -42,6 +44,11 @@ export const useLibraryData = () => {
     return () => clearTimeout(timer)
   }, [promptQuery])
 
+  // ランダム順を選び直したら並びも引き直す
+  useEffect(() => {
+    if (sortKey === 'random') setRandomSeed(Math.floor(Math.random() * 2 ** 31))
+  }, [sortKey])
+
   const promptMode = debouncedPrompt.length >= PROMPT_SEARCH_MIN_LENGTH
   const filtered = hasTagFilter(tagFilter)
 
@@ -50,37 +57,53 @@ export const useLibraryData = () => {
       if (loadingRef.current && !isInitial) return
       loadingRef.current = true
 
+      // ランダム順だけシードを渡す。他の並びはキーで決まるので引数を増やさない
+      const fetchPrompt = (limit: number, offset: number) =>
+        sortKey === 'random'
+          ? ipc.db.searchImagesByPrompt(
+              debouncedPrompt,
+              limit,
+              offset,
+              sortKey,
+              sortOrder,
+              tagFilter,
+              randomSeed
+            )
+          : ipc.db.searchImagesByPrompt(
+              debouncedPrompt,
+              limit,
+              offset,
+              sortKey,
+              sortOrder,
+              tagFilter
+            )
+      const fetchByFilter = (limit: number, offset: number) =>
+        sortKey === 'random'
+          ? ipc.db.getImagesByTagFilter(tagFilter, limit, offset, sortKey, sortOrder, randomSeed)
+          : ipc.db.getImagesByTagFilter(tagFilter, limit, offset, sortKey, sortOrder)
+      const fetchImages = (limit: number, offset: number) =>
+        sortKey === 'random'
+          ? ipc.db.getImages(limit, offset, sortKey, sortOrder, randomSeed)
+          : ipc.db.getImages(limit, offset, sortKey, sortOrder)
+
       try {
         const offset = offsetOverride ?? 0
 
         if (isInitial) {
           if (promptMode) {
             // プロンプト検索中も、選択中のタグ条件 (AND / OR / NOT) で絞る
-            const page = await ipc.db.searchImagesByPrompt(
-              debouncedPrompt,
-              PAGE_SIZE,
-              offset,
-              sortKey,
-              sortOrder,
-              tagFilter
-            )
+            const page = await fetchPrompt(PAGE_SIZE, offset)
             setImages(page.images)
             setPromptTotal(page.total)
             setHasMore(page.images.length < page.total)
           } else if (filtered) {
             // 一覧と総件数は同じクエリから返る (件数用の 2 往復目をなくす)
-            const page = await ipc.db.getImagesByTagFilter(
-              tagFilter,
-              PAGE_SIZE,
-              offset,
-              sortKey,
-              sortOrder
-            )
+            const page = await fetchByFilter(PAGE_SIZE, offset)
             setImages(page.images)
             setPromptTotal(0)
             setHasMore(page.images.length < page.total)
           } else {
-            const imgs = await ipc.db.getImages(PAGE_SIZE, offset, sortKey, sortOrder)
+            const imgs = await fetchImages(PAGE_SIZE, offset)
             setImages(imgs)
             setPromptTotal(0)
             setHasMore(imgs.length < (await ipc.db.getImageCount()))
@@ -90,29 +113,14 @@ export const useLibraryData = () => {
           setTags(await ipc.db.getTags())
         } else {
           if (promptMode) {
-            const page = await ipc.db.searchImagesByPrompt(
-              debouncedPrompt,
-              PAGE_SIZE,
-              offset,
-              sortKey,
-              sortOrder,
-              tagFilter
-            )
+            const page = await fetchPrompt(PAGE_SIZE, offset)
             setImages((prev) => [...prev, ...page.images])
             setPromptTotal(page.total)
             setHasMore(page.images.length === PAGE_SIZE)
           } else {
             const imgs = filtered
-              ? (
-                  await ipc.db.getImagesByTagFilter(
-                    tagFilter,
-                    PAGE_SIZE,
-                    offset,
-                    sortKey,
-                    sortOrder
-                  )
-                ).images
-              : await ipc.db.getImages(PAGE_SIZE, offset, sortKey, sortOrder)
+              ? (await fetchByFilter(PAGE_SIZE, offset)).images
+              : await fetchImages(PAGE_SIZE, offset)
 
             setImages((prev) => [...prev, ...imgs])
             setHasMore(imgs.length === PAGE_SIZE)
@@ -122,7 +130,7 @@ export const useLibraryData = () => {
         loadingRef.current = false
       }
     },
-    [tagFilter, filtered, sortKey, sortOrder, promptMode, debouncedPrompt]
+    [tagFilter, filtered, sortKey, sortOrder, promptMode, debouncedPrompt, randomSeed]
   )
 
   // フィルタやソートが変わったら先頭から読み直す

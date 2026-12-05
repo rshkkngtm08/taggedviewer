@@ -45,8 +45,8 @@ export const ipc = {
     resume: () => invoke<unknown>('scan:resume'),
   },
   db: {
-    getImages: (limit: number, offset: number, sortBy: string, order: string) =>
-      invoke<Image[]>('db:getImages', limit, offset, sortBy, order),
+    getImages: (limit: number, offset: number, sortBy: string, order: string, seed?: number) =>
+      invoke<Image[]>('db:getImages', limit, offset, sortBy, order, seed),
     getImageCount: () => invoke<number>('db:getImageCount'),
     getTags: () => invoke<Tag[]>('db:getTags'),
     getImagesByTags: (
@@ -54,7 +54,8 @@ export const ipc = {
       limit: number,
       offset: number,
       sortBy: string,
-      order: string
+      order: string,
+      seed?: number
     ) =>
       invoke<{ images: Image[]; total: number }>(
         'db:getImagesByTags',
@@ -62,14 +63,16 @@ export const ipc = {
         limit,
         offset,
         sortBy,
-        order
+        order,
+        seed
       ),
     getImagesByTagFilter: (
       filter: TagFilter,
       limit: number,
       offset: number,
       sortBy: string,
-      order: string
+      order: string,
+      seed?: number
     ) =>
       invoke<{ images: Image[]; total: number }>(
         'db:getImagesByTagFilter',
@@ -77,7 +80,8 @@ export const ipc = {
         limit,
         offset,
         sortBy,
-        order
+        order,
+        seed
       ),
     searchImagesByPrompt: (
       query: string,
@@ -85,7 +89,8 @@ export const ipc = {
       offset: number,
       sortBy: string,
       order: string,
-      filter: TagFilter
+      filter: TagFilter,
+      seed?: number
     ) =>
       invoke<{ images: Image[]; total: number }>(
         'db:searchImagesByPrompt',
@@ -94,7 +99,8 @@ export const ipc = {
         offset,
         sortBy,
         order,
-        filter
+        filter,
+        seed
       ),
     mergeTags: (sourceId: number, targetId: number) =>
       invoke<{ merged: boolean; moved: number }>('db:mergeTags', sourceId, targetId),

@@ -7,7 +7,38 @@ import type { PromptFields } from '../prompt-metadata'
 
 const db = () => dbManager.db
 
-export const getOrderByClause = (sortBy: string = 'date', order: 'asc' | 'desc' = 'desc') => {
+// ランダム順はページごとに引き直すと重複・欠落するので、シードごとに一度だけ
+// 一時テーブルへ順位を作り、ページをまたいでも同じ並びになるようにする
+let randomOrderKey: string | null = null
+
+const ensureRandomOrder = (seed: number) => {
+  const database = db()
+  const key = `${dbManager.getCurrentLibraryPath() ?? ''}::${seed}`
+  if (randomOrderKey === key) {
+    const cached = prepare(database, 'SELECT COUNT(*) as count FROM random_order').get() as {
+      count: number
+    }
+    const images = prepare(database, 'SELECT COUNT(*) as count FROM images').get() as {
+      count: number
+    }
+    if (cached.count === images.count) return
+  }
+
+  database.exec(
+    'CREATE TEMP TABLE IF NOT EXISTS random_order (id INTEGER PRIMARY KEY, rank INTEGER)'
+  )
+  database.exec('DELETE FROM random_order')
+  database.exec(
+    'INSERT INTO random_order (id, rank) SELECT id, ROW_NUMBER() OVER (ORDER BY RANDOM()) FROM images'
+  )
+  randomOrderKey = key
+}
+
+export const getOrderByClause = (
+  sortBy: string = 'date',
+  order: 'asc' | 'desc' = 'desc',
+  seed?: number
+) => {
   const dir = order === 'asc' ? 'ASC' : 'DESC'
   switch (sortBy) {
     case 'name':
@@ -15,8 +46,11 @@ export const getOrderByClause = (sortBy: string = 'date', order: 'asc' | 'desc' 
     case 'ext':
       // extension は生成列。idx_images_extension (extension, filepath) がそのまま効く
       return `ORDER BY i.extension ${dir}, i.filepath ${dir}`
-    case 'random':
-      return 'ORDER BY RANDOM()'
+    case 'random': {
+      ensureRandomOrder(Number.isFinite(seed) ? Math.trunc(seed as number) : 1)
+      // 未登録の画像 (後から追加されたもの) は最後に回す
+      return 'ORDER BY COALESCE((SELECT rank FROM random_order r WHERE r.id = i.id), 2147483647) ASC, i.id ASC'
+    }
     case 'date':
     default:
       return `ORDER BY COALESCE(i.file_modified_at, i.scanned_at) ${dir}`
@@ -104,11 +138,12 @@ export const getAllImages = {
     limit: number = 100,
     offset: number = 0,
     sortBy: string = 'date',
-    order: 'asc' | 'desc' = 'desc'
+    order: 'asc' | 'desc' = 'desc',
+    seed?: number
   ) => {
     const sql = `
       SELECT * FROM images i
-      ${getOrderByClause(sortBy, order)}
+      ${getOrderByClause(sortBy, order, seed)}
       LIMIT ? OFFSET ?
     `
     return prepare(db(), sql).all(limit, offset) as Image[]
@@ -429,6 +464,8 @@ export const getImagesByTagFilter = {
     offset?: number
     sortBy?: string
     order?: 'asc' | 'desc'
+    /** ランダム順の並びを固定するシード */
+    seed?: number
   }): Promise<{ images: Image[]; total: number }> => {
     const filter = normalizeTagFilter(pt.filter)
     const { sql: filterSql, params } = buildTagFilterSql(filter)
@@ -438,7 +475,7 @@ export const getImagesByTagFilter = {
     const sql = `
       SELECT i.*, COUNT(*) OVER () as total FROM images i
       ${where}
-      ${getOrderByClause(pt.sortBy, pt.order)}
+      ${getOrderByClause(pt.sortBy, pt.order, pt.seed)}
       LIMIT ? OFFSET ?
     `
     const rows = prepare(db(), sql).all(...params, pt.limit || 100, pt.offset || 0) as (Image & {
@@ -456,6 +493,7 @@ export const getImagesByTags = {
     offset?: number
     sortBy?: string
     order?: 'asc' | 'desc'
+    seed?: number
   }): Promise<{ images: Image[]; total: number }> => {
     if (!pt.tagNames || pt.tagNames.length === 0) return { images: [], total: 0 }
     return getImagesByTagFilter.get({
@@ -464,6 +502,7 @@ export const getImagesByTags = {
       offset: pt.offset,
       sortBy: pt.sortBy,
       order: pt.order,
+      seed: pt.seed,
     })
   },
 }
@@ -652,6 +691,7 @@ export const searchImagesByPrompt = {
     offset?: number
     sortBy?: string
     order?: 'asc' | 'desc'
+    seed?: number
   }): Promise<{ images: Image[]; total: number }> => {
     const match = buildFtsQuery(pt.query)
     if (!match) return { images: [], total: 0 }
@@ -665,7 +705,7 @@ export const searchImagesByPrompt = {
       JOIN image_prompt_fts ON image_prompt_fts.rowid = i.id
       WHERE image_prompt_fts MATCH ?
       ${filterSql}
-      ${getOrderByClause(pt.sortBy, pt.order)}
+      ${getOrderByClause(pt.sortBy, pt.order, pt.seed)}
       LIMIT ? OFFSET ?
     `
 

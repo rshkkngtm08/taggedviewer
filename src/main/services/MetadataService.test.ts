@@ -61,6 +61,42 @@ describe('MetadataService', () => {
     expect(result?.text.parameters).toBe('manual prompt')
   })
 
+  it('returns dimensions, format and size from sharp and stat', async () => {
+    vi.mocked(sharp).mockReturnValue({
+      metadata: vi.fn().mockResolvedValue({
+        format: 'png',
+        width: 640,
+        height: 480,
+        text: {},
+      }),
+    } as any)
+    vi.spyOn(fs, 'statSync').mockReturnValue({ size: 2048 } as any)
+
+    const result = await getImageMetadata('test.png')
+
+    expect(result).not.toBeNull()
+    expect(result?.width).toBe(640)
+    expect(result?.height).toBe(480)
+    expect(result?.format).toBe('png')
+    expect(result?.size).toBe(2048)
+  })
+
+  it('still returns the image even when it has no prompt text', async () => {
+    vi.mocked(sharp).mockReturnValue({
+      metadata: vi.fn().mockResolvedValue({ format: 'jpeg', width: 100, height: 50 }),
+    } as any)
+
+    const result = await getImageMetadata('plain.jpg')
+
+    expect(result).toEqual({
+      text: {},
+      width: 100,
+      height: 50,
+      format: 'jpeg',
+      size: undefined,
+    })
+  })
+
   it('should fallback to string scan if no chunks found', async () => {
     vi.mocked(sharp).mockReturnValue({
       metadata: vi.fn().mockResolvedValue({
