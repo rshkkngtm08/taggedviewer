@@ -37,7 +37,6 @@ import dbManager, {
   addTagsToImages,
   removeTagsFromImages,
   resetProcessedImages,
-  backfillFileDates,
   createTagGroup,
   updateTagGroup,
 } from './db'
@@ -207,24 +206,6 @@ export function setupIPC(win: BrowserWindow) {
     }
   })
 
-  ipcMain.handle('lib:switch', async (_, libPath: string) => {
-    try {
-      await stopBackgroundTasks()
-      dbManager.connect(libPath)
-      globalSettings.addRecentLibrary(libPath)
-      checkAutoSync(libPath)
-      currentWindow.reload()
-      return true
-    } catch (e) {
-      console.error('Failed to switch library', e)
-      return false
-    }
-  })
-
-  ipcMain.handle('lib:getRecent', async () => {
-    return globalSettings.recentLibraries
-  })
-
   ipcMain.handle('lib:current', async () => {
     return dbManager.getCurrentLibraryPath()
   })
@@ -232,12 +213,6 @@ export function setupIPC(win: BrowserWindow) {
   // --- Existing handlers (wrapped safely) ---
 
   // We need to special case handlers that don't need DB or are "safe"
-
-  ipcMain.handle('db:resetProcessed', async () => {
-    if (!dbManager.isOpen()) return false
-    await resetProcessed.run()
-    return true
-  })
 
   ipcMain.handle('dialog:openDirectory', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(currentWindow, {
@@ -301,23 +276,6 @@ export function setupIPC(win: BrowserWindow) {
     if (!dbManager.isOpen()) return []
     return await getAllTags.all()
   })
-
-  ipcMain.handle(
-    'db:getImagesByTags',
-    async (
-      _,
-      tagNames: string[],
-      limit?: number,
-      offset?: number,
-      sortBy?: string,
-      order?: 'asc' | 'desc',
-      seed?: number
-    ) => {
-      if (!dbManager.isOpen()) return []
-      const { getImagesByTags } = await import('./db')
-      return await getImagesByTags.get({ tagNames, limit, offset, sortBy, order, seed })
-    }
-  )
 
   // 表示範囲の先を温める。登録済みのパスだけを受け付ける
   ipcMain.handle('thumbs:prefetch', async (_, filePaths: unknown) => {
@@ -571,11 +529,6 @@ export function setupIPC(win: BrowserWindow) {
     return res
   })
 
-  ipcMain.handle('lib:cleanup', async () => {
-    if (!dbManager.isOpen()) return { added: 0, removed: 0 }
-    return await syncLibrary.run(currentWindow, { skipScan: true, skipCleanup: false })
-  })
-
   ipcMain.handle('app:getVersion', () => {
     return app.getVersion()
   })
@@ -651,14 +604,6 @@ export function setupIPC(win: BrowserWindow) {
     // ダウンロード済みの更新を適用して再起動する
     autoUpdater.quitAndInstall()
     return true
-  })
-
-  ipcMain.handle('db:maintenance:fixDates', async () => {
-    if (!dbManager.isOpen()) return { count: 0 }
-    console.log('[IPC] Starting date backfill...')
-    const result = await backfillFileDates.run()
-    console.log(`[IPC] Date backfill completed: ${result.count} updated.`)
-    return result
   })
 
   // Tag Groups

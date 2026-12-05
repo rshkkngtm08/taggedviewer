@@ -105,9 +105,9 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 
 | 分類         | チャンネル                                                                                                                                                                                                                  |
 | :----------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ライブラリ   | `lib:open`, `lib:switch`, `lib:getRecent`, `lib:current`, `lib:sync`, `lib:rescan`, `lib:cleanup`                                                                                                                           |
+| ライブラリ   | `lib:open`, `lib:current`, `lib:sync`, `lib:rescan`                                                                                                                                                                        |
 | スキャン     | `scan:start`, `scan:resume`                                                                                                                                                                                                 |
-| 画像・タグ   | `db:getImages` (一覧と総件数), `db:getImageCount`, `db:getTags`, `db:getImagesByTags` (AND の一覧と総件数), `db:getImagesByTagFilter` (AND / OR / NOT の条件で一覧と総件数), `db:getTagsForImage`, `db:toggleFavoriteTag`, `db:toggleHiddenTag`, `db:mergeTags`, `db:renameTag`, `db:clear`, `db:resetProcessed`, `db:maintenance:fixDates` |
+| 画像・タグ   | `db:getImages` (一覧と総件数), `db:getImageCount`, `db:getTags`, `db:getImagesByTagFilter` (AND / OR / NOT の条件で一覧と総件数), `db:getTagsForImage`, `db:toggleFavoriteTag`, `db:toggleHiddenTag`, `db:mergeTags`, `db:renameTag`, `db:clear` |
 | タググループ | `db:createTagGroup`, `db:updateTagGroup`, `db:deleteTagGroup`, `db:getTagGroups`, `db:getSmartFolders`, `db:saveSmartFolder`, `db:deleteSmartFolder`                                                                          |
 | 設定・その他 | `settings:get`, `settings:set`, `dialog:openDirectory`, `shell:showItemInFolder`, `shell:openExternal`, `image:getMetadata`, `app:getVersion`, `app:checkForUpdates`                                                        |
 | 更新         | `app:downloadUpdate`, `app:installUpdate`                                                                                                                                                                                   |
@@ -168,7 +168,8 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
   詳細パネルを開いたときに `prompt:getForImage` で索引済みプロンプトを取り、
   「同じプロンプトで探す」を出す
 - プロンプト検索は `PromptSearchBar`。2 文字以上で 250ms のデバウンス後に FTS を引く
-  (`useLibraryData` の `promptMode`)。タグ絞り込みとは併用せず、検索中はタグ条件を無視する
+  (`useLibraryData` の `promptMode`)。タグ条件 (AND / OR / NOT) が付いていれば、
+  プロンプト検索の結果も同じ条件で絞る
 - 複数選択は `lib/selection.ts` (Ctrl でトグル、Shift で範囲)。選択は画像 ID で持ち、
   絞り込みが変わったら解除する。`SelectionBar` が一括タグ追加・削除・未タグに戻すを出す。
   `Ctrl/Cmd+A` は**読み込み済み**の画像だけを選ぶ (数千枚を誤って一括操作しないため)。

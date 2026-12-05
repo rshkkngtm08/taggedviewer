@@ -71,6 +71,14 @@
 
 ### 改善
 
+- 未使用の IPC を削除した (`lib:switch`, `lib:getRecent`, `lib:cleanup`, `db:resetProcessed`,
+  `db:getImagesByTags`, `db:maintenance:fixDates`)。ライブラリの切替は `lib:open` にパスを渡す
+- CI とリリース CI の依存インストールを `npm ci` に変え、lint / typecheck の二重実行をやめた。
+  ロックファイルとのズレを検出できる
+- `package.json` の説明・author・license・engines を実態に合わせた
+- 実行されない `it.skip` を `integrity.test.ts` から削除した
+- docs と README を現行の実装に合わせた (タグの AND / OR / NOT、プロンプト検索との併用、
+  LIKE の `ESCAPE '!'`、サムネイルのキー、OS のサムネイル生成)
 - プロンプト検索とタグ絞り込みを併用できるようにした。検索中も選択中のタグを条件に加え、
   プロンプトの語とタグの両方を満たす画像だけを返す (複数タグは AND)。件数表示も絞り込み後の
   値になる
