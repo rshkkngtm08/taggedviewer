@@ -99,7 +99,10 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 
 ## IPC
 
-ハンドラは `src/main/ipc.ts`。UI 側は `src/renderer/src/lib/ipc.ts` の型付きクライアント経由で
+ハンドラは `src/main/ipc/*` (`library` / `images` / `tags` / `prompts` / `settings` /
+`app`)。`src/main/ipc.ts` は初期化と共通処理 (`stopBackgroundTasks` / `checkAutoSync` /
+`schedulePromptIndex`) を持ち、`IpcContext` を各モジュールへ渡す。UI 側は
+`src/renderer/src/lib/ipc.ts` の型付きクライアント経由で
 呼び、`useIpc.ts` がイベント購読とスキャン状態を持つ。ハンドラ登録は最初のウィンドウで
 1 回だけ行い、以降は `currentWindow` を差し替える。
 

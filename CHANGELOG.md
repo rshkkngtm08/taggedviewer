@@ -71,6 +71,9 @@
 
 ### 改善
 
+- `ipc.ts` (656 行) を `src/main/ipc/` のドメイン別ハンドラ (`library` / `images` / tags /
+  prompts / settings / app) に分割した。共有するウィンドウ・後片付け・自動同期は
+  `IpcContext` で渡し、ハンドラの挙動は変えていない
 - 未使用の IPC を削除した (`lib:switch`, `lib:getRecent`, `lib:cleanup`, `db:resetProcessed`,
   `db:getImagesByTags`, `db:maintenance:fixDates`)。ライブラリの切替は `lib:open` にパスを渡す
 - CI とリリース CI の依存インストールを `npm ci` に変え、lint / typecheck の二重実行をやめた。
