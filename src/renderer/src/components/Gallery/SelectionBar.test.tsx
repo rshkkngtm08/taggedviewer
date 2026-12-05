@@ -16,6 +16,8 @@ const setup = () => {
     onAddTag: vi.fn(async () => {}),
     onRemoveTag: vi.fn(async () => {}),
     onRetag: vi.fn(async () => {}),
+    onCopy: vi.fn(async () => {}),
+    onMove: vi.fn(async () => {}),
   }
   render(<SelectionBar {...props} />)
   return props
@@ -102,6 +104,16 @@ describe('SelectionBar', () => {
 
     finish()
     await waitFor(() => expect(tagInput()).not.toBeDisabled())
+  })
+
+  it('コピー / 移動はそれぞれの処理を呼ぶ', async () => {
+    const props = setup()
+
+    fireEvent.click(screen.getByRole('button', { name: 'selection.copy' }))
+    await waitFor(() => expect(props.onCopy).toHaveBeenCalledTimes(1))
+
+    fireEvent.click(screen.getByRole('button', { name: 'selection.move' }))
+    await waitFor(() => expect(props.onMove).toHaveBeenCalledTimes(1))
   })
 
   it('解除ボタンは onClear を呼ぶ', () => {

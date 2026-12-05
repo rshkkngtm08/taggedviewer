@@ -21,6 +21,7 @@ import { SortControl } from './components/Gallery/SortControl'
 import { PromptSearchBar } from './components/Gallery/PromptSearchBar'
 import { SelectionBar } from './components/Gallery/SelectionBar'
 import { rangeSelection, toggleSelection } from './lib/selection'
+import { isTypingTarget } from './lib/keyboard'
 import { replaceTagInFilter } from './lib/tagFilter'
 import { UpdateNotification } from './components/UpdateNotification/UpdateNotification'
 
@@ -286,6 +287,44 @@ function App(): JSX.Element {
     setSelectedIds([])
   }
 
+  // 選択画像をフォルダへコピー / 移動する。移動は確認してからファイルを消す
+  const fileOperation = async (mode: 'copy' | 'move') => {
+    if (selectedIds.length === 0) return
+    const targetDir = await ipc.dialog.openDirectory()
+    if (!targetDir) return
+
+    if (
+      mode === 'move' &&
+      !confirm(t('selection.moveConfirm', { count: selectedIds.length, dir: targetDir }))
+    ) {
+      return
+    }
+
+    const result = await ipc.images.fileOperation(selectedIds, targetDir, mode)
+    setSelectedIds([])
+    // ライブラリの中へコピー / 移動した場合は新しいファイルとして登録する
+    await ipc.library.sync()
+    await loadData(true, 0)
+    if (result.failed > 0) {
+      alert(t('selection.failed', { count: result.failed }))
+    }
+  }
+
+  // 一覧全体を選択 (Ctrl / Cmd + A)。入力中とビューア表示中は反応しない
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'a') return
+      if (isTypingTarget(document.activeElement)) return
+      if (selectedImageIndex !== null || slideshowStartIndex !== null) return
+      if (images.length === 0) return
+      event.preventDefault()
+      setSelectedIds(images.map((image) => image.id))
+      setSelectionAnchor(0)
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [images, selectedImageIndex, slideshowStartIndex])
+
   const handlePrev = useCallback(() => {
     setSelectedImageIndex((prev) => {
       if (prev === null) return null
@@ -414,6 +453,8 @@ function App(): JSX.Element {
               onAddTag={addTagToSelection}
               onRemoveTag={removeTagFromSelection}
               onRetag={retagSelection}
+              onCopy={() => fileOperation('copy')}
+              onMove={() => fileOperation('move')}
             />
           )}
 

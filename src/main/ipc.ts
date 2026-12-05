@@ -23,6 +23,8 @@ import dbManager, {
   toggleHiddenTag,
   toggleFavoriteTag,
   getTagsForImage,
+  getImagePathsByIds,
+  deleteImagesBulkByPaths,
   getSettings,
   updateSettings,
   deleteTagGroup,
@@ -41,6 +43,7 @@ import dbManager, {
 import { processQueue, setTargetThreads, stopQueue } from './services/QueueService'
 import { setThumbnailQuality } from './thumbnail-os'
 import { warmThumbnailFiles } from './thumbnail-pipeline'
+import { operateOnFiles } from './file-ops'
 import { runPromptIndex, stopPromptIndex } from './prompt-index-runner'
 import { globalSettings } from './GlobalSettings'
 import { watcherService } from './services/WatcherService'
@@ -328,6 +331,31 @@ export function setupIPC(win: BrowserWindow) {
     if (!dbManager.isOpen()) return 0
     return await removeTagsFromImages.run({ imageIds, tagNames })
   })
+
+  ipcMain.handle(
+    'images:fileOperation',
+    async (_, pt: { imageIds?: number[]; targetDir?: string; mode?: 'copy' | 'move' }) => {
+      const empty = {
+        copied: 0,
+        moved: 0,
+        failed: 0,
+        movedFrom: [] as string[],
+        errors: [] as string[],
+      }
+      if (!dbManager.isOpen() || !pt?.targetDir || !Array.isArray(pt.imageIds)) return empty
+
+      const mode = pt.mode === 'move' ? 'move' : 'copy'
+      const paths = await getImagePathsByIds.get(pt.imageIds)
+      if (paths.length === 0) return empty
+
+      const outcome = await operateOnFiles(paths, pt.targetDir, mode)
+      // 移動した画像はライブラリの外へ出るので、DB からも外す
+      if (mode === 'move' && outcome.movedFrom.length > 0) {
+        await deleteImagesBulkByPaths.run(outcome.movedFrom)
+      }
+      return outcome
+    }
+  )
 
   ipcMain.handle('images:retag', async (_, imageIds: number[]) => {
     if (!dbManager.isOpen()) return 0

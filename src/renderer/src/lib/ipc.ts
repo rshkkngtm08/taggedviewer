@@ -125,6 +125,15 @@ export const ipc = {
   images: {
     /** 選択した画像を未タグに戻してタグ付けキューへ戻す */
     retag: (imageIds: number[]) => invoke<number>('images:retag', imageIds),
+    /** 選択した画像をフォルダへコピー / 移動する */
+    fileOperation: (imageIds: number[], targetDir: string, mode: 'copy' | 'move') =>
+      invoke<{
+        copied: number
+        moved: number
+        failed: number
+        movedFrom: string[]
+        errors: string[]
+      }>('images:fileOperation', { imageIds, targetDir, mode }),
   },
   dialog: {
     openDirectory: () => invoke<string | null>('dialog:openDirectory'),
