@@ -62,9 +62,11 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
 `synchronous=NORMAL`、`temp_store=MEMORY`、64MB キャッシュを設定する。
 
 - `db/schema.ts`: スキーマ作成と旧 DB の不足列補完
-- `db/queries.ts`: クエリ。接続インスタンスごとに `prepare` をキャッシュする
-  (`db/statements.ts`)。タグ一覧は件数集計が重いのでメモリにキャッシュし、
-  書き込み時に `invalidateTagsCache()` で捨てる
+- `db/queries/*`: クエリをドメイン別に分ける (`library` / `tags` / `prompts` /
+  `settings` / `tag-groups` / `smart-folders` / `maintenance` / `order` /
+  `tag-filter` / `image-page`)。`db/queries.ts` は再 export だけのバレル。接続
+  インスタンスごとに `prepare` をキャッシュする (`db/statements.ts`)。タグ一覧は件数
+  集計が重いのでメモリにキャッシュし、書き込み時に `invalidateTagsCache()` で捨てる
 - `db/sync.ts`: スキャン結果の登録 (`addFilesInBatches`) と `syncLibrary`
 
 | テーブル         | 列                                                                                                     |
