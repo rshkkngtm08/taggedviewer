@@ -51,6 +51,7 @@
 - `global-settings.json` は tmp → rename で書き、壊れていても既定値で起動する
 - `image:getMetadata` とドラッグ開始は、開いているライブラリの登録済み画像だけを受け付ける
 - 未使用の `images.hash` 列を削除（既存のライブラリには残るが無害）
+- E2E のライブラリ切替が、削除した `lib:switch` を呼んでいたのを `lib:open` に直した
 
 ### 追加
 
@@ -71,6 +72,10 @@
 
 ### 改善
 
+- `db/queries.ts` (1,051 行) をドメイン別モジュール (`db/queries/` の library / tags /
+  prompts / settings / tag-groups / smart-folders / maintenance / order / tag-filter /
+  image-page) に分割した。`queries.ts` は再 export だけになり、呼び出し側は変えていない。
+  DB 行の `as any` も明示的な型に置き換えた
 - 未使用の IPC を削除した (`lib:switch`, `lib:getRecent`, `lib:cleanup`, `db:resetProcessed`,
   `db:getImagesByTags`, `db:maintenance:fixDates`)。ライブラリの切替は `lib:open` にパスを渡す
 - CI とリリース CI の依存インストールを `npm ci` に変え、lint / typecheck の二重実行をやめた。

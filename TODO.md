@@ -20,8 +20,10 @@
 - [ ] **`tsconfig.json` の `include` が `src` のみ**: `tests/` と `bench/` は型チェックされない。
       別の tsconfig で `tsc --noEmit` を通す。`@renderer/*` の path も Vite の alias
       (`src/renderer/src`) とずれている。`tsconfig.json`, `package.json`
-- [ ] **巨大ファイルと `any`**: `queries.ts` 887 行 / `ipc.ts` 630 行 / `: any` 48 箇所。
-      ドメイン別に分割し、DB 行の型を付ける。`src/main/db/queries.ts`, `src/main/ipc.ts`
+- [ ] **`ipc.ts` の分割と `any` の削減**: `ipc.ts` 656 行。`: any` は `wd14.ts` (9)、
+      `worker-app.ts` (6)、`services/MetadataService.ts` (3) などに残る。DB 層は
+      `src/main/db/queries/*` へ分割済み。`src/main/ipc.ts`, `src/main/wd14.ts`,
+      `src/main/worker-app.ts`
 - [ ] **renderer へ `ipcRenderer` 全体を公開し `sandbox: false`**: 必要チャンネルだけの preload と
       sandbox 有効化を検討する。CSP の `img-src https:` も絞る。`src/preload/index.ts`,
       `src/main/main-app.ts`, `src/renderer/index.html`
