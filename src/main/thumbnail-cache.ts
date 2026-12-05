@@ -6,7 +6,23 @@
  */
 import { createHash } from 'crypto'
 import { join } from 'path'
-import { mkdir, readdir, readFile, stat, unlink, utimes, writeFile } from 'fs/promises'
+import { mkdir, readdir, readFile, rename, stat, unlink, utimes, writeFile } from 'fs/promises'
+
+/** 元画像の同一性。差し替えを古いサムネイルで表示しないためにキーへ含める */
+export interface FileStamp {
+  size: number
+  mtimeMs: number
+}
+
+/** 元画像のサイズと mtime を取る。読めなければ null (404 扱い) */
+export async function getFileStamp(filePath: string): Promise<FileStamp | null> {
+  try {
+    const stats = await stat(filePath)
+    return { size: stats.size, mtimeMs: stats.mtimeMs }
+  } catch {
+    return null
+  }
+}
 
 /** 512 MB。実データ 7,433 枚でも 1 枚あたり 20〜40 KB なので余裕がある */
 export const DEFAULT_CACHE_MAX_BYTES = 512 * 1024 * 1024
@@ -24,9 +40,13 @@ export interface PruneResult {
   freedBytes: number
 }
 
-/** 元画像のパスから、ハッシュ名のキャッシュ先 (JPEG) を決める */
-export function thumbnailCachePath(cacheRoot: string, filePath: string): string {
-  const hash = createHash('md5').update(filePath).digest('hex')
+/**
+ * 元画像のパスから、ハッシュ名のキャッシュ先 (JPEG) を決める。
+ * stamp (サイズ + mtime) を渡すと、差し替え後の画像は別のキャッシュ先になる。
+ */
+export function thumbnailCachePath(cacheRoot: string, filePath: string, stamp?: FileStamp): string {
+  const key = stamp ? `${filePath}|${stamp.size}|${Math.floor(stamp.mtimeMs)}` : filePath
+  const hash = createHash('md5').update(key).digest('hex')
   return join(cacheRoot, hash.slice(0, 2), `${hash}.jpg`)
 }
 
@@ -90,11 +110,14 @@ export interface ThumbnailCacheOptions {
 
 export interface ThumbnailCache {
   /** 元画像パスからキャッシュ先を返す */
-  pathFor: (filePath: string) => string
-  exists: (filePath: string) => Promise<boolean>
+  pathFor: (filePath: string, stamp?: FileStamp) => string
+  exists: (filePath: string, stamp?: FileStamp) => Promise<boolean>
+  /** 今の元画像に対するキャッシュがあるか (元画像の stat から stamp を作る) */
+  has: (filePath: string) => Promise<boolean>
   /** キャッシュを読む。読んだものは「最近使った」扱いにする */
-  read: (filePath: string) => Promise<Buffer | null>
-  write: (filePath: string, buffer: Buffer) => Promise<void>
+  read: (filePath: string, stamp?: FileStamp) => Promise<Buffer | null>
+  /** 一時ファイルへ書いてから rename する (途中の JPEG を読ませない) */
+  write: (filePath: string, buffer: Buffer, stamp?: FileStamp) => Promise<void>
   prune: () => Promise<PruneResult>
   /** 前回から間隔が空いていれば掃除する */
   maybePrune: () => Promise<PruneResult>
@@ -107,8 +130,10 @@ export function createThumbnailCache(options: ThumbnailCacheOptions): ThumbnailC
 
   let lastPruneAt = Number.NEGATIVE_INFINITY
   let pruning: Promise<PruneResult> | null = null
+  let writeSeq = 0
 
-  const pathFor = (filePath: string) => thumbnailCachePath(options.root, filePath)
+  const pathFor = (filePath: string, stamp?: FileStamp) =>
+    thumbnailCachePath(options.root, filePath, stamp)
 
   const prune = (): Promise<PruneResult> => {
     if (pruning) return pruning
@@ -141,16 +166,20 @@ export function createThumbnailCache(options: ThumbnailCacheOptions): ThumbnailC
 
   return {
     pathFor,
-    async exists(filePath) {
+    async exists(filePath, stamp) {
       try {
-        await stat(pathFor(filePath))
+        await stat(pathFor(filePath, stamp))
         return true
       } catch {
         return false
       }
     },
-    async read(filePath) {
-      const path = pathFor(filePath)
+    async has(filePath) {
+      const stamp = await getFileStamp(filePath)
+      return stamp ? this.exists(filePath, stamp) : false
+    },
+    async read(filePath, stamp) {
+      const path = pathFor(filePath, stamp)
       try {
         const buffer = await readFile(path)
         // mtime を更新して LRU の並びを保つ
@@ -161,10 +190,17 @@ export function createThumbnailCache(options: ThumbnailCacheOptions): ThumbnailC
         return null
       }
     },
-    async write(filePath, buffer) {
-      const path = pathFor(filePath)
+    async write(filePath, buffer, stamp) {
+      const path = pathFor(filePath, stamp)
       await mkdir(join(path, '..'), { recursive: true })
-      await writeFile(path, buffer)
+      const tmp = `${path}.${process.pid}.${++writeSeq}.tmp`
+      try {
+        await writeFile(tmp, buffer)
+        await rename(tmp, path)
+      } catch (err) {
+        await unlink(tmp).catch(() => {})
+        throw err
+      }
     },
     prune,
     async maybePrune() {

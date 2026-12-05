@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   ArrowUpDown,
   Settings as SettingsIcon,
@@ -90,8 +90,14 @@ export const Sidebar = ({
   const [addingFolder, setAddingFolder] = useState(false)
   const [folderName, setFolderName] = useState('')
 
-  const favoriteTags = tags.filter((t) => t.is_favorite && (!t.is_hidden || showHidden))
-  const otherTags = tags.filter((t) => !t.is_favorite && (!t.is_hidden || showHidden))
+  // 10,000 タグでも毎レンダーで filter しない
+  const { favoriteTags, otherTags } = useMemo(() => {
+    const visible = tags.filter((tag) => !tag.is_hidden || showHidden)
+    return {
+      favoriteTags: visible.filter((tag) => tag.is_favorite),
+      otherTags: visible.filter((tag) => !tag.is_favorite),
+    }
+  }, [tags, showHidden])
   const hasFilter = tagFilter.all.length + tagFilter.any.length + tagFilter.none.length > 0
 
   const activeModeOf = (name: string): TagMode | null => {

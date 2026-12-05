@@ -1,28 +1,16 @@
 import { app, shell, BrowserWindow, protocol, net } from 'electron'
-import { join, extname } from 'path'
+import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { setupIPC } from './ipc'
 import { pathToFileURL } from 'url'
-import { existsSync } from 'fs'
 import { autoUpdater } from 'electron-updater'
 import dbManager from './db'
 import { normalizeMediaFilePath } from './media-path'
-import { disposeThumbnails, generateThumbnailBuffer, getThumbnailCache } from './thumbnail-pipeline'
-
-const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'])
+import { isAllowedMediaPath } from './media-allow'
+import { getFileStamp } from './thumbnail-cache'
+import { disposeThumbnails, getThumbnailCache, loadThumbnail } from './thumbnail-pipeline'
 
 let mainWindow: BrowserWindow | null = null
-
-/** media:// は DB に登録済みの画像だけを返す */
-function isAllowedMediaPath(filePath: string): boolean {
-  if (!IMAGE_EXTENSIONS.has(extname(filePath).toLowerCase())) return false
-  if (!dbManager.isOpen()) return false
-  try {
-    return !!dbManager.db.prepare('SELECT 1 FROM images WHERE filepath = ?').get(filePath)
-  } catch {
-    return false
-  }
-}
 
 export function startMainApp() {
   // 同じライブラリ DB を複数プロセスで開かないようにする
@@ -134,32 +122,22 @@ export function startMainApp() {
         filePath = normalizeMediaFilePath(filePath)
 
         const nfcPath = filePath.normalize('NFC')
-        if (!existsSync(nfcPath)) {
+        // stat 1 回で存在確認とキャッシュキー (サイズ + mtime) を兼ねる
+        const stamp = await getFileStamp(nfcPath)
+        if (!stamp) {
           return new Response('File not found', { status: 404 })
         }
-        if (!isAllowedMediaPath(filePath) && !isAllowedMediaPath(nfcPath)) {
+        const allowed =
+          dbManager.isOpen() &&
+          (isAllowedMediaPath(dbManager.db, filePath) || isAllowedMediaPath(dbManager.db, nfcPath))
+        if (!allowed) {
           return new Response('Forbidden', { status: 403 })
         }
         filePath = nfcPath
 
         if (size === 'thumb') {
-          const thumbnailCache = getThumbnailCache()
-          const cached = await thumbnailCache.read(filePath)
-          if (cached) {
-            return new Response(cached as unknown as BodyInit, {
-              headers: { 'Content-Type': 'image/jpeg' },
-            })
-          }
-
-          const buffer = await generateThumbnailBuffer(filePath)
-          try {
-            await thumbnailCache.write(filePath, buffer)
-            void thumbnailCache.maybePrune()
-          } catch (err) {
-            console.error('[Thumbnail Cache Error]', err)
-          }
-
-          // Node の Response は Buffer をそのまま受け取れる (DOM の型定義とはずれる)
+          // キャッシュヒット・生成・同時要求の集約は pipeline 側で行う
+          const buffer = await loadThumbnail(filePath, stamp)
           return new Response(buffer as unknown as BodyInit, {
             headers: { 'Content-Type': 'image/jpeg' },
           })

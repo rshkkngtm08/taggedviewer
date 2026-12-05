@@ -2,6 +2,7 @@ import { join } from 'path'
 import { app } from 'electron'
 import { existsSync, renameSync, mkdirSync, copyFileSync } from 'fs'
 import { initPragma, initSchema } from './schema'
+import { clearAllowedMediaPaths } from '../media-allow'
 
 const Database = require('better-sqlite3')
 
@@ -45,6 +46,8 @@ class DatabaseManager {
   }
 
   connect(libraryPath: string) {
+    // 別ライブラリのパスを許可したままにしない
+    clearAllowedMediaPaths()
     if (this._db) {
       this._db.close()
       this._db = null

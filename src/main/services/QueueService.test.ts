@@ -6,7 +6,7 @@ import * as tagger from '../tagger'
 import { BrowserWindow } from 'electron'
 
 vi.mock('../db', () => ({
-  getUnprocessedImages: { get: vi.fn() },
+  getUnprocessedImages: { batch: vi.fn(), count: vi.fn() },
   getSettings: { get: vi.fn() },
   processImageResultsBulk: { run: vi.fn() },
 }))
@@ -14,6 +14,15 @@ vi.mock('../db', () => ({
 vi.mock('../tagger', () => ({
   generateTags: vi.fn(),
 }))
+
+/** batch は呼ばれるたびに次の塊を返す (最後は空配列) */
+const mockQueue = (images: { id: number; filepath: string }[], batchSize = 200) => {
+  const list = [...images]
+  ;(db.getUnprocessedImages.count as any).mockResolvedValue(images.length)
+  ;(db.getUnprocessedImages.batch as any).mockImplementation(async (limit: number) =>
+    list.splice(0, Math.min(limit, batchSize))
+  )
+}
 
 describe('QueueService', () => {
   let mockWin: any
@@ -33,7 +42,7 @@ describe('QueueService', () => {
       { id: 1, filepath: 'test1.jpg' },
       { id: 2, filepath: 'test2.jpg' },
     ]
-    ;(db.getUnprocessedImages.get as any).mockResolvedValue(mockImages)
+    mockQueue(mockImages)
     ;(db.getSettings.get as any).mockResolvedValue({ threadCount: 1 })
     ;(tagger.generateTags as any).mockResolvedValue(['tag1', 'tag2'])
 
@@ -47,12 +56,26 @@ describe('QueueService', () => {
     expect(mockWin.webContents.send).toHaveBeenCalledWith('scan:progress', expect.anything())
   })
 
+  it('未処理を全件ではなく LIMIT で分けて取得する', async () => {
+    const images = Array.from({ length: 250 }, (_, i) => ({ id: i, filepath: `test${i}.jpg` }))
+    mockQueue(images, 200)
+    ;(db.getSettings.get as any).mockResolvedValue({ threadCount: 2 })
+    ;(tagger.generateTags as any).mockResolvedValue(['tag'])
+
+    const result = await processQueue(mockWin as BrowserWindow)
+
+    expect(result.count).toBe(250)
+    expect(tagger.generateTags).toHaveBeenCalledTimes(250)
+    // 200 + 50 の 2 回。最後が LIMIT 未満なら空振りしない
+    expect(db.getUnprocessedImages.batch).toHaveBeenCalledTimes(2)
+    expect(db.getUnprocessedImages.batch).toHaveBeenCalledWith(200)
+  })
+
   it('開始時点でタグ付けフェーズだと分かるよう phase を送る', async () => {
-    const mockImages = [
+    mockQueue([
       { id: 1, filepath: 'test1.jpg' },
       { id: 2, filepath: 'test2.jpg' },
-    ]
-    ;(db.getUnprocessedImages.get as any).mockResolvedValue(mockImages)
+    ])
     ;(db.getSettings.get as any).mockResolvedValue({ threadCount: 1 })
     ;(tagger.generateTags as any).mockResolvedValue(['tag'])
 
@@ -71,17 +94,18 @@ describe('QueueService', () => {
   })
 
   it('開始待ちの間に停止されたら設定で再開しない', async () => {
-    let releaseQueue: ((images: any[]) => void) | null = null
-    ;(db.getUnprocessedImages.get as any).mockImplementation(
-      () => new Promise((resolve) => (releaseQueue = resolve))
+    let releaseCount: ((count: number) => void) | null = null
+    ;(db.getUnprocessedImages.count as any).mockImplementation(
+      () => new Promise((resolve) => (releaseCount = resolve))
     )
+    ;(db.getUnprocessedImages.batch as any).mockResolvedValue([{ id: 1, filepath: 'test1.jpg' }])
     ;(db.getSettings.get as any).mockResolvedValue({ threadCount: 2 })
     ;(tagger.generateTags as any).mockResolvedValue(['tag'])
 
-    // キュー取得を待つ間にライブラリが切り替わる
+    // 件数取得を待つ間にライブラリが切り替わる
     const running = processQueue(mockWin as BrowserWindow)
     stopQueue()
-    releaseQueue!([{ id: 1, filepath: 'test1.jpg' }])
+    releaseCount!(1)
 
     const result = await running
 
@@ -92,8 +116,7 @@ describe('QueueService', () => {
   })
 
   it('stopQueueAndWait は実行中のキューが終わるまで待つ', async () => {
-    const mockImages = Array.from({ length: 10 }, (_, i) => ({ id: i, filepath: `test${i}.jpg` }))
-    ;(db.getUnprocessedImages.get as any).mockResolvedValue(mockImages)
+    mockQueue(Array.from({ length: 10 }, (_, i) => ({ id: i, filepath: `test${i}.jpg` })))
     ;(db.getSettings.get as any).mockResolvedValue({ threadCount: 2 })
     ;(tagger.generateTags as any).mockImplementation(async () => {
       await new Promise((r) => setTimeout(r, 30))
@@ -109,8 +132,7 @@ describe('QueueService', () => {
   })
 
   it('停止後の結果は保存しない', async () => {
-    const mockImages = Array.from({ length: 10 }, (_, i) => ({ id: i, filepath: `test${i}.jpg` }))
-    ;(db.getUnprocessedImages.get as any).mockResolvedValue(mockImages)
+    mockQueue(Array.from({ length: 10 }, (_, i) => ({ id: i, filepath: `test${i}.jpg` })))
     ;(db.getSettings.get as any).mockResolvedValue({ threadCount: 1 })
     ;(tagger.generateTags as any).mockImplementation(async () => {
       await new Promise((r) => setTimeout(r, 20))
@@ -128,8 +150,7 @@ describe('QueueService', () => {
   })
 
   it('should stop when thread count is reduced', async () => {
-    const mockImages = Array.from({ length: 10 }, (_, i) => ({ id: i, filepath: `test${i}.jpg` }))
-    ;(db.getUnprocessedImages.get as any).mockResolvedValue(mockImages)
+    mockQueue(Array.from({ length: 10 }, (_, i) => ({ id: i, filepath: `test${i}.jpg` })))
     ;(db.getSettings.get as any).mockResolvedValue({ threadCount: 2 })
     ;(tagger.generateTags as any).mockImplementation(async () => {
       await new Promise((r) => setTimeout(r, 50))
@@ -144,7 +165,6 @@ describe('QueueService', () => {
     setTargetThreads(0)
 
     const result = await processingPromise
-    // It should have processed some but stopped
     expect(result.count).toBeLessThan(10)
   })
 })

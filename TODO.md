@@ -14,18 +14,8 @@
 
 ## 改善 (性能)
 
-- [ ] **`media://` のたびに `prepare` + `existsSync` + DB 2 回**: ステートメントキャッシュと
-      許可パスのキャッシュ (スキャン世代で無効化) を使う。`src/main/main-app.ts`
-- [ ] **サムネイルのキーがパスのみ**: 差し替えた画像で古いサムネイルが返る。サイズ + mtime を
-      キーに含める。書き込みは tmp → rename にして途中ファイルを読ませない。同じパスの
-      同時生成も 1 本にまとめる。`src/main/thumbnail-cache.ts`,
-      `src/main/main-app.ts`, `src/main/thumbnail-pipeline.ts`
 - [ ] **スキャナの並行度が階層ごとに掛け算になる**: 4 並列の再帰 × 各 32 stat。全体の
       リミッタにする。`src/main/scanner.ts`
-- [ ] **`getUnprocessedImages` が未処理を全件メモリへ載せる**: LIMIT でバッチ取得する。
-      `src/main/services/QueueService.ts`, `src/main/db/queries.ts`
-- [ ] **サイドバーのタグ分類が毎レンダーで 10,000 件を filter**: `favoriteTags` /
-      `otherTags` を `useMemo` にする。`src/renderer/src/components/Sidebar/Sidebar.tsx`
 - [ ] **未絞り込みの初回だけ IPC が 2 往復**: `getImages` + `getImageCount` を、一覧クエリの
       `COUNT(*) OVER ()` で 1 往復にまとめる。`src/main/db/queries.ts`,
       `src/renderer/src/hooks/useLibraryData.ts`
