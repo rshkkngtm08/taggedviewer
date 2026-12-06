@@ -46,6 +46,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # postinstall (electron-builder install-app-deps) は better-sqlite3 を Electron 向けに
+      # 組み直す。Playwright のワーカーは Node で動くので、そのバイナリを読むと SIGSEGV する。
+      # better-sqlite3 v13 は Node-API なので、Node 向けに戻せば Electron からも読める
+      - name: Rebuild better-sqlite3 for Node
+        run: npm rebuild better-sqlite3
+
       # Electron は画面なしでは起動しないので、仮想ディスプレイを入れる
       - name: Install Xvfb
         run: sudo apt-get update && sudo apt-get install -y xvfb
