@@ -45,3 +45,20 @@ describe('Microsoft Store 版のパッケージ設定', () => {
     )
   })
 })
+
+describe('MSIX のバージョン', () => {
+  it('3 桁のバージョンで、Major は 0 でない (Store は 0 始まりの Major を受け付けない)', () => {
+    const pkg = JSON.parse(readText('package.json')) as { version: string }
+    expect(pkg.version).toMatch(/^[1-9]\d*\.\d+\.\d+$/)
+  })
+
+  it('package-lock.json の version も package.json と揃っている', () => {
+    const pkg = JSON.parse(readText('package.json')) as { version: string }
+    const lock = JSON.parse(readText('package-lock.json')) as {
+      version: string
+      packages: Record<string, { version?: string }>
+    }
+    expect(lock.version).toBe(pkg.version)
+    expect(lock.packages['']?.version).toBe(pkg.version)
+  })
+})

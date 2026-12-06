@@ -1,6 +1,6 @@
 {
   "name": "taggedviewer",
-  "version": "0.4.0",
+  "version": "1.0.0",
   "main": "./out/main/index.js",
   "author": "Yoshiaki Satoh",
   "license": "MIT",

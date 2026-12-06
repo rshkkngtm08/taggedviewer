@@ -69,6 +69,11 @@
   解決は `mediaPathFromUrl` に切り出した。`normalizeMediaFilePath` がホスト OS の `path` を
   使っていたのも、渡された platform の実装を使うようにした
 
+### 変更
+
+- バージョンを 1.0.0 に上げた。Microsoft Store は MSIX の Major が 0 のパッケージを
+  受け付けないため、Store 版は 1.0.0 で作る。GitHub Releases の NSIS 版も 1.0.0 になる
+
 ## 2026-12-05
 
 ### 修正
