@@ -7,7 +7,7 @@ import { clearAllowedMediaPaths, isAllowedMediaPath } from './media-allow'
 
 const fakeDb = {
   prepare: () => ({ get: state.get }),
-} as any
+}
 
 describe('isAllowedMediaPath', () => {
   beforeEach(() => {

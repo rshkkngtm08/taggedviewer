@@ -3,7 +3,8 @@
 未着手・未完了の作業だけを置く。完了した作業は `CHANGELOG.md`、設計と実測は `docs/` にある。
 
 2026-12-05 に、ドキュメントの仕様と現在の実装を突き合わせて監査した。P1 (挙動・データが
-壊れるもの) は同じ日に修正済み。残りは保守性・仕様の整理、配布、実ライブラリでの計測。着手したら TDD で
+壊れるもの) は同じ日に修正済み。2026-12-06 までに保守性の整理 (スキーマ移行、型、preload、
+a11y) も終えた。残りは機能の追加、配布、実ライブラリでの計測。着手したら TDD で
 先にテストを書き、`npm run test:unit` (DB 変更時は build + `npm run test:e2e`) を通す。
 
 ## 機能
@@ -11,15 +12,6 @@
 - [ ] **タグ・お気に入りのエクスポート / インポート**: DB が壊れたときの保険
 - [ ] **E2E を CI に載せる**: Ubuntu ランナーでは `xvfb-run` が必要
 - [ ] **`RUN_INTEGRITY=1` の定期実行**: 実モデル推論とビルド成果物を使うテストは opt-in
-
-## 改善 (保守性・仕様)
-
-- [ ] **`any` の削減 (続き)**: 推論ワーカー (`wd14.ts` / `worker-app.ts`)、メタデータ、
-      レンダラーの IPC 境界 (更新情報・画像メタデータ) は型付きにした。残りは DB 層
-      (`connection.ts` / `schema.ts` / `statements.ts` の接続と `prepare`、`media-allow.ts`、
-      `sync.ts` の送信)、サムネイルのホスト (`thumbnail-service.ts` /
-      `thumbnail-worker-host.ts` / `thumbnail-worker.ts`)、`process-errors.ts`、
-      `ImageGrid.tsx` の `forwardRef` / コンテナ
 
 ## 配布 (F)
 

@@ -2,6 +2,7 @@ import { join } from 'path'
 import { app } from 'electron'
 import { existsSync, renameSync, mkdirSync, copyFileSync } from 'fs'
 import { initPragma, initSchema } from './schema'
+import type { SqliteDatabase } from './statements'
 import { clearAllowedMediaPaths } from '../media-allow'
 
 const Database = require('better-sqlite3')
@@ -19,10 +20,10 @@ const getUserDataPath = () => {
 const legacyDbPath = join(getUserDataPath(), 'taggedviewer-db-v2.sqlite')
 
 class DatabaseManager {
-  private _db: any = null
+  private _db: SqliteDatabase | null = null
   private currentLibraryPath: string | null = null
 
-  get db() {
+  get db(): SqliteDatabase {
     if (!this._db) {
       throw new Error('Database not connected. Please open a library first.')
     }
@@ -65,13 +66,15 @@ class DatabaseManager {
     const dbPath = join(dotDir, 'taggedviewer.sqlite')
     console.log(`[DB] Connecting to ${dbPath}`)
 
-    this._db = new Database(dbPath)
+    this._db = new Database(dbPath) as SqliteDatabase
     this.currentLibraryPath = libraryPath
     initPragma(this._db)
     initSchema(this._db)
 
     // settings.libraryPath を実パスに合わせる
-    const row = this._db.prepare('SELECT value FROM settings WHERE key = ?').get('libraryPath')
+    const row = this._db.prepare('SELECT value FROM settings WHERE key = ?').get('libraryPath') as
+      | { value: string }
+      | undefined
     const currentPath = row ? JSON.parse(row.value) : null
     if (currentPath !== libraryPath) {
       this._db
@@ -86,10 +89,10 @@ class DatabaseManager {
 
     console.log('[DB] Found legacy database, checking for migration...')
     try {
-      const legacyDb = new Database(legacyDbPath)
+      const legacyDb = new Database(legacyDbPath) as SqliteDatabase
       const row = legacyDb
         .prepare('SELECT value FROM settings WHERE key = ?')
-        .get('libraryPath') as any
+        .get('libraryPath') as { value: string } | undefined
       const libraryPath = row ? JSON.parse(row.value) : null
       legacyDb.close()
 

@@ -1,6 +1,5 @@
 import type { TagFilter } from '../../../shared/types'
-import type { dbManager } from '../connection'
-import { prepare } from '../statements'
+import { prepare, type SqliteDatabase } from '../statements'
 
 /** タグ条件を正規化する (前後の空白と重複を除く) */
 export const normalizeTagFilter = (filter?: Partial<TagFilter> | null): TagFilter => {
@@ -47,7 +46,7 @@ export const buildTagFilterSql = (filter: TagFilter): { sql: string; params: str
  * 改名・統合に追従させ、条件を空にしないための処理。
  */
 export const replaceTagNameInSmartFolders = (
-  database: ReturnType<typeof dbManager.db>,
+  database: SqliteDatabase,
   from: string,
   to: string
 ) => {
