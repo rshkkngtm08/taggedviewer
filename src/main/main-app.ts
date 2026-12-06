@@ -5,7 +5,7 @@ import { setupIPC } from './ipc'
 import { pathToFileURL } from 'url'
 import { autoUpdater } from 'electron-updater'
 import dbManager from './db'
-import { normalizeMediaFilePath } from './media-path'
+import { mediaPathFromUrl, normalizeMediaFilePath } from './media-path'
 import { isAllowedMediaPath } from './media-allow'
 import { getFileStamp } from './thumbnail-cache'
 import { disposeThumbnails, getThumbnailCache, loadThumbnail } from './thumbnail-pipeline'
@@ -108,18 +108,9 @@ export function startMainApp() {
     protocol.handle('media', async (request) => {
       try {
         const url = new URL(request.url)
-        const p = decodeURIComponent(url.pathname)
-        const host = decodeURIComponent(url.host)
         const size = url.searchParams.get('size')
 
-        let filePath = ''
-        if (host && /^[a-zA-Z]:?$/.test(host)) {
-          filePath = host + (host.includes(':') ? '' : ':') + (p.startsWith('/') ? '' : '/') + p
-        } else {
-          filePath = p
-        }
-
-        filePath = normalizeMediaFilePath(filePath)
+        let filePath = normalizeMediaFilePath(mediaPathFromUrl(url))
 
         const nfcPath = filePath.normalize('NFC')
         // stat 1 回で存在確認とキャッシュキー (サイズ + mtime) を兼ねる
