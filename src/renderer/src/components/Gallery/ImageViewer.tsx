@@ -224,18 +224,28 @@ export const ImageViewer = ({
               {tags
                 .filter((t) => !t.is_hidden)
                 .map((tag) => (
-                  <button
+                  <div
                     key={tag.id}
-                    onClick={() => onTagClick(tag.name)}
-                    className="group flex items-center gap-2 bg-gray-800/50 hover:bg-indigo-500/20 text-gray-300 hover:text-indigo-300 px-3 py-1.5 rounded-full text-xs font-medium border border-white/5 hover:border-indigo-500/30 transition-all active:scale-90"
+                    className="flex items-center bg-gray-800/50 hover:bg-indigo-500/20 text-gray-300 hover:text-indigo-300 rounded-full text-xs font-medium border border-white/5 hover:border-indigo-500/30 transition-colors"
                   >
-                    {tag.name}
-                    <div
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onToggleFavorite(tag.id)
-                      }}
-                      className={`p-1 rounded-full transition-colors ${
+                    <button
+                      type="button"
+                      onClick={() => onTagClick(tag.name)}
+                      className="pl-3 pr-1 py-1.5 rounded-full active:scale-90 transition-transform"
+                    >
+                      {tag.name}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleFavorite(tag.id)}
+                      aria-label={
+                        tag.is_favorite ? t('sidebar.removeFavorite') : t('sidebar.addFavorite')
+                      }
+                      title={
+                        tag.is_favorite ? t('sidebar.removeFavorite') : t('sidebar.addFavorite')
+                      }
+                      aria-pressed={!!tag.is_favorite}
+                      className={`mr-1 p-1 rounded-full transition-colors ${
                         tag.is_favorite ? 'bg-amber-400/20' : 'hover:bg-white/10'
                       }`}
                     >
@@ -244,8 +254,8 @@ export const ImageViewer = ({
                           tag.is_favorite ? 'text-amber-400 fill-amber-400' : 'text-gray-600'
                         }`}
                       />
-                    </div>
-                  </button>
+                    </button>
+                  </div>
                 ))}
             </div>
           </div>

@@ -178,7 +178,8 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 - `App.tsx` は表示の組み立てに徹し、一覧は `hooks/useLibraryData.ts`、タググループは
   `hooks/useTagGroups.ts`、IPC は `lib/ipc.ts` が担当する
 - 画像メタデータは `hooks/useImageMetadata.ts`、`media://` の URL は `lib/media.ts` で共通化
-- 一覧は 100 件ずつ読み、`ImageGrid` (`react-virtuoso`) の末尾で追加読み込みする
+- 一覧は 100 件ずつ読み、`ImageGrid` (`react-virtuoso`) の末尾で追加読み込みする。セルは実
+  `button` で、アクセシブル名はファイル名。複数選択できるときは `aria-pressed` が選択状態を持つ
 - `Sidebar` はタグ検索・お気に入り・非表示・タググループを表示する
 - `ImageViewer` は Lightbox。PNG メタデータは `image:getMetadata` で取得して表示する。
   詳細パネルを開いたときに `prompt:getForImage` で索引済みプロンプトを取り、

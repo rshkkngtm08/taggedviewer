@@ -84,8 +84,13 @@ export const ImageGrid = ({
       itemContent={(index) => {
         const img = images[index]
         const selected = selectedIds?.includes(img.id) ?? false
+        const fileName = img.filepath.split(/[\\\/]/).pop() ?? ''
         return (
-          <div
+          <button
+            type="button"
+            aria-label={fileName}
+            aria-pressed={onSelect ? selected : undefined}
+            title={fileName}
             onClick={(e) => {
               if (!onSelect) return onImageClick(index)
               if (e.ctrlKey || e.metaKey) onSelect(index, 'toggle')
@@ -94,7 +99,7 @@ export const ImageGrid = ({
             }}
             draggable="true"
             onDragStart={(e) => handleDragStart(e, img.filepath)}
-            className={`w-full h-full relative group bg-gray-900 rounded-xl overflow-hidden cursor-pointer border shadow-lg transition-all duration-300 active:scale-95 ${
+            className={`w-full h-full relative group bg-gray-900 rounded-xl overflow-hidden cursor-pointer border shadow-lg transition-all duration-300 active:scale-95 text-left ${
               selected
                 ? 'border-indigo-500 ring-2 ring-indigo-500/60'
                 : 'border-gray-800 hover:border-indigo-500/50 hover:shadow-indigo-500/10'
@@ -107,9 +112,7 @@ export const ImageGrid = ({
               loading="lazy"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-all duration-300 flex flex-col justify-end p-3">
-              <p className="text-[10px] text-gray-300 truncate font-medium">
-                {img.filepath.split(/[\\\/]/).pop()}
-              </p>
+              <p className="text-[10px] text-gray-300 truncate font-medium">{fileName}</p>
             </div>
             {selected && (
               <div className="absolute top-2 left-2 w-5 h-5 rounded-md bg-indigo-600 text-white flex items-center justify-center shadow">
@@ -119,7 +122,7 @@ export const ImageGrid = ({
             {!img.processed && (
               <div className="absolute top-2 right-2 w-2 h-2 bg-indigo-500 rounded-full shadow-[0_0_8px_rgba(99,102,241,0.8)] animate-pulse" />
             )}
-          </div>
+          </button>
         )
       }}
     />
