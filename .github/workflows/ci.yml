@@ -54,6 +54,8 @@ jobs:
       # Linux では launch.ts が --no-sandbox を付ける (Ubuntu 24.04 の名前空間制限)
       - name: E2E Tests
         run: xvfb-run -a --server-args="-screen 0 1280x1024x24" npx playwright test
+        env:
+          DEBUG: pw:browser
 
       - name: Upload Playwright report
         if: failure()
