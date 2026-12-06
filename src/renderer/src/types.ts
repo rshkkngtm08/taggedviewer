@@ -6,7 +6,9 @@ export type {
   SmartFolder,
   Tag,
   TagFilter,
+  TagExportResult,
   TagGroup,
+  TagImportResultIpc,
   UpdateCheckResult,
   UpdateInfo,
 } from '../../shared/types'

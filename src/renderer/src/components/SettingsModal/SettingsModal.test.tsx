@@ -1,11 +1,12 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import { SettingsModal } from './SettingsModal'
 
 // Mock react-i18next
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    t: (key: string, options?: Record<string, unknown>) =>
+      options ? `${key}:${JSON.stringify(options)}` : key,
     i18n: {
       changeLanguage: vi.fn(),
     },
@@ -77,5 +78,48 @@ describe('SettingsModal', () => {
   it('does not render when show is false', () => {
     const { container } = render(<SettingsModal {...defaultProps} show={false} />)
     expect(container.firstChild).toBeNull()
+  })
+
+  it('エクスポートの結果を表示する', async () => {
+    const onExportTags = vi.fn().mockResolvedValue({
+      success: true,
+      filePath: 'C:/lib/tags.json',
+      tags: 3,
+      images: 5,
+      links: 9,
+    })
+    render(<SettingsModal {...defaultProps} onExportTags={onExportTags} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'settings.exportTags' }))
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/settings\.exportDone.*"tags":3.*"images":5.*"links":9/)
+      ).toBeInTheDocument()
+    })
+    expect(onExportTags).toHaveBeenCalledTimes(1)
+  })
+
+  it('バックアップのキャンセルでは何も表示しない', async () => {
+    const onExportTags = vi.fn().mockResolvedValue({ success: false, canceled: true })
+    render(<SettingsModal {...defaultProps} onExportTags={onExportTags} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'settings.exportTags' }))
+
+    await waitFor(() => expect(onExportTags).toHaveBeenCalled())
+    expect(screen.queryByText(/settings\.exportDone/)).toBeNull()
+    expect(screen.queryByText('settings.backupFailed')).toBeNull()
+  })
+
+  it('形式が違うファイルはエラーを表示する', async () => {
+    const onImportTags = vi.fn().mockResolvedValue({ success: false, reason: 'invalid' })
+    render(<SettingsModal {...defaultProps} onImportTags={onImportTags} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'settings.importTags' }))
+
+    await waitFor(() => {
+      expect(screen.getByText('settings.backupInvalid')).toBeInTheDocument()
+    })
+    expect(onImportTags).toHaveBeenCalledTimes(1)
   })
 })
