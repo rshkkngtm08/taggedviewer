@@ -1,8 +1,11 @@
 import fs from 'fs'
 
-let sharp: any = null
+/** sharp は CJS なので、require / import のどちらで読んでも同じ型で扱う */
+type SharpFactory = typeof import('sharp')
 
-async function getSharp(): Promise<any> {
+let sharp: SharpFactory | null = null
+
+async function getSharp(): Promise<SharpFactory> {
   if (sharp) return sharp
   if (process.env.NODE_ENV === 'test') {
     sharp = (await import('sharp')).default
@@ -11,7 +14,7 @@ async function getSharp(): Promise<any> {
     // the variable name is deliberate to avoid vite detection if possible
     const { createRequire } = await import('module')
     const require_ = createRequire(import.meta.url)
-    sharp = require_('sharp')
+    sharp = require_('sharp') as SharpFactory
   }
   return sharp
 }
@@ -99,7 +102,10 @@ export async function getImageMetadata(filepath: string): Promise<ImageMetadata 
   try {
     const sharpInstance = await getSharp()
     const metadata = await sharpInstance(filepath).metadata()
-    const text: Record<string, string> = { ...((metadata as any).text || {}) }
+    // sharp の型には PNG の text が無いが、実行時は tEXt / iTXt を返す
+    const text: Record<string, string> = {
+      ...((metadata as { text?: Record<string, string> }).text ?? {}),
+    }
 
     let size: number | undefined
     try {

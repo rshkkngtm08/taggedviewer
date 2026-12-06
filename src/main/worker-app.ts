@@ -2,17 +2,42 @@ import { join } from 'path'
 import { existsSync, mkdirSync, readFileSync } from 'fs'
 import { createModelLoader, downloadToFile } from './model-cache'
 
+/** UtilityProcess の parentPort と child_process の process で共通に使う部分 */
+interface WorkerPort {
+  on?: (event: 'message', listener: (event: unknown) => void) => void
+  postMessage?: (message: unknown) => void
+  send?: (message: unknown) => void
+  start?: () => void
+}
+
+/** メインから届く指示。別プロセスなので中身は検証してから使う */
+type WorkerMessage = {
+  type?: unknown
+  id?: unknown
+  payload?: unknown
+}
+
+/** parentPort は UtilityProcess では { data } で包まれ、fork では本体がそのまま届く */
+function unwrapMessage(event: unknown): WorkerMessage | null {
+  const value =
+    event && typeof event === 'object' && 'data' in event
+      ? (event as { data: unknown }).data
+      : event
+  return value && typeof value === 'object' ? (value as WorkerMessage) : null
+}
+
 export async function startWorkerMode() {
   if (process.env.NODE_ENV === 'production' && process.env.TAGGEDVIEWER_DEBUG !== '1') {
     console.log = () => {}
   }
 
   // parentPort is available in UtilityProcess, process is available in normal fork
-  const port = (process as any).parentPort || process
+  const parentPort = (process as unknown as { parentPort?: WorkerPort }).parentPort
+  const port: WorkerPort = parentPort ?? (process as unknown as WorkerPort)
 
-  function sendMessage(p: any, msg: any) {
-    if (p.postMessage) p.postMessage(msg)
-    else if (p.send) p.send(msg)
+  function sendMessage(target: WorkerPort, message: unknown) {
+    if (target.postMessage) target.postMessage(message)
+    else target.send?.(message)
   }
 
   if (!port.on) {
@@ -24,9 +49,9 @@ export async function startWorkerMode() {
 
   if (port.start) port.start()
 
-  let onnx: any = null
-  let sharp: any = null
-  let session: any = null
+  let onnx: typeof import('onnxruntime-node') | null = null
+  let sharp: typeof import('sharp') | null = null
+  let session: import('onnxruntime-node').InferenceSession | null = null
   let tags: string[] = []
 
   const MODEL_URL =
@@ -39,12 +64,14 @@ export async function startWorkerMode() {
   const loadSession = createModelLoader(async () => {
     if (!onnx) {
       console.log('[Worker] Loading onnxruntime-node...')
-      onnx = require('onnxruntime-node')
+      onnx = require('onnxruntime-node') as typeof import('onnxruntime-node')
     }
     if (!sharp) {
       console.log('[Worker] Loading sharp...')
-      sharp = require('sharp')
+      sharp = require('sharp') as typeof import('sharp')
     }
+
+    const onnxRuntime = onnx
 
     const dir = modelDir as string
     const paths = {
@@ -74,7 +101,7 @@ export async function startWorkerMode() {
       .split('\n')
       .map((l) => l.split(',')[1])
       .filter((t): t is string => !!t && t !== 'name')
-    session = await onnx.InferenceSession.create(paths.model, {
+    session = await onnxRuntime.InferenceSession.create(paths.model, {
       executionProviders: process.platform === 'win32' ? ['dml', 'cpu'] : ['cuda', 'cpu'],
       logSeverityLevel: 3,
     })
@@ -87,11 +114,8 @@ export async function startWorkerMode() {
     return loadSession()
   }
 
-  port.on('message', async (event: any) => {
-    // UtilityProcess (parentPort) provides an event-like object with .data
-    // child_process.fork provides the message data directly
-    const message = event && typeof event === 'object' && 'data' in event ? event.data : event
-
+  port.on('message', async (event: unknown) => {
+    const message = unwrapMessage(event)
     if (!message) {
       console.log('[Worker] Received empty or invalid message:', event)
       return
@@ -102,12 +126,14 @@ export async function startWorkerMode() {
 
     if (type === 'TAG_IMAGE') {
       try {
-        const { imagePath, userDataPath } = payload
+        const { imagePath, userDataPath } = payload as { imagePath: string; userDataPath: string }
         console.log(`[Worker] Processing TAG_IMAGE for: ${imagePath}`)
         const sess = await loadModel(userDataPath)
+        const sharpLib = sharp
+        if (!sharpLib) throw new Error('sharp is not loaded')
         const size = 448
         console.log(`[Worker] Image preprocessing...`)
-        const { data } = await sharp(imagePath)
+        const { data } = await sharpLib(imagePath)
           .resize(size, size, { fit: 'fill' })
           .ensureAlpha()
           .raw()
@@ -118,12 +144,14 @@ export async function startWorkerMode() {
           floatData[i * 3 + 1] = data[i * 4 + 1]
           floatData[i * 3 + 2] = data[i * 4]
         }
+        const onnxRuntime = onnx
+        if (!onnxRuntime) throw new Error('onnxruntime-node is not loaded')
         console.log(`[Worker] Running inference...`)
         const results = await sess.run({
-          [sess.inputNames[0]]: new onnx.Tensor('float32', floatData, [1, size, size, 3]),
+          [sess.inputNames[0]]: new onnxRuntime.Tensor('float32', floatData, [1, size, size, 3]),
         })
         const output = results[sess.outputNames[0]].data as Float32Array
-        const finalTags = []
+        const finalTags: string[] = []
         for (let j = 0; j < output.length; j++)
           if (output[j] > 0.35 && tags[j]) finalTags.push(tags[j])
         console.log(`[Worker] Done. Found ${finalTags.length} tags.`)
