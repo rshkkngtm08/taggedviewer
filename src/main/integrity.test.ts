@@ -52,7 +52,8 @@ describeIntegrity('Build Integrity & Runtime Check', () => {
       // Cleanup: the worker should have been forked and we might want to shut it down
       // or let it exit naturally if we add a cleanup method to wd14.ts
     }
-  }, 60000)
+    // CPU 推論になる環境 (GPU 無しの CI) を見込んで長めに取る
+  }, 180000)
 
   it('should be able to start in worker mode without crashing on imports', async () => {
     const electronPath =
