@@ -14,9 +14,8 @@ a11y) も終えた。残りは配布と実ライブラリでの計測。着手�
 - [ ] **Microsoft Store 版**: Partner Center で名前を予約し、identity
       (`Package/Identity/Name` / `Package/Identity/Publisher` / `PublisherDisplayName`) を
       `appx` ターゲットへ入れて `npm run dist:store` で `.appx` を作るところまで済み
-      (`tests/packaging.test.ts` で固定)。残りはバージョンを 1.0.0 に上げてパッケージを作り直し
-      (MSIX は Major が 0 にできない)、スクリーンショットとプライバシーポリシーを用意して
-      Partner Center に提出する。ストア版で自動更新を使わない分岐は入れた
+      (バージョンは 1.0.0。MSIX は Major が 0 にできないため。`tests/packaging.test.ts` で固定)。
+      残りはスクリーンショットとプライバシーポリシーを用意して Partner Center に提出する。ストア版で自動更新を使わない分岐は入れた
       (`src/main/distribution.ts`)
 - [ ] **自動アップデートの実機確認**: 検知 → `app:downloadUpdate` → `app:installUpdate`
       (`quitAndInstall`) を Windows のインストーラで確認する。v0.4.0 のインストールと起動は

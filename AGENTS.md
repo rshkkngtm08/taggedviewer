@@ -97,7 +97,8 @@ npm run dist        # build + electron-builder (Windows)
 
 最終更新: 2026-12-06
 
-- バージョン 0.4.0 (2026-12-03、タグ `v0.4.0`、PR #7 で `main` にマージ済み)。Antigravity から
+- `package.json` のバージョンは 1.0.0 (Store 提出用)。公開済みの最新は 0.4.0
+  (2026-12-03、タグ `v0.4.0`、PR #7 で `main` にマージ済み)。Antigravity から
   `F:\codes\freebuff\taggedviewer` へ移設済み。`origin` と配布先は `rshkkngtm08/taggedviewer`
   (GitHub Releases に `v0.4.0` を公開済み)
 - 動くもの: ライブラリ選択・切替、スキャン (Dirent + 並行 stat)、WD14 タグ付け (UtilityProcess)、
@@ -119,7 +120,7 @@ npm run dist        # build + electron-builder (Windows)
   `${env.X}` のマクロは効かない) と `npm run dist:store` で `.appx` を作る。Store が再署名する
   ので証明書は要らない。設定は `tests/packaging.test.ts` で固定している。MSIX 版では自動更新を
   使わない (`src/main/distribution.ts`、`process.windowsStore` で判定)。MSIX は Major が 0 に
-  できないため、提出時は 1.0.0 に上げる (`TODO.md`)
+  できないため、バージョンは 1.0.0 にしてある (`tests/packaging.test.ts` で固定)
 - 性能の計測基盤は `bench/`、実測値と分析は `docs/performance.md`。DB・スキャンは 10,000 枚で
   十分速く、タグ生成は DML の ConvNeXt v2 が最速 (401〜430 ms/枚、代替モデル・CPU スレッド調整に
   伸びしろなし)。**性能の持ち越しはない**ので、次の一手は `TODO.md`。Electron → ネイティブ化は
