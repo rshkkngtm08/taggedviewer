@@ -9,6 +9,7 @@ import { mediaPathFromUrl, normalizeMediaFilePath } from './media-path'
 import { isAllowedMediaPath } from './media-allow'
 import { getFileStamp } from './thumbnail-cache'
 import { disposeThumbnails, getThumbnailCache, loadThumbnail } from './thumbnail-pipeline'
+import { isStoreManaged } from './distribution'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -19,8 +20,12 @@ export function startMainApp() {
     return
   }
 
-  // Configure autoUpdater
-  autoUpdater.autoDownload = false
+  // MSIX (Microsoft Store) 版の更新は Store が配信する。electron-updater は AppX を扱えない
+  const storeManaged = isStoreManaged(app.isPackaged, process.windowsStore)
+
+  if (!storeManaged) {
+    autoUpdater.autoDownload = false
+  }
 
   // 本番ビルドでは詳細ログを止める (TAGGEDVIEWER_DEBUG=1 で有効)
   if (app.isPackaged && process.env.TAGGEDVIEWER_DEBUG !== '1') {
@@ -55,24 +60,26 @@ export function startMainApp() {
 
     setupIPC(win)
 
-    autoUpdater.on('update-available', (info) => {
-      if (!win.isDestroyed()) win.webContents.send('app:update-available', info)
-    })
+    if (!storeManaged) {
+      autoUpdater.on('update-available', (info) => {
+        if (!win.isDestroyed()) win.webContents.send('app:update-available', info)
+      })
 
-    autoUpdater.on('update-not-available', () => {
-      if (!win.isDestroyed()) win.webContents.send('app:update-not-available')
-    })
+      autoUpdater.on('update-not-available', () => {
+        if (!win.isDestroyed()) win.webContents.send('app:update-not-available')
+      })
 
-    autoUpdater.on('download-progress', (progress) => {
-      if (!win.isDestroyed()) win.webContents.send('app:download-progress', progress.percent)
-    })
+      autoUpdater.on('download-progress', (progress) => {
+        if (!win.isDestroyed()) win.webContents.send('app:download-progress', progress.percent)
+      })
 
-    autoUpdater.on('update-downloaded', (info) => {
-      if (!win.isDestroyed()) win.webContents.send('app:update-downloaded', info)
-    })
+      autoUpdater.on('update-downloaded', (info) => {
+        if (!win.isDestroyed()) win.webContents.send('app:update-downloaded', info)
+      })
 
-    if (app.isPackaged) {
-      autoUpdater.checkForUpdatesAndNotify()
+      if (app.isPackaged) {
+        autoUpdater.checkForUpdatesAndNotify()
+      }
     }
 
     win.on('ready-to-show', () => {

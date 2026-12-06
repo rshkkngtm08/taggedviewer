@@ -2,6 +2,13 @@
 
 ## 2026-12-06
 
+### 改善
+
+- Microsoft Store (MSIX) 版では `electron-updater` を使わないようにした。MSIX として起動すると
+  `process.windowsStore` が true になるので、そのときは自動更新の購読と起動時の確認を行わない。
+  設定画面の「ソフトウェアアップデート」は確認ボタンの代わりに「更新は Microsoft Store から
+  配信されます。」と出す。判定は `src/main/distribution.ts` の `isStoreManaged`
+
 ### 追加
 
 - タグ・お気に入りのエクスポート / インポートを追加した。設定の「ライブラリ」にある
