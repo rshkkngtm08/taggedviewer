@@ -38,6 +38,10 @@
   組み直すため、Playwright のワーカー用に `npm rebuild better-sqlite3` で戻す
 - CI と開発環境の Node を 22 に上げた。`better-sqlite3` 13 が Node 22 以上を要求しており、
   Node 20 では Playwright のワーカーで SIGSEGV していた (`engines` も `>=22` にした)
+- `RUN_INTEGRITY=1` のテストを週次で回す `Integrity` workflow を追加した (windows-2022、
+  `workflow_dispatch` でも手動実行できる)。実モデルとビルド成果物を使う
+  `src/main/integrity.test.ts` を、既定の CI とは別にここだけで回す。モデル (約 1.3 GB) は
+  Actions のキャッシュに載せ、初回だけダウンロードする
 - 一覧のセルと Lightbox のタグを、キーボードとスクリーンリーダーで操作できるようにした。
   グリッドのセルはクリックする `div` をやめて `button` にし、ファイル名をアクセシブル名にして
   選択中は `aria-pressed` で伝える。Lightbox のタグは、タグ名のボタンの中にお気に入りの `div` を
