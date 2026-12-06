@@ -43,6 +43,13 @@
   選択中は `aria-pressed` で伝える。Lightbox のタグは、タグ名のボタンの中にお気に入りの `div` を
   置くのをやめ、タグ名とお気に入りを別々のボタンとして並べた
 
+### 修正
+
+- `media://` の URL から POSIX の絶対パスを組み立て直すのを直した。`media:///tmp/a.png` は
+  URL の正規化でホストが `tmp` になるため、ホストを捨てると `/tmp` が落ちて 404 になっていた。
+  解決は `mediaPathFromUrl` に切り出した。`normalizeMediaFilePath` がホスト OS の `path` を
+  使っていたのも、渡された platform の実装を使うようにした
+
 ## 2026-12-05
 
 ### 修正

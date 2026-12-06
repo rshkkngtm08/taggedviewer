@@ -34,6 +34,9 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
 - 返してよいのは DB に登録済みの画像パスだけ (`src/main/media-allow.ts`)。一度許可した
   パスはメモリに覚え、ライブラリ切替時に捨てる
 - サムネイルのキャッシュキーはパス + サイズ + mtime。書き込みは一時ファイル → rename
+- URL からパスを戻すのは `mediaPathFromUrl` (`src/main/media-path.ts`)。Windows の
+  ドライブレターは URL のホストに来る (`media://c/images/a.png`)。POSIX の絶対パスは URL の
+  正規化で最初のセグメントがホストになる (`media://tmp/lib/a.png`) ので、ホストを頭に戻す
 - `media://<path>` はファイルをそのまま返す
 - `?size=thumb` はサムネイルの JPEG を返す。まず OS のサムネイル生成 (Windows は
   WIC、macOS は QuickLook) を使い (`createOsThumbnailBuffer`)、眠いので sharp の
