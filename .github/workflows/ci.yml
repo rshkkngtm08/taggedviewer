@@ -31,7 +31,9 @@ jobs:
         run: npx vitest run
 
   e2e:
-    runs-on: ubuntu-latest
+    # Playwright が正式対応している 24.04 に固定する (ubuntu-latest は 26.04 になり、
+    # Electron の起動が SIGSEGV で落ちる)
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
