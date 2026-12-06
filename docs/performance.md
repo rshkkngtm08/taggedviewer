@@ -425,8 +425,9 @@ npm run bench:scroll  # ビルド + グリッドをホイールでスクロー�
 
 - `idx_images_date` は式インデックス。`ORDER BY` の式を変えるならインデックスも合わせる
 - `images.extension` は生成列で、`PRAGMA table_info` に出ない。存在確認は `table_xinfo` を使う
-- 拡張子の定義を変えるときは `schema.ts` の `EXTENSION_EXPR` と CREATE TABLE の両方を直し、
-  `idx_images_extension` を作り直す (既存ライブラリは古い定義のまま列が残る)
+- 拡張子の定義を変えるときは `schema.ts` の `EXTENSION_EXPR` と migration 1 の CREATE TABLE を
+  直し、新しい migration で列と `idx_images_extension` を作り直す (既存ライブラリは古い定義の
+  まま列が残る)
 - 拡張子順の `ORDER BY` は `i.extension` と `i.filepath` の順で書く。式を変えると索引が効かない
 - タグ絞り込みの総件数は一覧クエリの `total` に入っている。ページが空のときは 0 を返すので、
   `hasMore` の判定は初回ページ (offset 0) でのみ行う
