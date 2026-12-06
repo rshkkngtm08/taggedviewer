@@ -11,7 +11,7 @@ import {
   Github,
   Image as ImageIcon,
 } from 'lucide-react'
-import { Settings } from '../../types'
+import { Settings, UpdateInfo } from '../../types'
 import { useTranslation } from 'react-i18next'
 
 interface SettingsModalProps {
@@ -28,7 +28,7 @@ interface SettingsModalProps {
   version?: string
   updateStatus?: {
     available: boolean
-    info?: any
+    info?: UpdateInfo
     checking: boolean
     downloading?: boolean
     downloadPercent?: number

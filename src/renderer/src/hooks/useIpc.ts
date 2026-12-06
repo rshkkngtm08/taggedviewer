@@ -1,4 +1,4 @@
-import { Image, Tag } from '../types'
+import { Image, Tag, UpdateInfo } from '../types'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import i18n from '../i18n'
 import { ipc, on, removeAllListeners } from '../lib/ipc'
@@ -11,7 +11,7 @@ export interface UpdateStatus {
   releaseNotes?: string
   releaseDate?: string
   htmlUrl?: string
-  info?: any
+  info?: UpdateInfo
   checking: boolean
   dismissed?: boolean
   downloading?: boolean
@@ -28,6 +28,19 @@ export interface ScanProgress {
 /** 同じフォルダかどうか (区切り文字と大文字小文字の差を無視する) */
 const sameDirectory = (a: string, b: string) =>
   a.replace(/[\\/]+$/, '').toLowerCase() === b.replace(/[\\/]+$/, '').toLowerCase()
+
+/** IPC で届く更新情報は unknown なので、UI が使う項目だけ取り出す */
+function toUpdateInfo(value: unknown): UpdateInfo | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const info = value as Record<string, unknown>
+  if (typeof info.version !== 'string') return undefined
+  return {
+    version: info.version,
+    releaseName: typeof info.releaseName === 'string' ? info.releaseName : undefined,
+    releaseDate: typeof info.releaseDate === 'string' ? info.releaseDate : undefined,
+    releaseNotes: typeof info.releaseNotes === 'string' ? info.releaseNotes : undefined,
+  }
+}
 
 export const useIpc = (loadData: () => void, refreshTags?: () => void) => {
   const [isScanning, setIsScanning] = useState(false)
@@ -120,11 +133,12 @@ export const useIpc = (loadData: () => void, refreshTags?: () => void) => {
       loadDataRef.current()
     })
 
-    on('app:update-available', (_: unknown, info: any) => {
+    on('app:update-available', (_: unknown, raw: unknown) => {
+      const info = toUpdateInfo(raw)
       setUpdateStatus({
         available: true,
         version: info?.version,
-        releaseNotes: typeof info?.releaseNotes === 'string' ? info.releaseNotes : undefined,
+        releaseNotes: info?.releaseNotes,
         info,
         checking: false,
         dismissed: false,
@@ -139,7 +153,8 @@ export const useIpc = (loadData: () => void, refreshTags?: () => void) => {
       setUpdateStatus((s) => ({ ...s, downloading: true, downloadPercent: percent }))
     })
 
-    on('app:update-downloaded', (_: unknown, info: any) => {
+    on('app:update-downloaded', (_: unknown, raw: unknown) => {
+      const info = toUpdateInfo(raw)
       setUpdateStatus((s) => ({
         ...s,
         available: true,

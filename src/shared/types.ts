@@ -40,6 +40,30 @@ export interface ImageTag {
   score: number
 }
 
+/** 自動アップデートの通知に含まれる情報のうち、UI が使う部分 */
+export interface UpdateInfo {
+  version?: string
+  releaseName?: string
+  releaseDate?: string
+  releaseNotes?: string
+}
+
+/** app:checkForUpdates の戻り値 */
+export interface UpdateCheckResult extends UpdateInfo {
+  available: boolean
+  htmlUrl?: string
+  error?: string
+}
+
+/** 画像のメタデータ。画像情報パネルと IPC で共有する */
+export interface ImageMetadataInfo {
+  text?: Record<string, string>
+  width?: number
+  height?: number
+  format?: string
+  size?: number
+}
+
 export interface Settings {
   threadCount: number
   language?: string
