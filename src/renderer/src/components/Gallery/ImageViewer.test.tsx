@@ -129,6 +129,55 @@ describe('ImageViewer', () => {
     expect(screen.getByText(/test prompt/)).toBeInTheDocument()
   })
 
+  it('タグ名とお気に入りは別々のボタンで、入れ子になっていない', () => {
+    const tags: Tag[] = [{ id: 7, name: 'cat', count: 2, is_favorite: false }]
+    render(
+      <ImageViewer
+        image={mockImage}
+        tags={tags}
+        onClose={onClose}
+        onOpenFolder={onOpenFolder}
+        onToggleFavorite={onToggleFavorite}
+        onTagClick={onTagClick}
+      />
+    )
+
+    const mainArea = document.querySelector('.flex-1.flex.items-center.justify-center')
+    if (mainArea) fireEvent.click(mainArea)
+
+    const tagButton = screen.getByRole('button', { name: 'cat' })
+    const favoriteButton = screen.getByRole('button', { name: 'sidebar.addFavorite' })
+    expect(tagButton).not.toContainElement(favoriteButton)
+
+    fireEvent.click(tagButton)
+    expect(onTagClick).toHaveBeenCalledWith('cat')
+    expect(onToggleFavorite).not.toHaveBeenCalled()
+
+    fireEvent.click(favoriteButton)
+    expect(onToggleFavorite).toHaveBeenCalledWith(7)
+    expect(onTagClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('お気に入りのタグは aria-pressed で状態を表す', () => {
+    const tags: Tag[] = [{ id: 8, name: 'dog', count: 1, is_favorite: true }]
+    render(
+      <ImageViewer
+        image={mockImage}
+        tags={tags}
+        onClose={onClose}
+        onOpenFolder={onOpenFolder}
+        onToggleFavorite={onToggleFavorite}
+        onTagClick={onTagClick}
+      />
+    )
+
+    const mainArea = document.querySelector('.flex-1.flex.items-center.justify-center')
+    if (mainArea) fireEvent.click(mainArea)
+
+    const favoriteButton = screen.getByRole('button', { name: 'sidebar.removeFavorite' })
+    expect(favoriteButton).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('handles multiline prompt and replaces \\n with actual newline', async () => {
     // Override mock to return multiline prompt
     global.window.electron.ipcRenderer.invoke = vi.fn().mockResolvedValue({

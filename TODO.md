@@ -20,10 +20,6 @@
       `sync.ts` の送信)、サムネイルのホスト (`thumbnail-service.ts` /
       `thumbnail-worker-host.ts` / `thumbnail-worker.ts`)、`process-errors.ts`、
       `ImageGrid.tsx` の `forwardRef` / コンテナ
-- [ ] **キーボード / スクリーンリーダー**: グリッドのセルが `div` の onClick、
-      `ImageViewer` のタグは `button` の中に click する `div`。フォーカス可能な要素に直す。
-      `src/renderer/src/components/Gallery/ImageGrid.tsx`,
-      `src/renderer/src/components/Gallery/ImageViewer.tsx`
 
 ## 配布 (F)
 

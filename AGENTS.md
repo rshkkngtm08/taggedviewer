@@ -133,9 +133,10 @@ npm run dist        # build + electron-builder (Windows)
   (`wd14.ts` / `worker-app.ts`)、メタデータ、レンダラーの IPC 境界からも `any` を外し、
   ワーカーや IPC で届く値は `unknown` として検証する。`scan:start` は開いているライブラリの
   内側のパスだけを受け付ける。preload は許可リストのチャンネルだけを中継し、ウィンドウは
-  `sandbox: true`、CSP の `img-src` は `'self' data: media: blob:` に限る。残りは `TODO.md`
-  の保守性 (`any` の続き、キーボード / a11y)、配布 (F)、エクスポート / インポート、
-  E2E の CI 化
+  `sandbox: true`、CSP の `img-src` は `'self' data: media: blob:` に限る。一覧のセルは実
+  `button` (アクセシブル名はファイル名、複数選択中は `aria-pressed`)、Lightbox のタグは
+  タグ名とお気に入りを別々の `button` にした。残りは `TODO.md` の保守性 (`any` の続き)、
+  配布 (F)、エクスポート / インポート、E2E の CI 化
 - 見送り / 後回し: WD14 タグの日本語表示は見送り (辞書の同梱とメンテの手間に見合わない)。
   E (重複・類似画像) は後回し (現状求められていない)
 - E2E は 3 本 (画像読込・手動同期・お気に入り) が約 6 秒で通る。実データは触らない。
