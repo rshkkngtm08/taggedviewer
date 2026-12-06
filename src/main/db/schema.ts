@@ -1,4 +1,4 @@
-/** スキーマ作成と後方互換のための列補完 */
+/** スキーマ作成と、`PRAGMA user_version` を使った連番マイグレーション */
 
 // パスの最後の `.` 以降を小文字で持つ生成列。拡張子ソートを索引で効かせるために置く。
 // rtrim は「ドット以外の文字」を取り除くので、残りの末尾が最後のドットになる
@@ -7,8 +7,15 @@ const EXTENSION_EXPR = `CASE
       ELSE lower(substr(filepath, length(rtrim(filepath, replace(filepath, '.', ''))) + 1))
     END`
 
-export function initSchema(db: any) {
-  // 旧スキーマのライブラリ DB を開いたときに、不足列でインデックス作成が失敗しないよう先に補う
+type Migration = {
+  version: number
+  /** 何をしたマイグレーションかをログに出すための短い名前 */
+  name: string
+  up: (db: any) => void
+}
+
+/** 旧スキーマのライブラリ DB を開いたときに、不足列でインデックス作成が失敗しないよう先に補う */
+function addLegacyColumns(db: any) {
   try {
     const columns = db.prepare('PRAGMA table_info(images)').all() as { name: string }[]
     if (columns.length > 0 && !columns.some((c) => c.name === 'file_modified_at')) {
@@ -25,6 +32,45 @@ export function initSchema(db: any) {
   } catch {
     // テーブル未作成などは無視して通常のスキーマ作成に任せる
   }
+}
+
+function createPromptSearch(db: any) {
+  // FTS5 が使えない SQLite でも起動は止めない (検索だけ無効になる)
+  try {
+    db.exec(`
+      CREATE VIRTUAL TABLE IF NOT EXISTS image_prompt_fts USING fts5(
+        prompt, negative, model, raw,
+        content='image_prompts', content_rowid='image_id'
+      );
+
+      CREATE TRIGGER IF NOT EXISTS image_prompts_ai AFTER INSERT ON image_prompts BEGIN
+        INSERT INTO image_prompt_fts(rowid, prompt, negative, model, raw)
+        VALUES (new.image_id, new.prompt, new.negative, new.model, new.raw);
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS image_prompts_ad AFTER DELETE ON image_prompts BEGIN
+        INSERT INTO image_prompt_fts(image_prompt_fts, rowid, prompt, negative, model, raw)
+        VALUES ('delete', old.image_id, old.prompt, old.negative, old.model, old.raw);
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS image_prompts_au AFTER UPDATE ON image_prompts BEGIN
+        INSERT INTO image_prompt_fts(image_prompt_fts, rowid, prompt, negative, model, raw)
+        VALUES ('delete', old.image_id, old.prompt, old.negative, old.model, old.raw);
+        INSERT INTO image_prompt_fts(rowid, prompt, negative, model, raw)
+        VALUES (new.image_id, new.prompt, new.negative, new.model, new.raw);
+      END;
+    `)
+  } catch (err) {
+    console.error('[DB] FTS5 is unavailable; prompt search is disabled:', err)
+  }
+}
+
+/**
+ * バージョン 1: 基本スキーマ。`CREATE ... IF NOT EXISTS` と列の確認だけなので、
+ * バージョン 0 の既存 DB にもそのまま適用できる。
+ */
+function createBaseSchema(db: any) {
+  addLegacyColumns(db)
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS images (
@@ -105,33 +151,30 @@ export function initSchema(db: any) {
     CREATE INDEX IF NOT EXISTS idx_image_prompts_indexed_at ON image_prompts(indexed_at);
   `)
 
-  // FTS5 が使えない SQLite でも起動は止めない (検索だけ無効になる)
-  try {
-    db.exec(`
-      CREATE VIRTUAL TABLE IF NOT EXISTS image_prompt_fts USING fts5(
-        prompt, negative, model, raw,
-        content='image_prompts', content_rowid='image_id'
-      );
+  createPromptSearch(db)
+}
 
-      CREATE TRIGGER IF NOT EXISTS image_prompts_ai AFTER INSERT ON image_prompts BEGIN
-        INSERT INTO image_prompt_fts(rowid, prompt, negative, model, raw)
-        VALUES (new.image_id, new.prompt, new.negative, new.model, new.raw);
-      END;
+/** 未適用のものだけを `version` の昇順で適用する。末尾に足していく */
+const MIGRATIONS: Migration[] = [{ version: 1, name: 'base schema', up: createBaseSchema }]
 
-      CREATE TRIGGER IF NOT EXISTS image_prompts_ad AFTER DELETE ON image_prompts BEGIN
-        INSERT INTO image_prompt_fts(image_prompt_fts, rowid, prompt, negative, model, raw)
-        VALUES ('delete', old.image_id, old.prompt, old.negative, old.model, old.raw);
-      END;
+/** このアプリが知っている最新のスキーマバージョン */
+export const SCHEMA_VERSION = MIGRATIONS.reduce((max, m) => Math.max(max, m.version), 0)
 
-      CREATE TRIGGER IF NOT EXISTS image_prompts_au AFTER UPDATE ON image_prompts BEGIN
-        INSERT INTO image_prompt_fts(image_prompt_fts, rowid, prompt, negative, model, raw)
-        VALUES ('delete', old.image_id, old.prompt, old.negative, old.model, old.raw);
-        INSERT INTO image_prompt_fts(rowid, prompt, negative, model, raw)
-        VALUES (new.image_id, new.prompt, new.negative, new.model, new.raw);
-      END;
-    `)
-  } catch (err) {
-    console.error('[DB] FTS5 is unavailable; prompt search is disabled:', err)
+export function initSchema(db: any) {
+  const current = db.pragma('user_version', { simple: true }) as number
+
+  if (current > SCHEMA_VERSION) {
+    console.warn(
+      `[DB] schema version ${current} is newer than ${SCHEMA_VERSION}; migrations are skipped`
+    )
+    return
+  }
+
+  for (const migration of MIGRATIONS) {
+    if (migration.version <= current) continue
+    console.log(`[DB] applying schema migration ${migration.version} (${migration.name})`)
+    migration.up(db)
+    db.pragma(`user_version = ${migration.version}`)
   }
 }
 
