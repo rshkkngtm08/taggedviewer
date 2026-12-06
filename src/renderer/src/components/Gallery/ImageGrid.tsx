@@ -1,7 +1,7 @@
 import { Check, ImageIcon } from 'lucide-react'
 import { Image as ImageType } from '../../types'
 import { VirtuosoGrid } from 'react-virtuoso'
-import { forwardRef } from 'react'
+import { forwardRef, type HTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import { mediaUrl } from '../../lib/media'
 import { startDrag } from '../../lib/ipc'
@@ -19,18 +19,20 @@ interface ImageGridProps {
   onSelect?: (index: number, mode: 'toggle' | 'range') => void
 }
 
-const GridContainer = forwardRef<HTMLDivElement, any>(({ style, children, ...props }, ref) => (
-  <div
-    {...props}
-    ref={ref}
-    style={style}
-    className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-4 p-4"
-  >
-    {children}
-  </div>
-))
+const GridContainer = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
+  ({ style, children, ...props }, ref) => (
+    <div
+      {...props}
+      ref={ref}
+      style={style}
+      className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 gap-4 p-4"
+    >
+      {children}
+    </div>
+  )
+)
 
-const ItemContainer = ({ children, ...props }: any) => (
+const ItemContainer = ({ children, ...props }: HTMLAttributes<HTMLDivElement>) => (
   <div {...props} className="aspect-square">
     {children}
   </div>

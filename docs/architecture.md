@@ -104,6 +104,9 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 - 主なインデックス: `idx_images_date` (式インデックス)、`idx_images_file_modified_at`、
   `idx_images_scanned_at`、`idx_images_extension` (`extension, filepath`)、`idx_image_tags_tag_id`、
   `idx_image_tags_composite` (`tag_id, image_id`)、`idx_image_tags_image_id`、`idx_tags_name`
+- 接続とステートメントの型は `src/main/db/statements.ts` の `SqliteDatabase` /
+  `SqliteStatement`。`prepare` は接続ごとにキャッシュし、`run` / `get` / `all` は `unknown` を
+  返すので、行の形はクエリを書く側で確かめる
 
 ## IPC
 

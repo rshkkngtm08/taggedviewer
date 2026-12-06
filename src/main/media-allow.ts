@@ -11,7 +11,12 @@ const IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bm
 
 const allowed = new Set<string>()
 
-export function isAllowedMediaPath(db: any, filePath: string): boolean {
+/** 判定に必要な DB の口だけ。テストではこの形の偽物を渡す */
+type MediaLookupDb = {
+  prepare(sql: string): { get(...params: unknown[]): unknown }
+}
+
+export function isAllowedMediaPath(db: MediaLookupDb, filePath: string): boolean {
   if (!IMAGE_EXTENSIONS.has(extname(filePath).toLowerCase())) return false
   if (allowed.has(filePath)) return true
   try {

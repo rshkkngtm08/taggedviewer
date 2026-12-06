@@ -16,6 +16,14 @@ export const abortSync = () => {
 export const getSyncToken = () => syncToken
 
 /**
+ * 進捗を知らせるのに必要なウィンドウの口だけ。テスト・ベンチの偽物も渡せる。
+ */
+type SyncWindow = {
+  isDestroyed(): boolean
+  webContents: { send(channel: string, ...args: unknown[]): void }
+}
+
+/**
  * スキャン結果を 500 件ずつ DB へ登録する。
  * `scan:start` と `syncLibrary` の共通処理。
  */
@@ -66,7 +74,7 @@ export const pathScopePattern = (libraryPath: string): string => {
 
 export const syncLibrary = {
   run: async (
-    mainWindow?: any,
+    mainWindow?: SyncWindow,
     options: { skipScan?: boolean; skipCleanup?: boolean } = {}
   ): Promise<{ added: number; removed: number }> => {
     const libPath = dbManager.getCurrentLibraryPath()
@@ -75,7 +83,7 @@ export const syncLibrary = {
       return { added: 0, removed: 0 }
     }
 
-    const send = (channel: string, ...args: any[]) => {
+    const send = (channel: string, ...args: unknown[]) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send(channel, ...args)
       }
