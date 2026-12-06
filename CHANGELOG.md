@@ -41,7 +41,8 @@
 - `RUN_INTEGRITY=1` のテストを週次で回す `Integrity` workflow を追加した (windows-2022、
   `workflow_dispatch` でも手動実行できる)。実モデルとビルド成果物を使う
   `src/main/integrity.test.ts` を、既定の CI とは別にここだけで回す。モデル (約 1.3 GB) は
-  Actions のキャッシュに載せ、初回だけダウンロードする
+  Actions のキャッシュに載せ、初回だけダウンロードする。検証用の画像 (`testimage/sfw.png`)
+  を追跡し、前提 (画像・Electron のバイナリ・ビルド成果物) が無いときは黙って通さず失敗するようにした
 - 一覧のセルと Lightbox のタグを、キーボードとスクリーンリーダーで操作できるようにした。
   グリッドのセルはクリックする `div` をやめて `button` にし、ファイル名をアクセシブル名にして
   選択中は `aria-pressed` で伝える。Lightbox のタグは、タグ名のボタンの中にお気に入りの `div` を

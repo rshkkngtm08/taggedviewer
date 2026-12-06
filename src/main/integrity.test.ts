@@ -34,7 +34,8 @@ describeIntegrity('Build Integrity & Runtime Check', () => {
 
   it('should be able to tag a real image via wd14.ts', async () => {
     const testImagePath = join(projectRoot, 'testimage', 'sfw.png')
-    if (!existsSync(testImagePath)) return
+    // 実モデルの検証なので、前提が無いまま黙って通さない
+    expect(existsSync(testImagePath), `Test image missing: ${testImagePath}`).toBe(true)
 
     // We can use the actual wd14 module in vitest since it runs in Node environment
     const wd14 = await import('./wd14')
@@ -59,7 +60,7 @@ describeIntegrity('Build Integrity & Runtime Check', () => {
         ? join(projectRoot, 'node_modules', 'electron', 'dist', 'electron.exe')
         : join(projectRoot, 'node_modules', '.bin', 'electron')
 
-    if (!existsSync(electronPath)) return
+    expect(existsSync(electronPath), `Electron binary missing: ${electronPath}`).toBe(true)
 
     return new Promise<void>((resolve, reject) => {
       const child = spawn(electronPath, [outPath, '--worker-mode'], {
@@ -97,7 +98,7 @@ describeIntegrity('Build Integrity & Runtime Check', () => {
         ? join(projectRoot, 'node_modules', 'electron', 'dist', 'electron.exe')
         : join(projectRoot, 'node_modules', '.bin', 'electron')
 
-    if (!existsSync(electronPath)) return
+    expect(existsSync(electronPath), `Electron binary missing: ${electronPath}`).toBe(true)
 
     return new Promise<void>((resolve, reject) => {
       const child = spawn(electronPath, [outPath], {

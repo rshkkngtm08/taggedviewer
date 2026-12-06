@@ -6,7 +6,9 @@ dist
 .DS_Store
 *.log
 test_models
-testimage
+testimage/*
+# integrity テストが使う 1 枚だけは追跡する
+!testimage/sfw.png
 db.json
 coverage/
 playwright-report/
