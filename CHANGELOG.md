@@ -42,7 +42,9 @@
   `workflow_dispatch` でも手動実行できる)。実モデルとビルド成果物を使う
   `src/main/integrity.test.ts` を、既定の CI とは別にここだけで回す。モデル (約 1.3 GB) は
   Actions のキャッシュに載せ、初回だけダウンロードする。検証用の画像 (`testimage/sfw.png`)
-  を追跡し、前提 (画像・Electron のバイナリ・ビルド成果物) が無いときは黙って通さず失敗するようにした
+  を追跡し、前提 (画像・Electron のバイナリ・ビルド成果物) が無いときは黙って通さず失敗するようにした。
+  GPU (DirectML / CUDA) で ONNX セッションを作れない環境では CPU で作り直すようにした
+  (`src/main/inference-session.ts`)。GPU の無い CI・リモートデスクトップでも推論が止まらない
 - 一覧のセルと Lightbox のタグを、キーボードとスクリーンリーダーで操作できるようにした。
   グリッドのセルはクリックする `div` をやめて `button` にし、ファイル名をアクセシブル名にして
   選択中は `aria-pressed` で伝える。Lightbox のタグは、タグ名のボタンの中にお気に入りの `div` を

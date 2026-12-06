@@ -235,7 +235,9 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
   `RUN_INTEGRITY=1 npx vitest run src/main/integrity.test.ts` を回す。既定の CI では skip して
   いる実モデル推論をここでだけ検証する。モデルは `out/test-user-data/models` を
   `actions/cache` に載せ、初回だけダウンロードする。テストは検証用の `testimage/sfw.png` と
-  Electron のバイナリ (`npx electron --version` で先に取得) を使い、前提が無ければ失敗する
+  Electron のバイナリ (`npx electron --version` で先に取得) を使い、前提が無ければ失敗する。
+  ランナーには GPU が無いので推論は CPU になる (`src/main/inference-session.ts` が
+  GPU の provider で作れなかったときに CPU で作り直す)
 - リリース (`.github/workflows/release.yml`): `v*` タグの push または手動実行 (workflow_dispatch) で、
   Windows ランナーが lint → `npm run build` (typecheck を内包) → `npx vitest run` →
   `electron-builder --win --publish always` を実行する。`test:unit` は lint / typecheck を

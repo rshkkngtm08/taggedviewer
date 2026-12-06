@@ -1,6 +1,7 @@
 import { join } from 'path'
 import { existsSync, mkdirSync, readFileSync } from 'fs'
 import { createModelLoader, downloadToFile } from './model-cache'
+import { createSessionWithFallback } from './inference-session'
 
 /** UtilityProcess の parentPort と child_process の process で共通に使う部分 */
 interface WorkerPort {
@@ -101,10 +102,16 @@ export async function startWorkerMode() {
       .split('\n')
       .map((l) => l.split(',')[1])
       .filter((t): t is string => !!t && t !== 'name')
-    session = await onnxRuntime.InferenceSession.create(paths.model, {
-      executionProviders: process.platform === 'win32' ? ['dml', 'cpu'] : ['cuda', 'cpu'],
-      logSeverityLevel: 3,
-    })
+    session = await createSessionWithFallback(
+      (modelPath, executionProviders) =>
+        onnxRuntime.InferenceSession.create(modelPath, {
+          executionProviders,
+          logSeverityLevel: 3,
+        }),
+      paths.model,
+      process.platform,
+      (message) => console.log(message)
+    )
     console.log('[Worker] ONNX InferenceSession ready.')
     return session
   })
