@@ -25,6 +25,19 @@ nsis:
   createDesktopShortcut: true
   shortcutName: TaggedViewer
 
+# Microsoft Store 版 (npm run dist:store)。identity は Partner Center の
+# 「Product identity」の値で、${env.X} のようなマクロは効かないので直接書く。
+# Store は再署名するため、証明書は要らない (未署名のままアップロードする)。
+appx:
+  identityName: rshkkngtm08.TaggedViewer
+  publisher: CN=DF5436AB-7C5B-4531-8BCA-E8704617AAB5
+  publisherDisplayName: rshkkngtm08
+  displayName: TaggedViewer
+  # 先頭が既定の言語。i18n の fallbackLng と同じ en を先にする
+  languages:
+    - en-US
+    - ja-JP
+
 asar: true
 asarUnpack:
   - '**/node_modules/onnxruntime-node/bin/**'

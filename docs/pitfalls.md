@@ -87,6 +87,14 @@ URL は `lib/media.ts` の `mediaUrl` が組み立てる。`encodeURI` では `#
 `--publish always` が作るのはドラフトで、公開するまで `releases/latest` には出ない。アプリの
 更新チェックは latest を引くので、ドラフトのままでは「更新なし」になる。
 
+## Microsoft Store (appx) のパッケージ
+
+`appx` の `identityName` / `publisher` / `publisherDisplayName` は YAML から直接読まれ、
+`${env.X}` のマクロは展開されない。Partner Center の identity は直書きする。証明書を渡さないと
+「Windows Store only build」として未署名の `.appx` を作る (Store が再署名する)。MSIX のバージョンは
+`Major.Minor.Build.Revision` で Major が 0 にできないため、`package.json` が 0.x のままだと
+提出できない。`tests/packaging.test.ts` が identity と `dist:store` を見張っている。
+
 ## リリース CI の依存インストール
 
 `node_modules` をキャッシュしてヒット時は `npm ci` を飛ばすため、`postinstall` の

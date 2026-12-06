@@ -12,6 +12,7 @@
     "dev": "electron-vite dev",
     "build": "npm run typecheck && electron-vite build",
     "dist": "npm run build && electron-builder --win --publish never",
+    "dist:store": "npm run build && electron-builder --win appx --publish never",
     "postinstall": "electron-builder install-app-deps",
     "test": "npm run lint && npm run typecheck && vitest run",
     "test:unit": "npm run lint && npm run typecheck && vitest run",

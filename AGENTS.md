@@ -115,10 +115,11 @@ npm run dist        # build + electron-builder (Windows)
   `thumbnailQuality` = `fast` / `high`、既定 `fast`)。タグ付け進捗に残り時間の目安を表示する
 - 残り: `TODO.md` 参照。v0.4.0 のインストールと起動は実機で確認済み。更新通知の検知・適用は
   未確認。本番ビルドでは main / worker の詳細ログを止める (`TAGGEDVIEWER_DEBUG=1` で有効)
-- Microsoft Store 公開に向けて、MSIX 版では自動更新を使わない分岐を入れた
-  (`src/main/distribution.ts`、`process.windowsStore` で判定)。`appx` ターゲットと Partner Center の
-  identity は未着手 (`TODO.md`)。MSIX はパッケージ版の Major が 0 にできないため、初回は 1.0.0.0
-  で出す
+- Microsoft Store 版は `electron-builder.yml` の `appx` (Partner Center の identity を直書き。
+  `${env.X}` のマクロは効かない) と `npm run dist:store` で `.appx` を作る。Store が再署名する
+  ので証明書は要らない。設定は `tests/packaging.test.ts` で固定している。MSIX 版では自動更新を
+  使わない (`src/main/distribution.ts`、`process.windowsStore` で判定)。MSIX は Major が 0 に
+  できないため、提出時は 1.0.0 に上げる (`TODO.md`)
 - 性能の計測基盤は `bench/`、実測値と分析は `docs/performance.md`。DB・スキャンは 10,000 枚で
   十分速く、タグ生成は DML の ConvNeXt v2 が最速 (401〜430 ms/枚、代替モデル・CPU スレッド調整に
   伸びしろなし)。**性能の持ち越しはない**ので、次の一手は `TODO.md`。Electron → ネイティブ化は
