@@ -230,6 +230,11 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
   `playwright-report/` を artifact に残す。`npm ci` の postinstall (`install-app-deps`) が
   better-sqlite3 を Electron 向けに組み直すため、Playwright のワーカー (Node) 用に
   `npm rebuild better-sqlite3` で戻す (v13 は Node-API なので Electron からも読める)
+- 定期実行 (`.github/workflows/integrity.yml`): 毎週月曜 03:00 JST (日曜 18:00 UTC) と
+  `workflow_dispatch` で、windows-2022 上で `npm ci` → `npm run build` →
+  `RUN_INTEGRITY=1 npx vitest run src/main/integrity.test.ts` を回す。既定の CI では skip して
+  いる実モデル推論をここでだけ検証する。モデルは `out/test-user-data/models` を
+  `actions/cache` に載せ、初回だけダウンロードする
 - リリース (`.github/workflows/release.yml`): `v*` タグの push または手動実行 (workflow_dispatch) で、
   Windows ランナーが lint → `npm run build` (typecheck を内包) → `npx vitest run` →
   `electron-builder --win --publish always` を実行する。`test:unit` は lint / typecheck を

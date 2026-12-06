@@ -140,12 +140,13 @@ npm run dist        # build + electron-builder (Windows)
   内側のパスだけを受け付ける。preload は許可リストのチャンネルだけを中継し、ウィンドウは
   `sandbox: true`、CSP の `img-src` は `'self' data: media: blob:` に限る。一覧のセルは実
   `button` (アクセシブル名はファイル名、複数選択中は `aria-pressed`)、Lightbox のタグは
-  タグ名とお気に入りを別々の `button` にした。DB 層は `SqliteDatabase` / `SqliteStatement`
+  タグ名とお気に入りを別々の `button` にした。実モデル推論の `integrity.test.ts` は
+  `Integrity` workflow (週次 + 手動、windows-2022) で回す。DB 層は `SqliteDatabase` / `SqliteStatement`
   (`run` / `get` / `all` は `unknown` を返す) に、サムネイルのワーカーと `process-errors` も
   `unknown` の検証に揃えた。タグ・お気に入りのエクスポート / インポート (設定の「ライブラリ」、
   `db:exportTags` / `db:importTags`、形式は `src/main/tag-backup.ts`) を追加した。E2E は CI の
-  `e2e` ジョブ (Ubuntu + Xvfb) で走る。保守性の TODO は空。残りは `TODO.md` の配布 (F) と
-  `RUN_INTEGRITY=1` の定期実行
+  `e2e` ジョブ (Ubuntu + Xvfb) で走り、`RUN_INTEGRITY=1` のテストは `Integrity` workflow で
+  週次に回す。機能と保守性の TODO は空。残りは `TODO.md` の配布 (F) と計測
 - 見送り / 後回し: WD14 タグの日本語表示は見送り (辞書の同梱とメンテの手間に見合わない)。
   E (重複・類似画像) は後回し (現状求められていない)
 - E2E は 5 本 (画像読込・手動同期・お気に入り・起動引数 2) が約 10 秒で通る。実データは触らない。
