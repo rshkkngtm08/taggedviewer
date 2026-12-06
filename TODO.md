@@ -23,8 +23,6 @@
 - [ ] **renderer へ `ipcRenderer` 全体を公開し `sandbox: false`**: 必要チャンネルだけの preload と
       sandbox 有効化を検討する。CSP の `img-src https:` も絞る。`src/preload/index.ts`,
       `src/main/main-app.ts`, `src/renderer/index.html`
-- [ ] **`scan:start` は任意のパスを受け付ける**: 初回スキャンのため登録済みチェックができない。
-      初回も `lib:open` に統合するか、ダイアログで選んだパスだけ許可する。`src/main/ipc/library.ts`
 - [ ] **キーボード / スクリーンリーダー**: グリッドのセルが `div` の onClick、
       `ImageViewer` のタグは `button` の中に click する `div`。フォーカス可能な要素に直す。
       `src/renderer/src/components/Gallery/ImageGrid.tsx`,

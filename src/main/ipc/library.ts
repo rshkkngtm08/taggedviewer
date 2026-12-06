@@ -2,6 +2,7 @@ import { ipcMain, dialog } from 'electron'
 import dbManager, { addFilesInBatches, getSyncToken, resetProcessed, syncLibrary } from '../db'
 import { processQueue } from '../services/QueueService'
 import { scanDirectory } from '../scanner'
+import { resolveScanTarget } from '../scan-target'
 import { globalSettings } from '../GlobalSettings'
 import type { IpcContext } from './context'
 
@@ -52,9 +53,9 @@ export function registerLibraryHandlers(ctx: IpcContext) {
     return filePaths[0]
   })
 
-  ipcMain.handle('scan:start', async (_, dirPath?: string) => {
-    const target = dirPath || dbManager.getCurrentLibraryPath()
-    if (!target) throw new Error('No library open')
+  ipcMain.handle('scan:start', async (_, dirPath?: unknown) => {
+    // レンダラーから来たパスは、開いているライブラリの内側だけを受け付ける
+    const target = resolveScanTarget(dirPath, dbManager.getCurrentLibraryPath())
 
     console.log(`Starting scan for ${target}`)
     // ライブラリ切替の abort を引き継がないよう、走査の前にトークンを控える

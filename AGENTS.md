@@ -129,9 +129,9 @@ npm run dist        # build + electron-builder (Windows)
 - 2026-12-06 (未リリース): スキーマを `PRAGMA user_version` の連番マイグレーションにした
   (`MIGRATIONS`)。旧 DB は起動時に移行し、アプリより新しい DB には触らない。推論ワーカー
   (`wd14.ts` / `worker-app.ts`)、メタデータ、レンダラーの IPC 境界からも `any` を外し、
-  ワーカーや IPC で届く値は `unknown` として検証する。残りは `TODO.md` の保守性
-  (preload / CSP、`any` の続き、キーボード / a11y、`scan:start` のパス)、配布 (F)、
-  エクスポート / インポート、E2E の CI 化
+  ワーカーや IPC で届く値は `unknown` として検証する。`scan:start` は開いているライブラリの
+  内側のパスだけを受け付ける。残りは `TODO.md` の保守性 (preload / CSP、`any` の続き、
+  キーボード / a11y)、配布 (F)、エクスポート / インポート、E2E の CI 化
 - 見送り / 後回し: WD14 タグの日本語表示は見送り (辞書の同梱とメンテの手間に見合わない)。
   E (重複・類似画像) は後回し (現状求められていない)
 - E2E は 3 本 (画像読込・手動同期・お気に入り) が約 6 秒で通る。実データは触らない。
