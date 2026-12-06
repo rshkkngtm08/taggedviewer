@@ -219,9 +219,12 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 - E2E: Playwright (`tests/e2e`)。`out/` のビルドが必要。`tests/e2e/fixtures.ts` が一時ライブラリ
   (実 PNG とタグをシード) と一時 `userData` を作るため、実ユーザーのライブラリ・設定は変更しない。
   Windows の起動は `node_modules/electron/dist/electron.exe` を直接指定する (`.cmd` は起動待ちが返らない)。
-  現状は手動実行のみで、CI では走らせていない
-- CI (`.github/workflows/ci.yml`): Ubuntu + Node 20 で `npm ci` → lint → build (typecheck を
-  内包) → `npx vitest run`。lint / typecheck の二重実行はしない
+  Linux では `--no-sandbox` を付ける (Ubuntu 24.04 の非特権ユーザー名前空間の制限)。
+  起動引数の組み立ては `buildLaunchArgs` に切り出し、`launch.spec.ts` で固定している
+- CI (`.github/workflows/ci.yml`): Ubuntu + Node 20 の `test` ジョブが `npm ci` → lint → build
+  (typecheck を内包) → `npx vitest run`。lint / typecheck の二重実行はしない。`e2e` ジョブは
+  同じく Ubuntu で `xvfb-run` 上にビルド済みアプリを起動して Playwright を回し、失敗時は
+  `playwright-report/` を artifact に残す
 - リリース (`.github/workflows/release.yml`): `v*` タグの push または手動実行 (workflow_dispatch) で、
   Windows ランナーが lint → `npm run build` (typecheck を内包) → `npx vitest run` →
   `electron-builder --win --publish always` を実行する。`test:unit` は lint / typecheck を

@@ -43,7 +43,8 @@ npm run dist        # build + electron-builder (Windows)
 - 時間のかかるコマンドは親ルール「長時間コマンドの待ち方」に従う (BACKGROUND + ログ)
 - E2E は `tests/e2e/fixtures.ts` が作る一時ライブラリと一時 `userData` で起動する。
   実ユーザーのライブラリ・設定は変更しない。Windows の起動には実 `electron.exe` を使う
-- CI (`.github/workflows/ci.yml`) は lint → build → `npm run test` の順。警告 1 件でも失敗する
+- CI (`.github/workflows/ci.yml`) は `test` (lint → build → vitest) と `e2e` (Ubuntu + Xvfb で
+  `npx playwright test`、Linux は `--no-sandbox`) の 2 ジョブ。警告 1 件でも失敗する
 
 ## コード規約
 
@@ -140,11 +141,13 @@ npm run dist        # build + electron-builder (Windows)
   タグ名とお気に入りを別々の `button` にした。DB 層は `SqliteDatabase` / `SqliteStatement`
   (`run` / `get` / `all` は `unknown` を返す) に、サムネイルのワーカーと `process-errors` も
   `unknown` の検証に揃えた。タグ・お気に入りのエクスポート / インポート (設定の「ライブラリ」、
-  `db:exportTags` / `db:importTags`、形式は `src/main/tag-backup.ts`) を追加した。保守性の
-  TODO は空。残りは `TODO.md` の配布 (F)、E2E の CI 化、`RUN_INTEGRITY=1` の定期実行
+  `db:exportTags` / `db:importTags`、形式は `src/main/tag-backup.ts`) を追加した。E2E は CI の
+  `e2e` ジョブ (Ubuntu + Xvfb) で走る。保守性の TODO は空。残りは `TODO.md` の配布 (F) と
+  `RUN_INTEGRITY=1` の定期実行
 - 見送り / 後回し: WD14 タグの日本語表示は見送り (辞書の同梱とメンテの手間に見合わない)。
   E (重複・類似画像) は後回し (現状求められていない)
-- E2E は 3 本 (画像読込・手動同期・お気に入り) が約 6 秒で通る。実データは触らない。
-  DB・スキャンを変更したら `npm run test:unit` と E2E の両方を確認する
+- E2E は 5 本 (画像読込・手動同期・お気に入り・起動引数 2) が約 10 秒で通る。実データは触らない。
+  CI の `e2e` ジョブ (Ubuntu + Xvfb) でも走る。DB・スキャン・IPC を変更したら
+  `npm run test:unit` と E2E の両方を確認する
 - 触るときの注意: ライブラリ DB はユーザーデータ。`clear` / `rescan` 系の破壊範囲を確認する。
   Electron は CVE 対応で更新されているため、勝手にバージョンを下げない
