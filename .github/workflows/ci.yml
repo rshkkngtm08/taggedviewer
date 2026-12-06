@@ -14,7 +14,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
 
       - name: Install dependencies
@@ -40,7 +40,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
 
       - name: Install dependencies
@@ -59,18 +59,9 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Diagnose
-        run: |
-          node -e "require('sharp')({create:{width:8,height:8,channels:3,background:'#fff'}}).png().toBuffer().then(b=>console.log('sharp ok',b.length))"
-          node -e "const D=require('better-sqlite3'); const db=new D(':memory:'); db.exec('create table t(a)'); console.log('sqlite ok')"
-          timeout 15s xvfb-run -a node_modules/electron/dist/electron --no-sandbox . > electron.log 2>&1 || true
-          tail -40 electron.log
-
       # Linux では launch.ts が --no-sandbox を付ける (Ubuntu 24.04 の名前空間制限)
       - name: E2E Tests
         run: xvfb-run -a --server-args="-screen 0 1280x1024x24" npx playwright test
-        env:
-          DEBUG: pw:browser
 
       - name: Upload Playwright report
         if: failure()

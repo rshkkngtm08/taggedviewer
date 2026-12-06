@@ -22,6 +22,8 @@ Electron 製の画像ビューア。画像は外部へ送信しない。ライ�
 
 ## 検証コマンド
 
+Node は 22 以上を使う (`better-sqlite3` 13 の要求)。CI も 22。
+
 ```bash
 npm run lint        # ESLint + Prettier (--max-warnings 0)
 npm run typecheck   # tsc --noEmit

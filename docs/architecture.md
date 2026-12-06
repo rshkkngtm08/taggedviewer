@@ -221,10 +221,12 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
   Windows の起動は `node_modules/electron/dist/electron.exe` を直接指定する (`.cmd` は起動待ちが返らない)。
   Linux では `--no-sandbox` を付ける (Ubuntu 24.04 の非特権ユーザー名前空間の制限)。
   起動引数の組み立ては `buildLaunchArgs` に切り出し、`launch.spec.ts` で固定している
-- CI (`.github/workflows/ci.yml`): Ubuntu + Node 20 の `test` ジョブが `npm ci` → lint → build
+- CI (`.github/workflows/ci.yml`): Ubuntu + Node 22 の `test` ジョブが `npm ci` → lint → build
   (typecheck を内包) → `npx vitest run`。lint / typecheck の二重実行はしない。`e2e` ジョブは
-  同じく Ubuntu で `xvfb-run` 上にビルド済みアプリを起動して Playwright を回し、失敗時は
-  `playwright-report/` を artifact に残す
+  ubuntu-24.04 で `xvfb-run` 上にビルド済みアプリを起動して Playwright を回し、失敗時は
+  `playwright-report/` を artifact に残す。`npm ci` の postinstall (`install-app-deps`) が
+  better-sqlite3 を Electron 向けに組み直すため、Playwright のワーカー (Node) 用に
+  `npm rebuild better-sqlite3` で戻す (v13 は Node-API なので Electron からも読める)
 - リリース (`.github/workflows/release.yml`): `v*` タグの push または手動実行 (workflow_dispatch) で、
   Windows ランナーが lint → `npm run build` (typecheck を内包) → `npx vitest run` →
   `electron-builder --win --publish always` を実行する。`test:unit` は lint / typecheck を
