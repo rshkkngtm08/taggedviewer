@@ -78,6 +78,15 @@ npm run dist
 
 `dist/` ディレクトリに実行可能ファイル (.exe) が出力されます。
 
+### Microsoft Store 版のパッケージ
+
+```bash
+npm run dist:store
+```
+
+`dist/` に署名なしの `.appx` が出力されます (Microsoft Store が提出時に再署名します)。
+インストールと更新は Store が行い、アプリ内の自動更新は動きません。
+
 ---
 
 ## 🛠️ 技術スタック

@@ -11,10 +11,12 @@ a11y) も終えた。残りは配布と実ライブラリでの計測。着手�
 
 - [ ] **コード署名**: 未署名だと SmartScreen の警告が出る。証明書の用意
 - [ ] **ポータブル版**: `userData` を exe の隣に置けるようにする
-- [ ] **Microsoft Store 版**: Partner Center でアプリ名を予約し、identity
+- [ ] **Microsoft Store 版**: Partner Center で名前を予約し、identity
       (`Package/Identity/Name` / `Package/Identity/Publisher` / `PublisherDisplayName`) を
-      `appx` ターゲットへ入れてパッケージを作り、提出する。MSIX は Major が 0 にできないので
-      初回は 1.0.0.0 で出す。ストア版で自動更新を使わない分岐は入れた
+      `appx` ターゲットへ入れて `npm run dist:store` で `.appx` を作るところまで済み
+      (`tests/packaging.test.ts` で固定)。残りはバージョンを 1.0.0 に上げてパッケージを作り直し
+      (MSIX は Major が 0 にできない)、スクリーンショットとプライバシーポリシーを用意して
+      Partner Center に提出する。ストア版で自動更新を使わない分岐は入れた
       (`src/main/distribution.ts`)
 - [ ] **自動アップデートの実機確認**: 検知 → `app:downloadUpdate` → `app:installUpdate`
       (`quitAndInstall`) を Windows のインストーラで確認する。v0.4.0 のインストールと起動は
