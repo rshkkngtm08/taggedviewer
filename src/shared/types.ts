@@ -55,6 +55,22 @@ export interface UpdateCheckResult extends UpdateInfo {
   error?: string
 }
 
+/** db:exportTags の戻り値 */
+export type TagExportResult =
+  | { success: true; filePath: string; tags: number; images: number; links: number }
+  | { success: false; canceled?: boolean; reason?: 'no-library' | 'error' }
+
+/** db:importTags の戻り値 */
+export type TagImportResultIpc =
+  | {
+      success: true
+      tags: number
+      linksAdded: number
+      imagesMatched: number
+      imagesMissing: number
+    }
+  | { success: false; canceled?: boolean; reason?: 'no-library' | 'invalid' | 'error' }
+
 /** 画像のメタデータ。画像情報パネルと IPC で共有する */
 export interface ImageMetadataInfo {
   text?: Record<string, string>

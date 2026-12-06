@@ -237,6 +237,15 @@ export const useIpc = (loadData: () => void, refreshTags?: () => void) => {
     loadDataRef.current()
   }
 
+  const exportTags = useCallback(() => ipc.db.exportTags(), [])
+
+  const importTags = useCallback(async () => {
+    const result = await ipc.db.importTags()
+    // タグが増えるので、サイドバーと一覧を読み直す
+    if (result.success) loadDataRef.current()
+    return result
+  }, [])
+
   const downloadUpdate = useCallback(async () => {
     setUpdateStatus((s) => ({ ...s, downloading: true, downloadPercent: 0 }))
     const res = await ipc.app.downloadUpdate()
@@ -260,6 +269,8 @@ export const useIpc = (loadData: () => void, refreshTags?: () => void) => {
     checkForUpdates,
 
     syncLibrary,
+    exportTags,
+    importTags,
     version,
     updateStatus,
     dismissUpdate,

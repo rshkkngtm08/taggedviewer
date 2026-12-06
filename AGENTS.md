@@ -139,8 +139,9 @@ npm run dist        # build + electron-builder (Windows)
   `button` (アクセシブル名はファイル名、複数選択中は `aria-pressed`)、Lightbox のタグは
   タグ名とお気に入りを別々の `button` にした。DB 層は `SqliteDatabase` / `SqliteStatement`
   (`run` / `get` / `all` は `unknown` を返す) に、サムネイルのワーカーと `process-errors` も
-  `unknown` の検証に揃えた。保守性の TODO は空。残りは `TODO.md` の配布 (F)、
-  エクスポート / インポート、E2E の CI 化
+  `unknown` の検証に揃えた。タグ・お気に入りのエクスポート / インポート (設定の「ライブラリ」、
+  `db:exportTags` / `db:importTags`、形式は `src/main/tag-backup.ts`) を追加した。保守性の
+  TODO は空。残りは `TODO.md` の配布 (F)、E2E の CI 化、`RUN_INTEGRITY=1` の定期実行
 - 見送り / 後回し: WD14 タグの日本語表示は見送り (辞書の同梱とメンテの手間に見合わない)。
   E (重複・類似画像) は後回し (現状求められていない)
 - E2E は 3 本 (画像読込・手動同期・お気に入り) が約 6 秒で通る。実データは触らない。

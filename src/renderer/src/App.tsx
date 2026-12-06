@@ -97,6 +97,8 @@ function App(): JSX.Element {
     clearLibrary,
     rescanLibrary,
     syncLibrary,
+    exportTags,
+    importTags,
     version,
     updateStatus,
     dismissUpdate,
@@ -534,6 +536,8 @@ function App(): JSX.Element {
           onUpdateThumbnailQuality={(quality) => updateSettings({ thumbnailQuality: quality })}
           onRescan={rescanLibrary}
           onSync={syncLibrary}
+          onExportTags={exportTags}
+          onImportTags={importTags}
           onClear={clearLibrary}
           version={version}
           updateStatus={updateStatus}
