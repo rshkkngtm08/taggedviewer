@@ -14,9 +14,12 @@
 
 ## 改善 (保守性・仕様)
 
-- [ ] **`any` の削減**: `wd14.ts` (9)、`worker-app.ts` (6)、`services/MetadataService.ts` (3)、
-      `useIpc.ts` (3) などに残る。DB 層と IPC は分割済み。`src/main/wd14.ts`,
-      `src/main/worker-app.ts`
+- [ ] **`any` の削減 (続き)**: 推論ワーカー (`wd14.ts` / `worker-app.ts`)、メタデータ、
+      レンダラーの IPC 境界 (更新情報・画像メタデータ) は型付きにした。残りは DB 層
+      (`connection.ts` / `schema.ts` / `statements.ts` の接続と `prepare`、`media-allow.ts`、
+      `sync.ts` の送信)、サムネイルのホスト (`thumbnail-service.ts` /
+      `thumbnail-worker-host.ts` / `thumbnail-worker.ts`)、`process-errors.ts`、
+      `ImageGrid.tsx` の `forwardRef` / コンテナ
 - [ ] **renderer へ `ipcRenderer` 全体を公開し `sandbox: false`**: 必要チャンネルだけの preload と
       sandbox 有効化を検討する。CSP の `img-src https:` も絞る。`src/preload/index.ts`,
       `src/main/main-app.ts`, `src/renderer/index.html`

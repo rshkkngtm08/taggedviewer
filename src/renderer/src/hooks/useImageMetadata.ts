@@ -1,13 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ipc } from '../lib/ipc'
+import type { ImageMetadataInfo } from '../types'
 
-export interface ImageMetadataResult {
-  text?: Record<string, string>
-  width?: number
-  height?: number
-  format?: string
-  size?: number
-}
+export type ImageMetadataResult = ImageMetadataInfo
 
 /** 画像のメタデータを遅延取得する */
 export const useImageMetadata = (filepath: string | undefined, enabled = true) => {

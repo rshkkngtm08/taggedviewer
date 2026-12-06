@@ -1,11 +1,20 @@
-import type { Image, Settings, SmartFolder, Tag, TagFilter, TagGroup } from '../types'
+import type {
+  Image,
+  ImageMetadataInfo,
+  Settings,
+  SmartFolder,
+  Tag,
+  TagFilter,
+  TagGroup,
+  UpdateCheckResult,
+} from '../types'
 
 // contextBridge で公開された ipcRenderer は型が緩いので、ここだけで吸収する
 const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> =>
   // @ts-ignore ElectronAPI の invoke は可変長引数
   window.electron.ipcRenderer.invoke(channel, ...args)
 
-export const on = (channel: string, listener: (...args: any[]) => void) => {
+export const on = <Args extends unknown[]>(channel: string, listener: (...args: Args) => void) => {
   // @ts-ignore ElectronAPI の on
   window.electron.ipcRenderer.on(channel, listener)
 }
@@ -23,7 +32,7 @@ export const startDrag = (filepath: string) => {
 export const ipc = {
   app: {
     getVersion: () => invoke<string>('app:getVersion'),
-    checkForUpdates: () => invoke<any>('app:checkForUpdates'),
+    checkForUpdates: () => invoke<UpdateCheckResult>('app:checkForUpdates'),
     downloadUpdate: () => invoke<{ success: boolean; error?: string }>('app:downloadUpdate'),
     installUpdate: () => invoke<boolean>('app:installUpdate'),
   },
@@ -139,7 +148,8 @@ export const ipc = {
     showItemInFolder: (filepath: string) => invoke<boolean>('shell:showItemInFolder', filepath),
   },
   image: {
-    getMetadata: (filepath: string) => invoke<any>('image:getMetadata', filepath),
+    getMetadata: (filepath: string) =>
+      invoke<ImageMetadataInfo | null>('image:getMetadata', filepath),
   },
   prompt: {
     index: () => invoke<{ indexed: number; failed: number; stopped: boolean }>('prompt:index'),
