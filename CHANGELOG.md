@@ -11,6 +11,11 @@
 
 ### 追加
 
+- Microsoft Store 版のパッケージを作れるようにした。`electron-builder.yml` に `appx` ターゲット
+  (Partner Center の identity、表示名、en-US / ja-JP) を足し、`npm run dist:store` で署名なしの
+  `.appx` を作る。Store が再署名するので証明書は要らない。`appx` の値は YAML から直接読まれる
+  (`${env.X}` のマクロは効かない) ため identity は直書きし、`tests/packaging.test.ts` で固定した。
+  通常の `npm run dist` は NSIS のまま
 - タグ・お気に入りのエクスポート / インポートを追加した。設定の「ライブラリ」にある
   「エクスポート」で、タグの名前・お気に入り・非表示と画像ごとのタグを JSON に書き出す。
   DB を作り直したあとに「インポート」で読み込むと、同じパスの画像にタグを付け直し、
