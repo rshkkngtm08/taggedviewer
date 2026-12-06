@@ -141,3 +141,10 @@ BENCH_LIBRARY=<パス> npm run bench:real:launch
 ## 📄 ライセンス
 
 MIT License。全文は [LICENSE](LICENSE) にあります。
+
+## 🔒 プライバシーポリシー
+
+画像もタグも外部へ送信しません。通信はモデルのダウンロード (Hugging Face) と更新の確認
+(GitHub、Microsoft Store 版では行わない) だけです。詳細は
+[プライバシーポリシー](https://github.com/rshkkngtm08/taggedviewer/blob/main/docs/privacy-policy.md)
+にあります。
