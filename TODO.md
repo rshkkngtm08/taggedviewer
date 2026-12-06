@@ -15,7 +15,8 @@ a11y) も終えた。残りは配布と実ライブラリでの計測。着手�
       (`Package/Identity/Name` / `Package/Identity/Publisher` / `PublisherDisplayName`) を
       `appx` ターゲットへ入れて `npm run dist:store` で `.appx` を作るところまで済み
       (バージョンは 1.0.0。MSIX は Major が 0 にできないため。`tests/packaging.test.ts` で固定)。
-      残りはスクリーンショットとプライバシーポリシーを用意して Partner Center に提出する。ストア版で自動更新を使わない分岐は入れた
+      プライバシーポリシーは `docs/privacy-policy.md` に書いたので、公開 URL を用意して
+      スクリーンショットとあわせて Partner Center に提出する。ストア版で自動更新を使わない分岐は入れた
       (`src/main/distribution.ts`)
 - [ ] **自動アップデートの実機確認**: 検知 → `app:downloadUpdate` → `app:installUpdate`
       (`quitAndInstall`) を Windows のインストーラで確認する。v0.4.0 のインストールと起動は
