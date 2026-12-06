@@ -63,7 +63,8 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
 `DatabaseManager` (`src/main/db/connection.ts`) が接続を 1 本だけ持つ。接続時に WAL、
 `synchronous=NORMAL`、`temp_store=MEMORY`、64MB キャッシュを設定する。
 
-- `db/schema.ts`: スキーマ作成と旧 DB の不足列補完
+- `db/schema.ts`: スキーマの連番マイグレーション (`MIGRATIONS`)。適用位置は
+  `PRAGMA user_version` で持ち、接続時に `initSchema` が未適用のものだけを流す
 - `db/queries/*`: クエリをドメイン別に分ける (`library` / `tags` / `prompts` /
   `settings` / `tag-groups` / `smart-folders` / `maintenance` / `order` /
   `tag-filter` / `image-page`)。`db/queries.ts` は再 export だけのバレル。接続

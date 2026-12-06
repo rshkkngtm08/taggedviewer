@@ -75,8 +75,10 @@ npm run dist        # build + electron-builder (Windows)
 - **IPC**: レンダラーからは `src/renderer/src/lib/ipc.ts` の型付きクライアントを経由する。
   チャンネルを増やすときは `src/main/ipc/*` (ドメイン別) と `lib/ipc.ts` の両方に追加する。
   一覧は `docs/architecture.md`。ハンドラ登録は `setupIPC` で 1 回だけ行う
-- **DB**: スキーマ変更は `src/main/db/schema.ts` の `initSchema` に追加する。既存ライブラリを
-  壊さない (`CREATE IF NOT EXISTS` と後方互換を保つ)。クエリは `db/queries/*` にドメイン別で
+- **DB**: スキーマ変更は `src/main/db/schema.ts` の `MIGRATIONS` に連番で足す。既存ライブラリを
+  壊さない (`CREATE IF NOT EXISTS` と後方互換を保ち、適用済みのマイグレーションは書き換えない)。
+  適用位置は `PRAGMA user_version` が持ち、アプリより新しいバージョンの DB は触らない。
+  クエリは `db/queries/*` にドメイン別で
   置き (`queries.ts` は再 export)、タグを書き換えたら `invalidateTagsCache()` を呼ぶ
 - **i18n**: ユーザー向け文字列は `react-i18next` 経由。`src/renderer/src/locales/ja.json` と
   `en.json` の両方にキーを追加する
@@ -86,7 +88,7 @@ npm run dist        # build + electron-builder (Windows)
 
 ## 現在の状況と引き継ぎ
 
-最終更新: 2026-12-05
+最終更新: 2026-12-06
 
 - バージョン 0.4.0 (2026-12-03、タグ `v0.4.0`、PR #7 で `main` にマージ済み)。Antigravity から
   `F:\codes\freebuff\taggedviewer` へ移設済み。`origin` と配布先は `rshkkngtm08/taggedviewer`
@@ -123,9 +125,11 @@ npm run dist        # build + electron-builder (Windows)
 - 2026-12-05 (未リリース) の整理: 名前順をファイル名基準にし、スライドショーのランダム履歴を
   追加読み込みで保つ。未使用 IPC を削除して CI を `npm ci` 化 (#9〜#10)。`db/queries.ts` と
   `ipc.ts` を `db/queries/*` / `ipc/*` に分割 (#11)。型チェックを `tests/` と `bench/` まで
-  拡大 (#12)。E2E の `lib:switch` 呼び出しを `lib:open` に修正。残りは `TODO.md` の保守性
-  (スキーマ版管理、preload / CSP、`any`、キーボード / a11y)、配布 (F)、エクスポート /
-  インポート、E2E の CI 化
+  拡大 (#12)。E2E の `lib:switch` 呼び出しを `lib:open` に修正
+- 2026-12-06 (未リリース): スキーマを `PRAGMA user_version` の連番マイグレーションにした
+  (`MIGRATIONS`)。旧 DB は起動時に移行し、アプリより新しい DB には触らない。残りは `TODO.md`
+  の保守性 (preload / CSP、`any`、キーボード / a11y、`scan:start` のパス)、配布 (F)、
+  エクスポート / インポート、E2E の CI 化
 - 見送り / 後回し: WD14 タグの日本語表示は見送り (辞書の同梱とメンテの手間に見合わない)。
   E (重複・類似画像) は後回し (現状求められていない)
 - E2E は 3 本 (画像読込・手動同期・お気に入り) が約 6 秒で通る。実データは触らない。
