@@ -12,7 +12,7 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
 | 推論ワーカー       | `src/main/index.ts --worker-mode` → `worker-app.ts`            | WD14 の ONNX 推論と画像前処理                       |
 | サムネイルワーカー | `src/main/index.ts --thumbnail-worker` → `thumbnail-worker.ts` | `sharp` による 256px JPEG の生成                    |
 | レンダラー         | `src/renderer/src/main.tsx` → `App.tsx`                        | React UI                                            |
-| プリロード         | `src/preload/index.ts`                                         | `@electron-toolkit/preload` の `electronAPI` を公開 |
+| プリロード         | `src/preload/index.ts`                                         | 許可リスト付きの IPC だけを公開                     |
 
 - `index.ts` は `electron` の `app` などをトップレベル import しない。`--worker-mode` のときだけ
   `worker-app.ts` を動的 import する (UtilityProcess でのクラッシュ回避)
@@ -23,6 +23,9 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
 - サムネイルワーカーは `src/main/thumbnail-service.ts` が初回要求時に起動し、60 秒アイドルで
   終了する。起動失敗・異常終了・応答なしのときはメインプロセス内の `sharp` で生成して返す
   (UI を壊さないためのフォールバック)
+- レンダラーは `sandbox: true` で動く。preload は `src/preload/ipc-channels.ts` の許可リストに
+  ある invoke / send / 受信チャンネルだけを中継し、一覧外は拒否する。一覧は main のハンドラと
+  `ipc-channels.test.ts` で突き合わせている
 
 ### 画像の表示
 
@@ -192,6 +195,8 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 - `Slideshow`、`SettingsModal`、`TagGroupModal`、`UpdateNotification` は独立コンポーネント。
   `TagGroupModal` のタグ一覧は `VirtuosoGrid` で仮想化している
 - ユーザー向け文字列は `locales/ja.json` と `en.json` にある
+- CSP は `renderer/index.html` の meta タグ。`img-src` は `'self' data: media: blob:` だけで、
+  外部 URL の画像は読まない
 
 ## テストと CI
 
