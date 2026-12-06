@@ -34,6 +34,9 @@ Electron のメイン・レンダラー・プリロードに加え、推論と�
 - 返してよいのは DB に登録済みの画像パスだけ (`src/main/media-allow.ts`)。一度許可した
   パスはメモリに覚え、ライブラリ切替時に捨てる
 - サムネイルのキャッシュキーはパス + サイズ + mtime。書き込みは一時ファイル → rename
+- URL からパスを戻すのは `mediaPathFromUrl` (`src/main/media-path.ts`)。Windows の
+  ドライブレターは URL のホストに来る (`media://c/images/a.png`)。POSIX の絶対パスは URL の
+  正規化で最初のセグメントがホストになる (`media://tmp/lib/a.png`) ので、ホストを頭に戻す
 - `media://<path>` はファイルをそのまま返す
 - `?size=thumb` はサムネイルの JPEG を返す。まず OS のサムネイル生成 (Windows は
   WIC、macOS は QuickLook) を使い (`createOsThumbnailBuffer`)、眠いので sharp の
@@ -219,9 +222,14 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 - E2E: Playwright (`tests/e2e`)。`out/` のビルドが必要。`tests/e2e/fixtures.ts` が一時ライブラリ
   (実 PNG とタグをシード) と一時 `userData` を作るため、実ユーザーのライブラリ・設定は変更しない。
   Windows の起動は `node_modules/electron/dist/electron.exe` を直接指定する (`.cmd` は起動待ちが返らない)。
-  現状は手動実行のみで、CI では走らせていない
-- CI (`.github/workflows/ci.yml`): Ubuntu + Node 20 で `npm ci` → lint → build (typecheck を
-  内包) → `npx vitest run`。lint / typecheck の二重実行はしない
+  Linux では `--no-sandbox` を付ける (Ubuntu 24.04 の非特権ユーザー名前空間の制限)。
+  起動引数の組み立ては `buildLaunchArgs` に切り出し、`launch.spec.ts` で固定している
+- CI (`.github/workflows/ci.yml`): Ubuntu + Node 22 の `test` ジョブが `npm ci` → lint → build
+  (typecheck を内包) → `npx vitest run`。lint / typecheck の二重実行はしない。`e2e` ジョブは
+  ubuntu-24.04 で `xvfb-run` 上にビルド済みアプリを起動して Playwright を回し、失敗時は
+  `playwright-report/` を artifact に残す。`npm ci` の postinstall (`install-app-deps`) が
+  better-sqlite3 を Electron 向けに組み直すため、Playwright のワーカー (Node) 用に
+  `npm rebuild better-sqlite3` で戻す (v13 は Node-API なので Electron からも読める)
 - リリース (`.github/workflows/release.yml`): `v*` タグの push または手動実行 (workflow_dispatch) で、
   Windows ランナーが lint → `npm run build` (typecheck を内包) → `npx vitest run` →
   `electron-builder --win --publish always` を実行する。`test:unit` は lint / typecheck を

@@ -48,7 +48,7 @@
 ### 動作環境
 
 - **OS**: Windows 10/11
-- **Node.js**: 20 以降 (Vitest 4 が Node 20 以上を要求する。CI も 20)
+- **Node.js**: 22 以降 (better-sqlite3 13 が Node 22 以上を要求する。CI も 22)
 
 ### 配布版 (Windows)
 

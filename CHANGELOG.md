@@ -31,10 +31,24 @@
   `media-allow` は判定に使う口だけの構造的な型にした (`sync` の進捗通知も同じ)。サムネイルの
   ワーカーは、届いたメッセージを `unknown` として形を確かめてから読む。`process-errors.ts` と
   `ImageGrid` のコンテナ (`forwardRef`) も型付きにした
+- E2E を CI に載せた。Ubuntu ランナーに `e2e` ジョブを足し、Xvfb 上でビルド済みのアプリを
+  起動して 3 本 (画像読込・手動同期・お気に入り) を回す。Linux では Chromium のサンドボックスを
+  無効にして起動する (Ubuntu 24.04 の非特権ユーザー名前空間の制限)。失敗時は Playwright の
+  レポートを artifact に残す。`npm ci` の postinstall が better-sqlite3 を Electron 向けに
+  組み直すため、Playwright のワーカー用に `npm rebuild better-sqlite3` で戻す
+- CI と開発環境の Node を 22 に上げた。`better-sqlite3` 13 が Node 22 以上を要求しており、
+  Node 20 では Playwright のワーカーで SIGSEGV していた (`engines` も `>=22` にした)
 - 一覧のセルと Lightbox のタグを、キーボードとスクリーンリーダーで操作できるようにした。
   グリッドのセルはクリックする `div` をやめて `button` にし、ファイル名をアクセシブル名にして
   選択中は `aria-pressed` で伝える。Lightbox のタグは、タグ名のボタンの中にお気に入りの `div` を
   置くのをやめ、タグ名とお気に入りを別々のボタンとして並べた
+
+### 修正
+
+- `media://` の URL から POSIX の絶対パスを組み立て直すのを直した。`media:///tmp/a.png` は
+  URL の正規化でホストが `tmp` になるため、ホストを捨てると `/tmp` が落ちて 404 になっていた。
+  解決は `mediaPathFromUrl` に切り出した。`normalizeMediaFilePath` がホスト OS の `path` を
+  使っていたのも、渡された platform の実装を使うようにした
 
 ## 2026-12-05
 

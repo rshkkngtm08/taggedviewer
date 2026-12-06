@@ -6,7 +6,7 @@
   "license": "MIT",
   "description": "Local AI image viewer with WD14 tagging (Electron)",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "dev": "electron-vite dev",
