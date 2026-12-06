@@ -13,6 +13,8 @@
   確かめてから読む。`worker-app.ts` は親ポート・ONNX / sharp の型を明示する。レンダラーは
   更新情報と画像メタデータを `src/shared/types.ts` の `UpdateInfo` / `ImageMetadataInfo` で
   受け取り、`lib/ipc.ts` の `on` は購読側の型をそのまま推論する
+- `scan:start` が任意のパスを走査していたのをやめた。走査してよいのは開いているライブラリの
+  内側だけで、それ以外はエラーにする。ライブラリ外のフォルダを DB に登録しない
 
 ## 2026-12-05
 
