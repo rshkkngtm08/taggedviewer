@@ -23,14 +23,18 @@ export const buildLaunchArgs = (
  * 30 秒タイムアウトするため、実際の electron.exe を指定する。
  * userData を渡すと、実ユーザーの設定・ライブラリから切り離して起動できる。
  */
-export const launchApp = (options: { userData?: string } = {}) => {
+export const launchApp = async (options: { userData?: string } = {}) => {
   const executablePath =
     process.platform === 'win32'
       ? join(process.cwd(), 'node_modules', 'electron', 'dist', 'electron.exe')
       : undefined
 
-  return electron.launch({
+  const app = await electron.launch({
     args: buildLaunchArgs(process.platform, options),
     ...(executablePath ? { executablePath } : {}),
   })
+
+  // メインプロセスのログをテスト出力へ流す (CI で失敗したときの手がかりになる)
+  app.process().stderr?.on('data', (data: Buffer) => process.stderr.write(data))
+  return app
 }

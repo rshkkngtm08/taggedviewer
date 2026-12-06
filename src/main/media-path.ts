@@ -1,4 +1,4 @@
-import { normalize } from 'path'
+import { posix, win32 } from 'path'
 
 /**
  * media:// の URL から取り出したパスを、DB に保存されている形式へ寄せる。
@@ -11,9 +11,11 @@ export const normalizeMediaFilePath = (
 ): string => {
   if (platform !== 'win32') return filePath
 
+  // ホスト OS の path ではなく、渡された platform の実装で正規化する
+  const pathImpl = platform === 'win32' ? win32 : posix
   let p = filePath
   if (p.startsWith('/') && !p.startsWith('//')) p = p.slice(1)
-  p = normalize(p)
+  p = pathImpl.normalize(p)
 
   return p.replace(/^([a-z]):/, (_match, drive: string) => `${drive.toUpperCase()}:`)
 }
