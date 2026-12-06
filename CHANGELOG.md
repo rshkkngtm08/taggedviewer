@@ -18,6 +18,11 @@
 - レンダラーへ `ipcRenderer` 全体を公開するのをやめ、preload は `src/preload/ipc-channels.ts`
   の許可リストにあるチャンネルだけを中継するようにした。ウィンドウは `sandbox: true` で動かす。
   CSP の `img-src` から `https:` と `file:` を外した (画像は `media://` と `data:` だけ)
+- `any` を残りの境界から外した。DB 層は接続 (`SqliteDatabase`) と `prepare` 済みステートメント
+  (`SqliteStatement`) に型を付け、行は `get` / `all` が `unknown` を返すので呼び出し側で確かめる。
+  `media-allow` は判定に使う口だけの構造的な型にした (`sync` の進捗通知も同じ)。サムネイルの
+  ワーカーは、届いたメッセージを `unknown` として形を確かめてから読む。`process-errors.ts` と
+  `ImageGrid` のコンテナ (`forwardRef`) も型付きにした
 - 一覧のセルと Lightbox のタグを、キーボードとスクリーンリーダーで操作できるようにした。
   グリッドのセルはクリックする `div` をやめて `button` にし、ファイル名をアクセシブル名にして
   選択中は `aria-pressed` で伝える。Lightbox のタグは、タグ名のボタンの中にお気に入りの `div` を

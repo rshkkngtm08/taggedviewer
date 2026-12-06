@@ -1,5 +1,7 @@
 /** スキーマ作成と、`PRAGMA user_version` を使った連番マイグレーション */
 
+import type { SqliteDatabase } from './statements'
+
 // パスの最後の `.` 以降を小文字で持つ生成列。拡張子ソートを索引で効かせるために置く。
 // rtrim は「ドット以外の文字」を取り除くので、残りの末尾が最後のドットになる
 const EXTENSION_EXPR = `CASE
@@ -11,11 +13,11 @@ type Migration = {
   version: number
   /** 何をしたマイグレーションかをログに出すための短い名前 */
   name: string
-  up: (db: any) => void
+  up: (db: SqliteDatabase) => void
 }
 
 /** 旧スキーマのライブラリ DB を開いたときに、不足列でインデックス作成が失敗しないよう先に補う */
-function addLegacyColumns(db: any) {
+function addLegacyColumns(db: SqliteDatabase) {
   try {
     const columns = db.prepare('PRAGMA table_info(images)').all() as { name: string }[]
     if (columns.length > 0 && !columns.some((c) => c.name === 'file_modified_at')) {
@@ -34,7 +36,7 @@ function addLegacyColumns(db: any) {
   }
 }
 
-function createPromptSearch(db: any) {
+function createPromptSearch(db: SqliteDatabase) {
   // FTS5 が使えない SQLite でも起動は止めない (検索だけ無効になる)
   try {
     db.exec(`
@@ -69,7 +71,7 @@ function createPromptSearch(db: any) {
  * バージョン 1: 基本スキーマ。`CREATE ... IF NOT EXISTS` と列の確認だけなので、
  * バージョン 0 の既存 DB にもそのまま適用できる。
  */
-function createBaseSchema(db: any) {
+function createBaseSchema(db: SqliteDatabase) {
   addLegacyColumns(db)
 
   db.exec(`
@@ -160,7 +162,7 @@ const MIGRATIONS: Migration[] = [{ version: 1, name: 'base schema', up: createBa
 /** このアプリが知っている最新のスキーマバージョン */
 export const SCHEMA_VERSION = MIGRATIONS.reduce((max, m) => Math.max(max, m.version), 0)
 
-export function initSchema(db: any) {
+export function initSchema(db: SqliteDatabase) {
   const current = db.pragma('user_version', { simple: true }) as number
 
   if (current > SCHEMA_VERSION) {
@@ -178,7 +180,7 @@ export function initSchema(db: any) {
   }
 }
 
-export function initPragma(db: any) {
+export function initPragma(db: SqliteDatabase) {
   db.pragma('journal_mode = WAL')
   db.pragma('synchronous = NORMAL')
   db.pragma('temp_store = MEMORY')

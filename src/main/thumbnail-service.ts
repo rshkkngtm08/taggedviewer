@@ -3,7 +3,7 @@ import { createThumbnailBuffer } from './thumbnail'
 /** UtilityProcess / child_process のどちらでも使える最小限の口 */
 export interface ThumbnailTransport {
   postMessage(message: unknown): void
-  on(event: 'message' | 'error' | 'exit', listener: (...args: any[]) => void): void
+  on(event: 'message' | 'error' | 'exit', listener: (...args: unknown[]) => void): void
   kill(): void
 }
 
@@ -18,10 +18,15 @@ export interface ThumbnailServiceOptions {
 }
 
 interface WorkerMessage {
-  type?: string
-  id?: string
+  type: string
+  id?: unknown
   payload?: unknown
-  error?: string
+  error?: unknown
+}
+
+const isWorkerMessage = (value: unknown): value is WorkerMessage => {
+  if (typeof value !== 'object' || value === null) return false
+  return typeof (value as { type?: unknown }).type === 'string'
 }
 
 interface PendingRequest {
@@ -102,7 +107,7 @@ export class ThumbnailService {
     this.worker = worker
     this.ready = false
 
-    worker.on('message', (message: WorkerMessage) => this.onMessage(message))
+    worker.on('message', (message) => this.onMessage(message))
     worker.on('error', (err: unknown) => {
       console.error('[Thumbnail] worker error:', err)
       this.handleWorkerLoss(err instanceof Error ? err : new Error(String(err)))
@@ -116,8 +121,8 @@ export class ThumbnailService {
     }, this.startupTimeoutMs)
   }
 
-  private onMessage(message: WorkerMessage) {
-    if (!message || typeof message !== 'object') return
+  private onMessage(message: unknown) {
+    if (!isWorkerMessage(message)) return
 
     if (message.type === 'READY') {
       console.log('[Thumbnail] worker ready')
@@ -130,7 +135,7 @@ export class ThumbnailService {
       return
     }
 
-    if (message.type !== 'THUMB_RESULT' || !message.id) return
+    if (message.type !== 'THUMB_RESULT' || typeof message.id !== 'string') return
 
     const request = this.pending.get(message.id)
     if (!request) return
@@ -139,7 +144,8 @@ export class ThumbnailService {
 
     if (message.error || !message.payload) {
       // 画像側の問題はメインプロセスでも同じなので、フォールバックに任せる
-      request.reject(new Error(message.error ?? 'Thumbnail worker returned no data'))
+      const reason = typeof message.error === 'string' ? message.error : null
+      request.reject(new Error(reason ?? 'Thumbnail worker returned no data'))
     } else {
       request.resolve(Buffer.from(message.payload as Uint8Array))
     }

@@ -1,5 +1,5 @@
 import * as electron from 'electron'
-import { fork } from 'child_process'
+import { fork, type ChildProcess } from 'child_process'
 import { join } from 'path'
 import type { ThumbnailTransport } from './thumbnail-service'
 
@@ -9,10 +9,16 @@ const workerScriptPath = () =>
     ? join(__dirname, 'index.js')
     : join(process.cwd(), 'out', 'main', 'index.js')
 
-const wrapChildProcess = (child: any): ThumbnailTransport => ({
-  postMessage: (message) => child.send(message),
-  on: (event, listener) => child.on(event, listener),
-  kill: () => child.kill(),
+const wrapChildProcess = (child: ChildProcess): ThumbnailTransport => ({
+  postMessage: (message) => {
+    child.send(message as object)
+  },
+  on: (event, listener) => {
+    child.on(event, listener)
+  },
+  kill: () => {
+    child.kill()
+  },
 })
 
 /** サムネイル生成ワーカーを起動する (遅延起動は ThumbnailService 側) */
