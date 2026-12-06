@@ -69,6 +69,7 @@
     "clearConfirm": "ライブラリ内のすべての画像とタグ情報を完全に削除しますか？\nこの操作は取り消せません。",
     "updateStatus": {
       "newVersion": "新しいバージョンが利用可能です: v",
+      "storeManaged": "更新は Microsoft Store から配信されます。",
       "download": "GitHubへ移動して最新のインストーラーをダウンロードしてください。",
       "getUpdate": "アップデートを入手"
     },

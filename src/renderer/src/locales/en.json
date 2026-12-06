@@ -69,6 +69,7 @@
     "clearConfirm": "Delete all images and tag data in this library?\nThis cannot be undone.",
     "updateStatus": {
       "newVersion": "New Version Available: v",
+      "storeManaged": "Updates are delivered by the Microsoft Store.",
       "download": "Go to GitHub to download the latest installer.",
       "getUpdate": "Get Update"
     },

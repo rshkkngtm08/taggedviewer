@@ -75,6 +75,18 @@ describe('SettingsModal', () => {
     expect(defaultProps.onClear).toHaveBeenCalled()
   })
 
+  it('Microsoft Store 版ではアップデートの確認ボタンを出さず、配信元を表示する', () => {
+    render(
+      <SettingsModal
+        {...defaultProps}
+        updateStatus={{ available: false, checking: false, storeManaged: true }}
+      />
+    )
+
+    expect(screen.getByText('settings.updateStatus.storeManaged')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'settings.checkUpdates' })).toBeNull()
+  })
+
   it('does not render when show is false', () => {
     const { container } = render(<SettingsModal {...defaultProps} show={false} />)
     expect(container.firstChild).toBeNull()
