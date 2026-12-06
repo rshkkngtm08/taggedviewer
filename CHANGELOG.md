@@ -11,6 +11,9 @@
 
 ### 追加
 
+- MIT ライセンスの本文 (`LICENSE`) を追加した。README と `package.json` は以前から MIT と
+  書いていたがライセンス本文が無く、GitHub もライセンス未検出だった。著作権者は `author` と
+  揃え、表記の一致を `tests/license.test.ts` で固定した
 - Microsoft Store 版のパッケージを作れるようにした。`electron-builder.yml` に `appx` ターゲット
   (Partner Center の identity、表示名、en-US / ja-JP) を足し、`npm run dist:store` で署名なしの
   `.appx` を作る。Store が再署名するので証明書は要らない。`appx` の値は YAML から直接読まれる

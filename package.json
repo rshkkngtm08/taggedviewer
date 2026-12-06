@@ -2,7 +2,7 @@
   "name": "taggedviewer",
   "version": "1.0.0",
   "main": "./out/main/index.js",
-  "author": "Yoshiaki Satoh",
+  "author": "rshkkngtm08",
   "license": "MIT",
   "description": "Local AI image viewer with WD14 tagging (Electron)",
   "engines": {
