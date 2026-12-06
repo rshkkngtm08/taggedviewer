@@ -146,7 +146,9 @@ npm run dist        # build + electron-builder (Windows)
   `unknown` の検証に揃えた。タグ・お気に入りのエクスポート / インポート (設定の「ライブラリ」、
   `db:exportTags` / `db:importTags`、形式は `src/main/tag-backup.ts`) を追加した。E2E は CI の
   `e2e` ジョブ (Ubuntu + Xvfb) で走り、`RUN_INTEGRITY=1` のテストは `Integrity` workflow で
-  週次に回す。機能と保守性の TODO は空。残りは `TODO.md` の配布 (F) と計測
+  週次に回す。実際の CI でモデルのダウンロード・CPU 推論・タグ取得まで通ることを確認済み
+  (GPU が無い環境では `src/main/inference-session.ts` が CPU でセッションを作り直す)。
+  機能と保守性の TODO は空。残りは `TODO.md` の配布 (F) と計測
 - 見送り / 後回し: WD14 タグの日本語表示は見送り (辞書の同梱とメンテの手間に見合わない)。
   E (重複・類似画像) は後回し (現状求められていない)
 - E2E は 5 本 (画像読込・手動同期・お気に入り・起動引数 2) が約 10 秒で通る。実データは触らない。
