@@ -11,6 +11,7 @@ export default defineConfig({
     include: [
       'src/renderer/src/**/*.{test,spec}.{ts,tsx}',
       'src/main/**/*.{test,spec}.ts',
+      'src/preload/**/*.{test,spec}.ts',
       'tests/**/*.{test,spec}.ts',
     ],
     exclude: ['**/node_modules/**', '**/dist/**', '**/out/**', 'tests/e2e/**'],

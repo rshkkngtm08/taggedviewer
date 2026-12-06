@@ -73,7 +73,9 @@ npm run dist        # build + electron-builder (Windows)
   PR 経由で入れる。typo・docs・CI の 1 行は `main` 直でよい。PR では `TODO.md` の該当項目を
   `CHANGELOG.md` へ移す。マージは squash で 1 変更 1 コミットに寄せる
 - **IPC**: レンダラーからは `src/renderer/src/lib/ipc.ts` の型付きクライアントを経由する。
-  チャンネルを増やすときは `src/main/ipc/*` (ドメイン別) と `lib/ipc.ts` の両方に追加する。
+  チャンネルを増やすときは `src/main/ipc/*` (ドメイン別) と `lib/ipc.ts` の両方に追加し、
+  `src/preload/ipc-channels.ts` の許可リストにも足す (preload は `sandbox: true` で、一覧外の
+  チャンネルは拒否する)。一覧は main のハンドラと `ipc-channels.test.ts` で一致させている。
   一覧は `docs/architecture.md`。ハンドラ登録は `setupIPC` で 1 回だけ行う
 - **DB**: スキーマ変更は `src/main/db/schema.ts` の `MIGRATIONS` に連番で足す。既存ライブラリを
   壊さない (`CREATE IF NOT EXISTS` と後方互換を保ち、適用済みのマイグレーションは書き換えない)。
@@ -130,8 +132,10 @@ npm run dist        # build + electron-builder (Windows)
   (`MIGRATIONS`)。旧 DB は起動時に移行し、アプリより新しい DB には触らない。推論ワーカー
   (`wd14.ts` / `worker-app.ts`)、メタデータ、レンダラーの IPC 境界からも `any` を外し、
   ワーカーや IPC で届く値は `unknown` として検証する。`scan:start` は開いているライブラリの
-  内側のパスだけを受け付ける。残りは `TODO.md` の保守性 (preload / CSP、`any` の続き、
-  キーボード / a11y)、配布 (F)、エクスポート / インポート、E2E の CI 化
+  内側のパスだけを受け付ける。preload は許可リストのチャンネルだけを中継し、ウィンドウは
+  `sandbox: true`、CSP の `img-src` は `'self' data: media: blob:` に限る。残りは `TODO.md`
+  の保守性 (`any` の続き、キーボード / a11y)、配布 (F)、エクスポート / インポート、
+  E2E の CI 化
 - 見送り / 後回し: WD14 タグの日本語表示は見送り (辞書の同梱とメンテの手間に見合わない)。
   E (重複・類似画像) は後回し (現状求められていない)
 - E2E は 3 本 (画像読込・手動同期・お気に入り) が約 6 秒で通る。実データは触らない。

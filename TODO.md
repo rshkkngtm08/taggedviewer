@@ -20,9 +20,6 @@
       `sync.ts` の送信)、サムネイルのホスト (`thumbnail-service.ts` /
       `thumbnail-worker-host.ts` / `thumbnail-worker.ts`)、`process-errors.ts`、
       `ImageGrid.tsx` の `forwardRef` / コンテナ
-- [ ] **renderer へ `ipcRenderer` 全体を公開し `sandbox: false`**: 必要チャンネルだけの preload と
-      sandbox 有効化を検討する。CSP の `img-src https:` も絞る。`src/preload/index.ts`,
-      `src/main/main-app.ts`, `src/renderer/index.html`
 - [ ] **キーボード / スクリーンリーダー**: グリッドのセルが `div` の onClick、
       `ImageViewer` のタグは `button` の中に click する `div`。フォーカス可能な要素に直す。
       `src/renderer/src/components/Gallery/ImageGrid.tsx`,
