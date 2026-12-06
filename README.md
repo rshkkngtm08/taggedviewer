@@ -140,4 +140,4 @@ BENCH_LIBRARY=<パス> npm run bench:real:launch
 
 ## 📄 ライセンス
 
-MIT License
+MIT License。全文は [LICENSE](LICENSE) にあります。
