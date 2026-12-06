@@ -10,9 +10,13 @@ import {
   FolderSync,
   Github,
   Image as ImageIcon,
+  Upload,
 } from 'lucide-react'
-import { Settings, UpdateInfo } from '../../types'
+import { Settings, TagExportResult, TagImportResultIpc, UpdateInfo } from '../../types'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+
+type BackupFailureReason = 'no-library' | 'invalid' | 'error'
 
 interface SettingsModalProps {
   show: boolean
@@ -24,6 +28,10 @@ interface SettingsModalProps {
   onUpdateThumbnailQuality: (quality: 'fast' | 'high') => void
   onRescan: () => void
   onSync: () => void
+  /** タグ・お気に入りを JSON に書き出す */
+  onExportTags?: () => Promise<TagExportResult>
+  /** 書き出した JSON からタグを復元する */
+  onImportTags?: () => Promise<TagImportResultIpc>
   onClear: () => void
   version?: string
   updateStatus?: {
@@ -53,6 +61,8 @@ export const SettingsModal = ({
   onUpdateThumbnailQuality,
   onRescan,
   onSync,
+  onExportTags,
+  onImportTags,
   onClear,
   version,
   updateStatus,
@@ -62,7 +72,51 @@ export const SettingsModal = ({
   onSelectLibrary,
 }: SettingsModalProps) => {
   const { t, i18n } = useTranslation()
+  const [backupMessage, setBackupMessage] = useState<{ text: string; error?: boolean } | null>(null)
   if (!show) return null
+
+  const failureKey = (reason?: BackupFailureReason) =>
+    reason === 'invalid'
+      ? 'settings.backupInvalid'
+      : reason === 'no-library'
+        ? 'settings.backupNoLibrary'
+        : 'settings.backupFailed'
+
+  const handleExportTags = async () => {
+    if (!onExportTags) return
+    const result = await onExportTags()
+    if (result.success) {
+      setBackupMessage({
+        text: t('settings.exportDone', {
+          tags: result.tags,
+          images: result.images,
+          links: result.links,
+        }),
+      })
+      return
+    }
+    if (result.canceled) return
+    setBackupMessage({ text: t(failureKey(result.reason)), error: true })
+  }
+
+  const handleImportTags = async () => {
+    if (!onImportTags) return
+    const result = await onImportTags()
+    if (result.success) {
+      setBackupMessage({
+        text: t('settings.importDone', {
+          tags: result.tags,
+          links: result.linksAdded,
+          matched: result.imagesMatched,
+          missing: result.imagesMissing,
+          images: result.imagesMatched + result.imagesMissing,
+        }),
+      })
+      return
+    }
+    if (result.canceled) return
+    setBackupMessage({ text: t(failureKey(result.reason)), error: true })
+  }
 
   return (
     <div
@@ -241,6 +295,40 @@ export const SettingsModal = ({
                 {t('settings.sync')}
               </button>
               <p className="text-[10px] text-gray-500 px-1">{t('settings.syncDesc')}</p>
+
+              <div className="space-y-2 pt-2">
+                <p className="text-xs font-semibold text-gray-300">{t('settings.backup')}</p>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => void handleExportTags()}
+                    disabled={!onExportTags}
+                    className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-gray-200 border border-gray-700 rounded-lg text-xs font-bold transition-all active:scale-[0.98]"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {t('settings.exportTags')}
+                  </button>
+                  <button
+                    onClick={() => void handleImportTags()}
+                    disabled={!onImportTags}
+                    className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-gray-200 border border-gray-700 rounded-lg text-xs font-bold transition-all active:scale-[0.98]"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    {t('settings.importTags')}
+                  </button>
+                </div>
+                <p className="text-[10px] text-gray-500 px-1 leading-relaxed">
+                  {t('settings.backupDesc')}
+                </p>
+                {backupMessage && (
+                  <p
+                    className={`text-[10px] px-1 leading-relaxed ${
+                      backupMessage.error ? 'text-red-400' : 'text-emerald-400'
+                    }`}
+                  >
+                    {backupMessage.text}
+                  </p>
+                )}
+              </div>
             </div>
 
             <div className="pt-2 space-y-2">

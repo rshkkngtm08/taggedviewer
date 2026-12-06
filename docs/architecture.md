@@ -107,6 +107,9 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 - 接続とステートメントの型は `src/main/db/statements.ts` の `SqliteDatabase` /
   `SqliteStatement`。`prepare` は接続ごとにキャッシュし、`run` / `get` / `all` は `unknown` を
   返すので、行の形はクエリを書く側で確かめる
+- タグのバックアップ (`db:exportTags` / `db:importTags`) は、タグの設定と画像の絶対パス・タグを
+  JSON に書き出す (`src/main/tag-backup.ts` が形式の検証を持つ)。読み込みは今のライブラリに
+  同じパスがある画像にだけ関連を戻し、タグは名前で作り直す。無い画像は数えて飛ばす
 
 ## IPC
 
@@ -126,7 +129,7 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 | :----------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ライブラリ   | `lib:open`, `lib:current`, `lib:sync`, `lib:rescan`                                                                                                                                                                        |
 | スキャン     | `scan:start`, `scan:resume`                                                                                                                                                                                                 |
-| 画像・タグ   | `db:getImages` (一覧と総件数), `db:getImageCount`, `db:getTags`, `db:getImagesByTagFilter` (AND / OR / NOT の条件で一覧と総件数), `db:getTagsForImage`, `db:toggleFavoriteTag`, `db:toggleHiddenTag`, `db:mergeTags`, `db:renameTag`, `db:clear` |
+| 画像・タグ   | `db:exportTags`, `db:importTags`, `db:getImages` (一覧と総件数), `db:getImageCount`, `db:getTags`, `db:getImagesByTagFilter` (AND / OR / NOT の条件で一覧と総件数), `db:getTagsForImage`, `db:toggleFavoriteTag`, `db:toggleHiddenTag`, `db:mergeTags`, `db:renameTag`, `db:clear` |
 | タググループ | `db:createTagGroup`, `db:updateTagGroup`, `db:deleteTagGroup`, `db:getTagGroups`, `db:getSmartFolders`, `db:saveSmartFolder`, `db:deleteSmartFolder`                                                                          |
 | 設定・その他 | `settings:get`, `settings:set`, `dialog:openDirectory`, `shell:showItemInFolder`, `shell:openExternal`, `image:getMetadata`, `app:getVersion`, `app:checkForUpdates`                                                        |
 | 更新         | `app:downloadUpdate`, `app:installUpdate`                                                                                                                                                                                   |

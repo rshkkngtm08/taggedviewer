@@ -4,8 +4,10 @@ import type {
   Settings,
   SmartFolder,
   Tag,
+  TagExportResult,
   TagFilter,
   TagGroup,
+  TagImportResultIpc,
   UpdateCheckResult,
 } from '../types'
 
@@ -110,6 +112,10 @@ export const ipc = {
     getTagsForImage: (imageId: number) => invoke<Tag[]>('db:getTagsForImage', imageId),
     toggleFavoriteTag: (id: number) => invoke<Tag>('db:toggleFavoriteTag', id),
     toggleHiddenTag: (id: number) => invoke<Tag>('db:toggleHiddenTag', id),
+    /** タグとお気に入りの設定、画像ごとのタグを JSON に書き出す */
+    exportTags: () => invoke<TagExportResult>('db:exportTags'),
+    /** 書き出した JSON からタグと画像の関連を戻す */
+    importTags: () => invoke<TagImportResultIpc>('db:importTags'),
     clear: () => invoke<boolean>('db:clear'),
     createTagGroup: (name: string, tagIds: number[]) =>
       invoke<TagGroup[]>('db:createTagGroup', { name, tagIds }),
