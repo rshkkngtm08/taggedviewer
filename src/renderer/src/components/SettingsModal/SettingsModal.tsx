@@ -41,6 +41,8 @@ interface SettingsModalProps {
     downloading?: boolean
     downloadPercent?: number
     downloaded?: boolean
+    /** MSIX (Microsoft Store) 版。更新は Store が配信する */
+    storeManaged?: boolean
   }
   onCheckForUpdates?: () => void
   onDownloadUpdate?: () => void
@@ -364,20 +366,24 @@ export const SettingsModal = ({
                     {t('settings.softwareUpdates')}
                   </p>
                   <p className="text-[10px] text-gray-500 mt-0.5">
-                    {t('settings.softwareUpdatesDesc')}
+                    {updateStatus?.storeManaged
+                      ? t('settings.updateStatus.storeManaged')
+                      : t('settings.softwareUpdatesDesc')}
                   </p>
                 </div>
-                <button
-                  onClick={onCheckForUpdates}
-                  disabled={updateStatus?.checking}
-                  className="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-gray-300 text-xs font-bold rounded-lg border border-gray-700 transition-all active:scale-95"
-                >
-                  {updateStatus?.checking ? (
-                    <RefreshCw className="w-3 h-3 animate-spin" />
-                  ) : (
-                    t('settings.checkUpdates')
-                  )}
-                </button>
+                {!updateStatus?.storeManaged && (
+                  <button
+                    onClick={onCheckForUpdates}
+                    disabled={updateStatus?.checking}
+                    className="px-3 py-1.5 bg-gray-800 hover:bg-gray-700 disabled:opacity-50 text-gray-300 text-xs font-bold rounded-lg border border-gray-700 transition-all active:scale-95"
+                  >
+                    {updateStatus?.checking ? (
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                    ) : (
+                      t('settings.checkUpdates')
+                    )}
+                  </button>
+                )}
               </div>
 
               {updateStatus?.available && (

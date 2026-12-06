@@ -53,6 +53,8 @@ export interface UpdateCheckResult extends UpdateInfo {
   available: boolean
   htmlUrl?: string
   error?: string
+  /** MSIX (Microsoft Store) 版。更新は Store が配信する */
+  storeManaged?: boolean
 }
 
 /** db:exportTags の戻り値 */

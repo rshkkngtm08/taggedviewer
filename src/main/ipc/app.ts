@@ -1,5 +1,9 @@
 import { ipcMain, app, net } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { isStoreManaged } from '../distribution'
+
+/** Store 版の更新は Store が配信する。electron-updater は AppX を扱えない */
+const storeManaged = () => isStoreManaged(app.isPackaged, process.windowsStore)
 
 function isVersionNewer(current: string, latest: string): boolean {
   if (!current || !latest) return false
@@ -20,6 +24,8 @@ export function registerAppHandlers() {
   })
 
   ipcMain.handle('app:checkForUpdates', async () => {
+    if (storeManaged()) return { available: false, storeManaged: true }
+
     try {
       const currentVersion = app.getVersion()
       if (app.isPackaged) {
@@ -75,6 +81,7 @@ export function registerAppHandlers() {
   })
 
   ipcMain.handle('app:downloadUpdate', async () => {
+    if (storeManaged()) return { success: false, error: 'Updates are delivered by the Store' }
     if (!app.isPackaged)
       return { success: false, error: 'Updates are only available in packaged builds' }
     try {
@@ -87,6 +94,7 @@ export function registerAppHandlers() {
   })
 
   ipcMain.handle('app:installUpdate', () => {
+    if (storeManaged()) return false
     // ダウンロード済みの更新を適用して再起動する
     autoUpdater.quitAndInstall()
     return true

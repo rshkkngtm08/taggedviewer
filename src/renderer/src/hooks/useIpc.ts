@@ -17,6 +17,8 @@ export interface UpdateStatus {
   downloading?: boolean
   downloadPercent?: number
   downloaded?: boolean
+  /** MSIX (Microsoft Store) 版。更新は Store が配信する */
+  storeManaged?: boolean
 }
 
 export interface ScanProgress {
@@ -82,6 +84,7 @@ export const useIpc = (loadData: () => void, refreshTags?: () => void) => {
           releaseDate: result.releaseDate,
           htmlUrl: result.htmlUrl || 'https://github.com/rshkkngtm08/taggedviewer/releases',
           info: result,
+          storeManaged: result.storeManaged === true,
           checking: false,
           dismissed: false,
         })
