@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import {
   copyFileSync,
   existsSync,
@@ -20,8 +21,8 @@ import { launchApp } from '../tests/e2e/launch'
  *
  * `BENCH_LIBRARY` の実画像を先頭から N 枚、空の一時ライブラリへ取り込み、
  * `lib:sync` で登録したときの「取り込み開始 → 1 画面分のサムネイルが揃うまで」と
- * 「タグ付けが終わるまで」を測る。先読みなしは
- * `TAGGEDVIEWER_DISABLE_IMPORT_WARM=1` で同じビルドのまま切り替える。
+ * 「タグ付けが終わるまで」、さらに 2 画面目以降をスクロールしたときのデコード待ちを測る。
+ * 先読みなしは `TAGGEDVIEWER_DISABLE_IMPORT_WARM=1` で同じビルドのまま切り替える。
  *
  * 実ライブラリは読むだけで、DB もファイルも書き換えない (一時ディレクトリで動かす)。
  */
@@ -114,11 +115,92 @@ interface RunResult {
   thumbsMs: number
   launchToThumbsMs: number
   thumbCount: number
+  /** 2 画面目以降、スクロールしてから画面内のサムネイルが揃うまでの ms */
+  scrollScreens: number[]
   tagDoneMs: number
   tagPerImageMs: number
   processed: number
   total: number
   images: number
+}
+
+const readThumbSrcs = (page: Page) =>
+  page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLImageElement>('img[src^="media://"]')).map(
+      (img) => img.src
+    )
+  )
+
+/** サムネイルの祖父をたどってグリッドのスクローラーを見つけ、ホイール位置と 1 画面分の高さを返す */
+const findGrid = (page: Page) =>
+  page.evaluate(() => {
+    const img = document.querySelector('img[src^="media://"]') as HTMLElement | null
+    if (!img) throw new Error('thumbnail not found')
+
+    let el: HTMLElement | null = img.parentElement
+    while (el) {
+      const style = getComputedStyle(el)
+      const scrollable = style.overflowY === 'auto' || style.overflowY === 'scroll'
+      if (scrollable && el.scrollHeight > el.clientHeight + 50) break
+      el = el.parentElement
+    }
+    if (!el) throw new Error('grid scroller not found')
+    const rect = el.getBoundingClientRect()
+    return {
+      x: rect.x + rect.width / 2,
+      y: rect.y + rect.height / 2,
+      viewportHeight: el.clientHeight,
+      scrollTop: el.scrollTop,
+      scrollHeight: el.scrollHeight,
+    }
+  })
+
+/**
+ * 1 画面分ずつスクロールし、そのつど「新しいサムネイルが DOM に現れ、画面内がすべて
+ * デコードされるまで」を測る。仮想リストは前の画面も残すので、増えた src を
+ * 見てから全デコードを待つ (古い DOM のまま「揃った」と判定しないため)。
+ */
+async function measureScrollScreens(page: Page, steps: number): Promise<number[]> {
+  const grid = await findGrid(page)
+  await page.mouse.move(grid.x, grid.y)
+
+  const screens: number[] = []
+  let scrollTop = grid.scrollTop
+  for (let step = 0; step < steps; step++) {
+    const before = await readThumbSrcs(page)
+    const start = performance.now()
+    await page.mouse.wheel(0, grid.viewportHeight)
+
+    // 新しい行がマウントされたことを先に確かめる
+    await page.waitForFunction(
+      (previous: string[]) => {
+        const now = Array.from(
+          document.querySelectorAll<HTMLImageElement>('img[src^="media://"]')
+        ).map((img) => img.src)
+        return now.some((src) => !previous.includes(src))
+      },
+      before,
+      { timeout: 30_000 }
+    )
+    // 画面に見えている画像 (前の画面 + 今回の画面) がすべてデコードされるまで
+    await page.waitForFunction(
+      () => {
+        const images = Array.from(
+          document.querySelectorAll<HTMLImageElement>('img[src^="media://"]')
+        )
+        return images.length > 0 && images.every((img) => img.complete && img.naturalWidth > 0)
+      },
+      undefined,
+      { timeout: 120_000 }
+    )
+    screens.push(performance.now() - start)
+
+    const next = await findGrid(page)
+    // スクロールが効いていないと「速い」だけの無意味な計測になる
+    if (next.scrollTop <= scrollTop) throw new Error(`grid did not scroll at step ${step + 1}`)
+    scrollTop = next.scrollTop
+  }
+  return screens
 }
 
 async function runOnce(mode: Mode, rep: number, files: string[]): Promise<RunResult> {
@@ -158,6 +240,9 @@ async function runOnce(mode: Mode, rep: number, files: string[]): Promise<RunRes
     const thumbsMs = performance.now() - importStart
     const launchToThumbsMs = performance.now() - launchStart
     const thumbCount = await page.locator('img[src^="media://"]').count()
+    // 2 画面目以降。タグ付けは裏で続いたまま、初見のスクロールを再現する
+    const steps = Math.max(1, Math.min(4, Math.floor(files.length / 24) - 1))
+    const scrollScreens = await measureScrollScreens(page, steps)
 
     // タグ付けの完了は、書き込み済みの processed 件数で見る (IPC に完了通知はない)
     const dbPath = join(lib, '.taggedviewer', 'taggedviewer.sqlite')
@@ -194,6 +279,7 @@ async function runOnce(mode: Mode, rep: number, files: string[]): Promise<RunRes
       thumbsMs,
       launchToThumbsMs,
       thumbCount,
+      scrollScreens,
       tagDoneMs,
       tagPerImageMs: (tagDoneMs - syncMs) / files.length,
       processed,
@@ -234,6 +320,11 @@ test(`先読み有無の取り込み A/B (${IMAGES} 枚 × ${REPS} 回)`, async 
     syncMs: median(results[mode].map((r) => r.syncMs)),
     tagDoneMs: median(results[mode].map((r) => r.tagDoneMs)),
     tagPerImageMs: median(results[mode].map((r) => r.tagPerImageMs)),
+    scroll2Ms: median(results[mode].map((r) => r.scrollScreens[0] ?? 0)),
+    scrollLastMs: median(
+      results[mode].map((r) => r.scrollScreens[r.scrollScreens.length - 1] ?? 0)
+    ),
+    scrollTotalMs: median(results[mode].map((r) => r.scrollScreens.reduce((a, b) => a + b, 0))),
   })
   const on = summarize('on')
   const off = summarize('off')
