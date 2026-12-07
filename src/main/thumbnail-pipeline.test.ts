@@ -200,8 +200,50 @@ describe('warmThumbnailFiles', () => {
     mocks.getThumbnailQuality.mockReturnValue('fast')
     mocks.createOsThumbnailBuffer.mockResolvedValue(osBuffer)
     mocks.cache.has.mockReturnValue(false)
+    mocks.cache.read.mockResolvedValue(null)
     mocks.cache.write.mockResolvedValue(undefined)
+    mocks.cache.maybePrune.mockResolvedValue({ removed: 0, freedBytes: 0 })
     mocks.getFileStamp.mockResolvedValue({ size: 1, mtimeMs: 1 })
+  })
+
+  // 先読みとオンデマンド生成が同じ画像を別々に作らないこと (1 画面目で二重生成しない)
+  const deferredOs = () => {
+    const waiters: ((buffer: Buffer) => void)[] = []
+    mocks.createOsThumbnailBuffer.mockImplementation(
+      () => new Promise<Buffer>((resolve) => waiters.push(resolve))
+    )
+    return () => waiters.forEach((resolve) => resolve(osBuffer))
+  }
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+  it('先読みが生成中の画像をオンデマンドで要求しても、生成は 1 回にまとめる', async () => {
+    const release = deferredOs()
+
+    const warming = warmThumbnailFiles(['C:/lib/a.png'])
+    await flush()
+    const demand = loadThumbnail('C:/lib/a.png', { size: 1, mtimeMs: 1 })
+    await flush()
+    release()
+
+    await expect(demand).resolves.toBe(osBuffer)
+    await expect(warming).resolves.toMatchObject({ generated: 1 })
+    expect(mocks.createOsThumbnailBuffer).toHaveBeenCalledTimes(1)
+    expect(mocks.cache.write).toHaveBeenCalledTimes(1)
+  })
+
+  it('オンデマンドで生成中の画像を先読みしても、生成は 1 回にまとめる', async () => {
+    const release = deferredOs()
+
+    const demand = loadThumbnail('C:/lib/a.png', { size: 1, mtimeMs: 1 })
+    await flush()
+    const warming = warmThumbnailFiles(['C:/lib/a.png'])
+    await flush()
+    release()
+
+    await expect(demand).resolves.toBe(osBuffer)
+    await expect(warming).resolves.toMatchObject({ generated: 1 })
+    expect(mocks.createOsThumbnailBuffer).toHaveBeenCalledTimes(1)
+    expect(mocks.cache.write).toHaveBeenCalledTimes(1)
   })
 
   it('生成したサムネイルをキャッシュへ書き、キャッシュ済みは飛ばす', async () => {
