@@ -73,4 +73,21 @@ describe('スキャンの中断トークン', () => {
 
     expect(await getAllImages.all(1000)).toHaveLength(500)
   })
+
+  it('新規登録と mtime 更新のパスを返す', async () => {
+    const token = getSyncToken()
+    const first = await addFilesInBatches(files(2), { token })
+
+    expect(first.added).toBe(2)
+    expect(first.addedPaths).toEqual(['C:/library/scan-0.png', 'C:/library/scan-1.png'])
+    expect(first.updatedPaths).toEqual([])
+
+    // 差し替え (mtime 変更) は新規ではなく更新として返す
+    const touched = files(2).map((file) => ({ ...file, mtime: new Date(60_000) }))
+    const second = await addFilesInBatches(touched, { token })
+
+    expect(second.added).toBe(0)
+    expect(second.addedPaths).toEqual([])
+    expect(second.updatedPaths).toEqual(['C:/library/scan-0.png', 'C:/library/scan-1.png'])
+  })
 })

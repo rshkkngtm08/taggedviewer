@@ -2,6 +2,7 @@ import { BrowserWindow } from 'electron'
 import dbManager, { getSettings, syncLibrary } from './db'
 import { processQueue, stopQueueAndWait } from './services/QueueService'
 import { setThumbnailQuality } from './thumbnail-os'
+import { cancelWarmThumbnails, warmImportedThumbnails } from './thumbnail-pipeline'
 import { runPromptIndex, stopPromptIndex } from './prompt-index-runner'
 import { globalSettings } from './GlobalSettings'
 import { watcherService } from './services/WatcherService'
@@ -34,6 +35,8 @@ async function stopBackgroundTasks() {
     promptIndexTimer = null
   }
   stopPromptIndex()
+  // 実行中のサムネイル先読みを止める (次の 1 枚の前で抜ける)
+  cancelWarmThumbnails()
   watcherService.stop()
   // 実行中のキューが終わるまで待ってから DB を切り替える
   await stopQueueAndWait()
@@ -77,6 +80,12 @@ async function checkAutoSync(libPath: string, options: { skipSync?: boolean } = 
                   `[AutoSync] Background sync completed. Added: ${res.added}, Removed: ${res.removed}`
                 )
                 if (res.added > 0) processQueue(currentWindow)
+                const changed = [...res.addedPaths, ...res.updatedPaths]
+                if (changed.length > 0) {
+                  void warmImportedThumbnails(changed).catch((err) => {
+                    console.error('[AutoSync] Thumbnail warm failed:', err)
+                  })
+                }
               })
               .catch((err) => {
                 console.error(`[AutoSync] Background sync failed:`, err)

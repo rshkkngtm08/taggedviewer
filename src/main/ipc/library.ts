@@ -1,6 +1,7 @@
 import { ipcMain, dialog } from 'electron'
 import dbManager, { addFilesInBatches, getSyncToken, resetProcessed, syncLibrary } from '../db'
 import { processQueue } from '../services/QueueService'
+import { warmImportedThumbnails } from '../thumbnail-pipeline'
 import { scanDirectory } from '../scanner'
 import { resolveScanTarget } from '../scan-target'
 import { globalSettings } from '../GlobalSettings'
@@ -29,6 +30,7 @@ export function registerLibraryHandlers(ctx: IpcContext) {
           .run(win)
           .then((res) => {
             if (res.added > 0) processQueue(win)
+            warmImportedPaths(res)
           })
           .catch((err) => console.error('[IPC] Initial sync failed:', err))
       })
@@ -64,7 +66,7 @@ export function registerLibraryHandlers(ctx: IpcContext) {
 
     if (!dbManager.isOpen()) throw new Error('No library open')
 
-    await addFilesInBatches(files, {
+    const added = await addFilesInBatches(files, {
       token,
       onProgress: (current, total) => {
         const win = ctx.window()
@@ -75,6 +77,8 @@ export function registerLibraryHandlers(ctx: IpcContext) {
       shouldAbort: () => ctx.window().isDestroyed(),
     })
 
+    // タグ付けを待たせず、登録した画像のサムネイルを先読みする (失敗しても登録は成功)
+    warmImportedPaths(added)
     ctx.schedulePromptIndex()
     return await processQueue(ctx.window())
   })
@@ -93,12 +97,22 @@ export function registerLibraryHandlers(ctx: IpcContext) {
   })
 
   ipcMain.handle('lib:sync', async (_, options?: { skipScan?: boolean; skipCleanup?: boolean }) => {
-    if (!dbManager.isOpen()) return { added: 0, removed: 0 }
+    if (!dbManager.isOpen()) return { added: 0, removed: 0, addedPaths: [], updatedPaths: [] }
     const res = await syncLibrary.run(ctx.window(), options)
     if (res.added > 0) {
       processQueue(ctx.window())
       ctx.schedulePromptIndex()
     }
+    warmImportedPaths(res)
     return res
+  })
+}
+
+/** 新規・更新された画像のサムネイルを裏で先読みする (await しない) */
+function warmImportedPaths(res: { addedPaths: string[]; updatedPaths: string[] }) {
+  const paths = [...res.addedPaths, ...res.updatedPaths]
+  if (paths.length === 0) return
+  void warmImportedThumbnails(paths).catch((err) => {
+    console.error('[IPC] Thumbnail warm failed:', err)
   })
 }

@@ -23,6 +23,14 @@ type SyncWindow = {
   webContents: { send(channel: string, ...args: unknown[]): void }
 }
 
+export interface AddFilesResult {
+  added: number
+  /** 新規に登録した画像のパス (サムネイルの先読みに使う) */
+  addedPaths: string[]
+  /** mtime が変わって登録し直した画像のパス (タグ・サムネイルを作り直す) */
+  updatedPaths: string[]
+}
+
 /**
  * スキャン結果を 500 件ずつ DB へ登録する。
  * `scan:start` と `syncLibrary` の共通処理。
@@ -35,10 +43,12 @@ export async function addFilesInBatches(
     /** 実行開始時に控えたトークン。省略すると中断を見ない */
     token?: number
   } = {}
-): Promise<{ added: number }> {
+): Promise<AddFilesResult> {
   const { onProgress, shouldAbort, token } = options
   const BATCH_SIZE = 500
   let added = 0
+  const addedPaths: string[] = []
+  const updatedPaths: string[] = []
   const aborted = () => (token !== undefined && token !== syncToken) || shouldAbort?.()
 
   for (let i = 0; i < files.length; i += BATCH_SIZE) {
@@ -52,13 +62,20 @@ export async function addFilesInBatches(
     }
 
     const results = await insertImagesBulk.run(filepaths, mtimes)
-    added += results.filter((r) => r.inserted).length
+    for (const result of results) {
+      if (result.inserted) {
+        added++
+        addedPaths.push(result.filepath)
+      } else if (result.updated) {
+        updatedPaths.push(result.filepath)
+      }
+    }
 
     onProgress?.(Math.min(i + batch.length, files.length), files.length)
     await new Promise((resolve) => setImmediate(resolve))
   }
 
-  return { added }
+  return { added, addedPaths, updatedPaths }
 }
 
 const escapeLike = (str: string) => str.replace(/[!%_]/g, '!$&')
@@ -76,11 +93,11 @@ export const syncLibrary = {
   run: async (
     mainWindow?: SyncWindow,
     options: { skipScan?: boolean; skipCleanup?: boolean } = {}
-  ): Promise<{ added: number; removed: number }> => {
+  ): Promise<{ added: number; removed: number; addedPaths: string[]; updatedPaths: string[] }> => {
     const libPath = dbManager.getCurrentLibraryPath()
     if (!libPath || !existsSync(libPath)) {
       console.log('[DB] Library sync skipped: libraryPath not set or invalid.')
-      return { added: 0, removed: 0 }
+      return { added: 0, removed: 0, addedPaths: [], updatedPaths: [] }
     }
 
     const send = (channel: string, ...args: unknown[]) => {
@@ -106,10 +123,10 @@ export const syncLibrary = {
     if (token !== getSyncToken()) {
       console.log('[DB] Library sync aborted while scanning.')
       send('scan:complete')
-      return { added: 0, removed: 0 }
+      return { added: 0, removed: 0, addedPaths: [], updatedPaths: [] }
     }
 
-    const { added } = await addFilesInBatches(files, {
+    const { added, addedPaths, updatedPaths } = await addFilesInBatches(files, {
       token,
       onProgress: (current, total) => send('scan:progress', { total, current }),
       shouldAbort: () => !!mainWindow && mainWindow.isDestroyed(),
@@ -118,7 +135,7 @@ export const syncLibrary = {
     if (options.skipCleanup) {
       console.log(`[DB] Library sync (partial) completed. Added: ${added}`)
       send('scan:complete')
-      return { added, removed: 0 }
+      return { added, removed: 0, addedPaths, updatedPaths }
     }
 
     // ライブラリ配下の登録済み画像だけを掃除対象にする
@@ -149,6 +166,6 @@ export const syncLibrary = {
 
     console.log(`[DB] Library sync completed. Added: ${added}, Removed: ${removed}`)
     send('scan:complete')
-    return { added, removed }
+    return { added, removed, addedPaths, updatedPaths }
   },
 }
