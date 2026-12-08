@@ -1,6 +1,6 @@
 # TaggedViewer 紹介Webページ コンテンツ ＆ Devin実装指示書
 
-このドキュメントは、`yoctoseconds.win` などのWebサイトにおいて **TaggedViewer** の魅力的な紹介ページ（ランディングページ）を作成・統合するための素材とコンポーネント仕様書です。アプリ本体のコードではなく、外部サイト向けの素材として扱います。
+このドキュメントは、GitHub リポジトリ `https://github.com/rshkkngtm08/taggedviewer` の紹介ページにおいて **TaggedViewer** の魅力的な紹介ページ（ランディングページ）を作成・統合するための素材とコンポーネント仕様書です。アプリ本体のコードではなく、外部サイト向けの素材として扱います。
 
 ---
 
@@ -48,7 +48,7 @@
 
 ## 🎨 Devin 用 React (Vite + Tailwind CSS) サンプルコンポーネント
 
-Devinが `yoctoseconds.win` でそのまま使える JSX / TSX コンポーネント例です。
+Devinが GitHub リポジトリ `https://github.com/rshkkngtm08/taggedviewer` の紹介ページでそのまま使える JSX / TSX コンポーネント例です。
 
 ```tsx
 import React from 'react'
