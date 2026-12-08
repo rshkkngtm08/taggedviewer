@@ -1,0 +1,1558 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TaggedViewer 使い方マニュアル</title>
+    <meta
+      name="description"
+      content="TaggedViewer の公式使い方マニュアル。フォルダを開いて AI タグを付け、タグ・プロンプト・グループで画像を探すまでの操作を、機能ごとに「できること」と「どうなるか」で説明します。"
+    />
+    <meta name="theme-color" content="#6750a4" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141218" media="(prefers-color-scheme: dark)" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&family=Noto+Sans+JP:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./manual.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">本文へスキップ</a>
+
+    <header class="app-bar">
+      <button
+        class="icon-button"
+        id="menu-button"
+        type="button"
+        aria-label="目次を開く"
+        aria-expanded="false"
+        aria-controls="drawer"
+      >
+        <span class="material-symbols-outlined" aria-hidden="true">menu</span>
+      </button>
+      <a class="app-bar__brand" href="#top">
+        <span class="app-bar__mark">
+          <span class="material-symbols-outlined" aria-hidden="true">photo_library</span>
+        </span>
+        <span class="app-bar__title">
+          TaggedViewer
+          <small>使い方マニュアル</small>
+        </span>
+      </a>
+      <div class="app-bar__actions">
+        <a
+          class="icon-button"
+          href="https://github.com/rshkkngtm08/taggedviewer"
+          aria-label="GitHub リポジトリを開く"
+          title="GitHub"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">code</span>
+        </a>
+      </div>
+    </header>
+
+    <div class="scrim" id="scrim" aria-hidden="true"></div>
+
+    <div class="layout">
+      <nav class="drawer" id="drawer" aria-label="目次">
+        <div class="drawer__top">
+          <p class="drawer__version">v1.0.1 ・ 2026-12-08</p>
+        </div>
+        <div class="drawer__scroll">
+          <p class="drawer__label">はじめに</p>
+          <a class="drawer__link" href="#install">
+            <span class="material-symbols-outlined" aria-hidden="true">download</span>
+            インストール
+          </a>
+          <a class="drawer__link" href="#library">
+            <span class="material-symbols-outlined" aria-hidden="true">folder_open</span>
+            ライブラリを開く
+          </a>
+          <a class="drawer__link" href="#first-scan">
+            <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+            最初のスキャン
+          </a>
+
+          <p class="drawer__label">見る</p>
+          <a class="drawer__link" href="#browse">
+            <span class="material-symbols-outlined" aria-hidden="true">grid_view</span>
+            画像を眺める
+          </a>
+          <a class="drawer__link" href="#lightbox">
+            <span class="material-symbols-outlined" aria-hidden="true">fullscreen</span>
+            大きく見る
+          </a>
+          <a class="drawer__link" href="#slideshow">
+            <span class="material-symbols-outlined" aria-hidden="true">slideshow</span>
+            スライドショー
+          </a>
+
+          <p class="drawer__label">探す</p>
+          <a class="drawer__link" href="#tags">
+            <span class="material-symbols-outlined" aria-hidden="true">filter_alt</span>
+            タグで絞り込む
+          </a>
+          <a class="drawer__link" href="#tag-organize">
+            <span class="material-symbols-outlined" aria-hidden="true">sell</span>
+            タグを整理する
+          </a>
+          <a class="drawer__link" href="#tag-groups">
+            <span class="material-symbols-outlined" aria-hidden="true">category</span>
+            タググループ
+          </a>
+          <a class="drawer__link" href="#smart-folders">
+            <span class="material-symbols-outlined" aria-hidden="true">bookmark</span>
+            スマートフォルダ
+          </a>
+          <a class="drawer__link" href="#prompt-search">
+            <span class="material-symbols-outlined" aria-hidden="true">manage_search</span>
+            プロンプト検索
+          </a>
+
+          <p class="drawer__label">まとめて操作</p>
+          <a class="drawer__link" href="#selection">
+            <span class="material-symbols-outlined" aria-hidden="true">checklist</span>
+            複数選択
+          </a>
+          <a class="drawer__link" href="#file-ops">
+            <span class="material-symbols-outlined" aria-hidden="true">drive_file_move</span>
+            コピーと移動
+          </a>
+
+          <p class="drawer__label">管理</p>
+          <a class="drawer__link" href="#sync">
+            <span class="material-symbols-outlined" aria-hidden="true">sync</span>
+            同期と再構築
+          </a>
+          <a class="drawer__link" href="#backup">
+            <span class="material-symbols-outlined" aria-hidden="true">backup</span>
+            タグのバックアップ
+          </a>
+          <a class="drawer__link" href="#settings">
+            <span class="material-symbols-outlined" aria-hidden="true">settings</span>
+            設定
+          </a>
+          <a class="drawer__link" href="#update">
+            <span class="material-symbols-outlined" aria-hidden="true">system_update</span>
+            アップデート
+          </a>
+
+          <p class="drawer__label">その他</p>
+          <a class="drawer__link" href="#shortcuts">
+            <span class="material-symbols-outlined" aria-hidden="true">keyboard</span>
+            キーボード操作
+          </a>
+          <a class="drawer__link" href="#troubleshooting">
+            <span class="material-symbols-outlined" aria-hidden="true">help</span>
+            困ったとき
+          </a>
+          <a class="drawer__link" href="#privacy">
+            <span class="material-symbols-outlined" aria-hidden="true">shield</span>
+            プライバシー
+          </a>
+        </div>
+        <div class="drawer__foot">
+          <a href="https://github.com/rshkkngtm08/taggedviewer">
+            <span class="material-symbols-outlined" aria-hidden="true">code</span>
+            rshkkngtm08/taggedviewer
+          </a>
+        </div>
+      </nav>
+
+      <main class="main" id="main">
+        <div class="wrap">
+          <section class="hero" id="top">
+            <p class="hero__eyebrow">
+              <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+              TaggedViewer 公式マニュアル
+            </p>
+            <h1>画像を開くだけで、<br />AI がタグを付けてくれる。</h1>
+            <p class="hero__lede">
+              フォルダを選ぶと、TaggedViewer は中の画像をローカル AI で解析し、髪色・服装・ポーズ・背景などのタグを自動で付けます。このマニュアルでは、画面のどこを押すと何が起きるかを、機能ごとに「できること」と「どうなるか」でまとめました。
+            </p>
+            <div class="hero__actions">
+              <a class="button button--filled" href="#install">
+                はじめる
+                <span class="material-symbols-outlined" aria-hidden="true">arrow_downward</span>
+              </a>
+              <a class="button button--tonal" href="#tags">
+                タグの使い方を見る
+              </a>
+            </div>
+
+            <div class="quickstart" aria-label="3 ステップで開始">
+              <div class="quickstep">
+                <span class="quickstep__num">1</span>
+                <h2>フォルダを開く</h2>
+                <p>左サイドバーのライブラリ名、または「スキャンするフォルダを選択」から選びます。</p>
+              </div>
+              <div class="quickstep">
+                <span class="quickstep__num">2</span>
+                <h2>そのまま待つ</h2>
+                <p>スキャンとタグ付けは自動。右下に進捗と残り時間の目安が出ます。</p>
+              </div>
+              <div class="quickstep">
+                <span class="quickstep__num">3</span>
+                <h2>タグで探す</h2>
+                <p>サイドバーのタグをクリックするだけで、そのタグの画像だけに絞られます。</p>
+              </div>
+            </div>
+          </section>
+
+          <aside class="callout callout--tip" style="margin-top: 24px">
+            <span class="material-symbols-outlined" aria-hidden="true">menu_book</span>
+            <div>
+              <p>
+                各機能は <strong>「できること」</strong>（何のためにあるか）と
+                <strong>「どうなるか」</strong>（押した後に何が起きるか）の 2 つで説明します。手順だけ知りたいときは、各節の番号付きリストをたどってください。
+              </p>
+            </div>
+          </aside>
+
+          <!-- ============================================================ -->
+          <section class="section" id="install">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">download</span>
+              </span>
+              <div class="section__heading">
+                <h2>インストール</h2>
+                <p>Windows にアプリを入れ、最初の 1 回だけ準備する</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>Windows 10 / 11 にインストールして、画像ビューアとして使えます。</li>
+                  <li>GitHub Releases のインストーラー、または Microsoft Store から入れられます。</li>
+                  <li>一度モデルを取得すれば、ネットにつながっていなくてもタグ付けできます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>初回起動時に AI モデルの取得が始まります。サイズが大きいため、完了まで少し待ちます。</li>
+                  <li>取得が終わるまでタグ付けは始まりません。取得後、自動でタグ付けが始まり、進捗が画面の下部に出ます。</li>
+                  <li>画像・タグ・ファイルパスが外部へ送信されることはありません。</li>
+                </ul>
+              </div>
+            </div>
+
+            <ol class="steps">
+              <li>
+                <div>
+                  <strong>配布ページを開く</strong>
+                  <p>
+                    <a href="https://github.com/rshkkngtm08/taggedviewer/releases/latest"
+                      >GitHub Releases</a
+                    >
+                    から最新の <code>TaggedViewer-Setup-&lt;version&gt;.exe</code> を取得します。Microsoft
+                    Store 版は Store のページからインストールします。
+                  </p>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>インストーラーを実行する</strong>
+                  <p>画面の案内に従ってインストールし、TaggedViewer を起動します。</p>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>フォルダを選ぶ</strong>
+                  <p>
+                    最初の画面で「スキャンするフォルダを選択」を押し、画像が入っているフォルダを選びます。ここから先は自動です。
+                  </p>
+                </div>
+              </li>
+            </ol>
+
+            <aside class="callout callout--tip">
+              <span class="material-symbols-outlined" aria-hidden="true">lightbulb</span>
+              <div>
+                <p>
+                  Microsoft Store 版のアップデートは Store が配信します。GitHub 版のようにアプリ内からダウンロードすることはありません。
+                </p>
+              </div>
+            </aside>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="library">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">folder_open</span>
+              </span>
+              <div class="section__heading">
+                <h2>ライブラリを開く</h2>
+                <p>画像フォルダを TaggedViewer の「ライブラリ」にする</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>好きなフォルダをライブラリとして開けます。</li>
+                  <li>別のフォルダを選んで、ライブラリを切り替えられます。</li>
+                  <li>前回開いていたライブラリを、次回の起動でそのまま開けます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>フォルダの中に <code>.taggedviewer</code> フォルダが作られ、タグや設定がそこに保存されます。</li>
+                  <li>元の画像は移動も変更もされません。フォルダ構成はそのままです。</li>
+                  <li>開いた直後に中身のスキャンが始まり、未登録の画像が追加されます。</li>
+                  <li>別のフォルダを選ぶとライブラリが切り替わります。前のライブラリのタグは、そのフォルダに残ります。</li>
+                </ul>
+              </div>
+            </div>
+
+            <ol class="steps">
+              <li>
+                <div>
+                  <strong>サイドバー上部のフォルダ名を押す</strong>
+                  <p>初回は「ライブラリを開く」と表示されています。設定画面の「ライブラリパスを構成」からも開けます。</p>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>画像フォルダを選ぶ</strong>
+                  <p>サブフォルダも含めてスキャンされます。フォルダを選んだ時点でライブラリが切り替わります。</p>
+                </div>
+              </li>
+            </ol>
+
+            <aside class="callout callout--warn">
+              <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+              <div>
+                <p>
+                  <strong><code>.taggedviewer</code> を消すと、タグ・お気に入り・タググループ・スマートフォルダ・設定が失われます。</strong>
+                  画像ファイル自体は残りますが、タグは元に戻せません。大事なライブラリは設定の「タグのバックアップ」で書き出しておいてください。
+                </p>
+              </div>
+            </aside>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="first-scan">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+              </span>
+              <div class="section__heading">
+                <h2>最初のスキャン</h2>
+                <p>画像を登録し、AI タグを自動で付ける</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>フォルダ内の画像をまとめて登録できます。</li>
+                  <li>登録した画像に、ローカル AI が自動でタグを付けます。</li>
+                  <li>タグ付けを待たずに、一覧の表示や設定の変更ができます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>右下に「ライブラリをスキャン中」→「AIタグを生成中」と進捗が出ます。枚数・割合・完了までの目安時間つきです。</li>
+                  <li>まだ処理されていない画像には、右上に小さな点が付きます。処理が終わると消えます。</li>
+                  <li>終わった画像から順にタグが使えるようになります。全部の完了を待つ必要はありません。</li>
+                  <li>途中でアプリを閉じても、次に起動したときに続きから再開します。</li>
+                  <li>失敗した画像は未処理のまま残り、次の機会に自動で再試行されます。</li>
+                </ul>
+              </div>
+            </div>
+
+            <aside class="callout callout--tip">
+              <span class="material-symbols-outlined" aria-hidden="true">lightbulb</span>
+              <div>
+                <p>
+                  最初は数十枚のフォルダで試すのがおすすめです。タグの付き方と検索の感覚をつかんでから、大きなライブラリへ移ると戸惑いません。
+                </p>
+                <p>タグ付けの速度は画像の内容や PC によって変わります。枚数が多いほど時間がかかります。</p>
+              </div>
+            </aside>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="browse">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">grid_view</span>
+              </span>
+              <div class="section__heading">
+                <h2>画像を眺める</h2>
+                <p>サムネイル一覧・並び替え・スクロール</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>サムネイルを並べて、コレクション全体を見渡せます。</li>
+                  <li>日付・名前・拡張子・ランダムで並べ替えられます。</li>
+                  <li>画像を他のアプリやエクスプローラーへドラッグして取り出せます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>100 枚ずつ読み込まれ、下までスクロールすると自動で続きが追加されます。</li>
+                  <li>選択中の並び替えボタンをもう一度押すと、昇順と降順が入れ替わります。</li>
+                  <li>ランダムは並びを固定したまま続きを読み込むので、同じ画像が二重に出たり抜けたりしません。</li>
+                  <li>スクロールの少し先を先読みするため、次々に送っても表示が止まりにくくなります。</li>
+                  <li>ファイル名はサムネイルにマウスを乗せると出ます。</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">並び替え</th>
+                    <th scope="col">並ぶ順</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>日付</td>
+                    <td>ファイルの更新日時が基準。新しい順と古い順を切り替えられます。</td>
+                  </tr>
+                  <tr>
+                    <td>名前</td>
+                    <td>ファイル名の順。同じ名前はフォルダの場所で順番を決めます。</td>
+                  </tr>
+                  <tr>
+                    <td>拡張子</td>
+                    <td>拡張子ごとにまとまり、その中でパスの順に並びます。</td>
+                  </tr>
+                  <tr>
+                    <td>ランダム</td>
+                    <td>毎回シャッフルされた順。スクロールしても並びは変わりません。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <figure class="shot">
+              <img
+                src="./images/manual-grid.png"
+                alt="TaggedViewer のメイン画面。左にタグのサイドバー、右に 8 枚のサンプル画像のサムネイルが並んでいます。"
+                width="1785"
+                height="1079"
+              />
+              <figcaption>メイン画面。左のサイドバーでタグを選び、右の一覧で画像を探します。</figcaption>
+            </figure>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="lightbox">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">fullscreen</span>
+              </span>
+              <div class="section__heading">
+                <h2>大きく見る</h2>
+                <p>Lightbox で 1 枚ずつ確認する</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>画像を画面いっぱいに表示し、前後の画像へ移動できます。</li>
+                  <li>ファイル情報、エクスプローラーでの表示、生成プロンプト、タグを確認できます。</li>
+                  <li>タグからそのタグの絞り込みへ移れます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>一覧の画像をクリックすると全画面になります。左右の矢印キーで前後、<kbd>Esc</kbd> で閉じます。</li>
+                  <li>最後の画像で「次へ」を押すと、次の 100 枚を読み込みます。読み込み後に続きへ進めます。</li>
+                  <li>画像の周りの余白をクリックするか、右下の <strong>i</strong> で詳細パネルが開きます。マウスを 3 秒動かさないと操作ボタンが隠れ、動かすと戻ります。</li>
+                  <li>タグ名を押すと Lightbox が閉じ、そのタグだけの一覧になります。☆ を押すとお気に入りを切り替えられます。</li>
+                  <li>PNG の生成情報がある画像では「プロンプトを表示」が出ます。全文のコピーもできます。</li>
+                  <li>「同じプロンプトで探す」は、プロンプトの索引が済んでいる画像にだけ表示されます。</li>
+                </ul>
+              </div>
+            </div>
+
+            <figure class="shot">
+              <img
+                src="./images/manual-lightbox.png"
+                alt="画像を全画面で表示し、右側にファイル情報とタグの詳細パネルを開いたところ。"
+                width="1785"
+                height="1079"
+              />
+              <figcaption>Lightbox と詳細パネル。ファイル名・保存場所・タグを確認できます。</figcaption>
+            </figure>
+
+            <aside class="callout callout--tip">
+              <span class="material-symbols-outlined" aria-hidden="true">lightbulb</span>
+              <div>
+                <p>
+                  詳細パネルの「エクスプローラーで表示」はファイルの場所を開くだけです。アプリから画像を削除・改名することはありません。
+                </p>
+              </div>
+            </aside>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="slideshow">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">slideshow</span>
+              </span>
+              <div class="section__heading">
+                <h2>スライドショー</h2>
+                <p>一定の間隔で自動再生し、コレクションを鑑賞する</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>画像を自動で切り替えて再生できます。</li>
+                  <li>通常順とランダム、ループのオン・オフ、切り替え間隔を選べます。</li>
+                  <li>再生中にファイル情報を表示できます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>上部の「スライドショーを開始」で、一覧の先頭から再生が始まります。</li>
+                  <li>間隔は 3 / 5 / 10 / 15 / 30 秒から選べます。設定は次回の再生にも引き継がれます。</li>
+                  <li>ランダムは再生済みの履歴を保つので、続きを読み込んでも同じ画像がすぐには戻ってきません。</li>
+                  <li>次の画像を先に読み込むため、切り替えの空白が出にくくなります。</li>
+                  <li>マウスを 3 秒動かさないと操作バーが隠れます。動かすと戻ります。</li>
+                  <li>画像をクリックすると、その画像を Lightbox で開きます。</li>
+                  <li>ループがオフのときは、最後まで再生すると自動で停止します。</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="chiprow" aria-label="スライドショーのキー操作">
+              <span class="chip"><kbd>Space</kbd> 再生 / 停止</span>
+              <span class="chip"><kbd>←</kbd><kbd>→</kbd> 前後へ</span>
+              <span class="chip"><kbd>I</kbd> 情報</span>
+              <span class="chip"><kbd>?</kbd> ヘルプ</span>
+              <span class="chip"><kbd>Esc</kbd> 閉じる</span>
+            </div>
+
+            <figure class="shot">
+              <img
+                src="./images/manual-slideshow.png"
+                alt="スライドショー画面。画像の下に再生・シャッフル・ループ・間隔の操作バーが表示されています。"
+                width="1785"
+                height="1079"
+              />
+              <figcaption>スライドショー。下部のバーで再生、順序、ループ、間隔を操作します。</figcaption>
+            </figure>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="tags">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">filter_alt</span>
+              </span>
+              <div class="section__heading">
+                <h2>タグで絞り込む</h2>
+                <p>AND / OR / NOT を組み合わせて画像を探す</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>タグを 1 つ以上組み合わせて、条件に合う画像だけを表示できます。</li>
+                  <li>「すべて含む」「どれか含む」「含まない」を使い分けられます。</li>
+                  <li>条件をチップで確認し、1 つずつ外せます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>サイドバーの AND / OR / NOT を先に選び、タグをクリックするとその条件に入ります。</li>
+                  <li>AND・OR・NOT は同時に使えます。3 つすべてを満たす画像だけが残ります。</li>
+                  <li>同じタグをもう一度クリックすると、条件から外れます。1 つのタグはどれか 1 つの条件にだけ入ります。</li>
+                  <li>条件は一覧の上にチップで並びます。× で 1 つ外す、「すべてクリア」で全部外します。</li>
+                  <li>絞り込みを変えると複数選択は解除されます。見えていない画像を誤って一括操作しないためです。</li>
+                  <li>条件はすべて同時に効きます。たとえば「AND: blue hair」と「NOT: smile」なら、青い髪で笑っていない画像です。</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="chiprow" aria-label="条件の種類">
+              <span class="chip chip--and"><span class="dot"></span>AND: すべて含む</span>
+              <span class="chip chip--or"><span class="dot"></span>OR: どれか含む</span>
+              <span class="chip chip--not"><span class="dot"></span>NOT: 含まない</span>
+            </div>
+
+            <aside class="callout callout--tip">
+              <span class="material-symbols-outlined" aria-hidden="true">lightbulb</span>
+              <div>
+                <p>
+                  「すべての画像」を押すと絞り込みが解除されます。OR で 2 つ以上選ぶと「A または B」、AND で 2 つ以上選ぶと「A も B も」になります。
+                </p>
+              </div>
+            </aside>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="tag-organize">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">sell</span>
+              </span>
+              <div class="section__heading">
+                <h2>タグを整理する</h2>
+                <p>探す・並べる・お気に入り・非表示・統合・改名</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>タグ名で検索して、目的のタグをすぐ見つけられます。</li>
+                  <li>名前順と件数順を切り替えられます。</li>
+                  <li>よく使うタグをお気に入りに固定できます。</li>
+                  <li>使わないタグを非表示にできます。</li>
+                  <li>表記の揺れを統合し、タグの名前を変えられます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>検索欄に入力すると、タグ名の部分一致でサイドバーが絞られます。</li>
+                  <li>タグ見出しの ↑↓ ボタンで、名前順と件数順が入れ替わります。</li>
+                  <li>☆ を押すと「お気に入り」欄に固定されます。Lightbox のタグ横の ☆ でも同じです。</li>
+                  <li>目のアイコンで非表示にすると、サイドバーと画像のタグ一覧から消えます。上部の目のボタンで「非表示タグを表示」にすると、薄く表示されて戻せます。</li>
+                  <li>タグ見出しのレンチで「タグの管理」が開きます。改名は名前を変えるだけで、重複した名前は使えません。</li>
+                  <li>統合は元のタグと統合先を選びます。画像とのリンク、グループの所属、お気に入り・非表示の設定を引き継ぎ、元のタグは消えます。</li>
+                  <li>絞り込み中に改名・統合すると、条件側のタグ名も自動で追従します。</li>
+                </ul>
+              </div>
+            </div>
+
+            <aside class="callout callout--warn">
+              <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+              <div>
+                <p>統合と改名は取り消せません。心配なときは、先に「タグのバックアップ」で書き出しておいてください。</p>
+              </div>
+            </aside>
+
+            <aside class="callout callout--tip">
+              <span class="material-symbols-outlined" aria-hidden="true">lightbulb</span>
+              <div>
+                <p>
+                  AI のタグは表記が揺れることがあります（例: <code>long_hair</code> と
+                  <code>long hair</code>）。統合で 1 つにまとめると、検索結果が安定します。
+                </p>
+              </div>
+            </aside>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="tag-groups">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">category</span>
+              </span>
+              <div class="section__heading">
+                <h2>タググループ</h2>
+                <p>よく使うタグの組み合わせを 1 クリックで呼び出す</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>タグをまとめたグループを作成できます。</li>
+                  <li>グループをクリックするだけで、まとめて絞り込めます。</li>
+                  <li>あとからタグの追加・削除、名前の変更、グループの削除ができます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>「タググループ」の + で作成画面が開きます。名前を付け、含めるタグを選んで保存します。</li>
+                  <li>グループをクリックすると、含めたタグすべての AND 条件が一度にセットされます。</li>
+                  <li>鉛筆ボタンで編集できます。グループを削除しても、タグそのものは消えません。</li>
+                  <li>グループはライブラリごとに保存されます。</li>
+                </ul>
+              </div>
+            </div>
+
+            <ol class="steps">
+              <li>
+                <div>
+                  <strong>「タググループ」の + を押す</strong>
+                  <p>一覧の上にグループ作成の画面が開きます。今の絞り込みタグが最初から入っています。</p>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>名前とタグを決める</strong>
+                  <p>「髪色」「構図」「服装」など、探すときのまとまりで名前を付けると使いやすくなります。</p>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>保存して、一覧からクリックする</strong>
+                  <p>グループのタグがすべて付いた画像だけが表示されます。</p>
+                </div>
+              </li>
+            </ol>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="smart-folders">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">bookmark</span>
+              </span>
+              <div class="section__heading">
+                <h2>スマートフォルダ</h2>
+                <p>今の検索条件に名前を付けて保存する</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>AND / OR / NOT の条件をそのまま保存できます。</li>
+                  <li>保存した条件をクリックでいつでも呼び出せます。</li>
+                  <li>不要になった条件を削除できます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>「スマートフォルダ」の + に名前を入れて保存すると、今の条件が記録されます。</li>
+                  <li>クリックすると、保存した条件がそのまま適用されます。</li>
+                  <li>同じ名前を保存しようとすると、上書きしてよいか確認が出ます。</li>
+                  <li>項目にマウスを乗せるとゴミ箱が出ます。確認のうえ削除すると、条件だけが消えます。画像やタグは変わりません。</li>
+                  <li>条件が空の状態で保存した場合は、クリックすると絞り込みが解除された状態になります。</li>
+                </ul>
+              </div>
+            </div>
+
+            <aside class="callout callout--tip">
+              <span class="material-symbols-outlined" aria-hidden="true">lightbulb</span>
+              <div>
+                <p>
+                  「お気に入りキャラ」「背景なし」「縦長」など、よく使う組み合わせを保存しておくと、毎回タグを選び直さずに済みます。
+                </p>
+              </div>
+            </aside>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="prompt-search">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">manage_search</span>
+              </span>
+              <div class="section__heading">
+                <h2>プロンプト検索</h2>
+                <p>生成時のプロンプトから画像を探す</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>PNG に記録された生成プロンプトの全文から画像を探せます。</li>
+                  <li>タグの条件と組み合わせて絞り込めます。</li>
+                  <li>画像ごとにプロンプト・ネガティブ・モデル・Seed を確認し、コピーできます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>一覧の上の検索欄に 2 文字以上入れると、少し待ってから検索が走ります。1 文字では検索しません。</li>
+                  <li>対象は A1111 / ComfyUI / NovelAI などの形式で PNG に埋め込まれた生成情報です。</li>
+                  <li>検索中の結果枚数が欄の右に出ます。× で検索を解除します。</li>
+                  <li>タグの AND / OR / NOT が付いているときは、プロンプト検索の結果もその条件で絞られます。</li>
+                  <li>索引はバックグラウンドで進みます。右下に「プロンプトを解析中」と出ます。PNG 以外の画像は対象外です。</li>
+                  <li>Lightbox の「プロンプトを表示」で全文を開き、コピーできます。「同じプロンプトで探す」はその全文を検索欄に入れます。</li>
+                </ul>
+              </div>
+            </div>
+
+            <aside class="callout callout--tip">
+              <span class="material-symbols-outlined" aria-hidden="true">lightbulb</span>
+              <div>
+                <p>
+                  索引が終わる前は、まだヒットしないことがあります。しばらく待つか、ライブラリの同期をもう一度実行してください。
+                </p>
+              </div>
+            </aside>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="selection">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">checklist</span>
+              </span>
+              <div class="section__heading">
+                <h2>複数選択</h2>
+                <p>複数枚をまとめてタグ付け・付け直しする</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>Ctrl / Shift で複数枚を選べます。</li>
+                  <li>選んだ画像にまとめてタグを追加・削除できます。</li>
+                  <li>タグを消して AI に付け直させられます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + クリックで 1 枚ずつ追加・解除、<kbd>Shift</kbd> + クリックで直前の位置から範囲選択します。</li>
+                  <li>選択した画像にはチェックと枠が付きます。</li>
+                  <li><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>A</kbd> は「いま読み込まれている画像」だけを選択します。数千枚を誤って一括操作しないためです。</li>
+                  <li>画面下に選択バーが出て、枚数と操作が並びます。× で選択を解除します。</li>
+                  <li>タグ名を入れて「追加」を押すと全選択にそのタグが付きます。存在しない名前は新しいタグとして作られます。「削除」はそのタグを外します。</li>
+                  <li>「未タグに戻す」は、選択画像をもう一度 AI に解析させ、新しいタグを付け足します。既存のタグは消えません。枚数を出した確認のあとに実行され、時間がかかります。</li>
+                  <li>絞り込みやプロンプト検索を変えると、選択は解除されます。</li>
+                </ul>
+              </div>
+            </div>
+
+            <figure class="shot">
+              <img
+                src="./images/manual-selection.png"
+                alt="3 枚の画像を選択し、画面下に一括タグ操作とコピー・移動のバーが表示されているところ。"
+                width="1785"
+                height="1079"
+              />
+              <figcaption>複数選択すると、画面下に一括操作のバーが出ます。</figcaption>
+            </figure>
+
+            <aside class="callout callout--warn">
+              <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+              <div>
+                <p>
+                  「追加」「削除」はすぐに反映され、取り消せません。「未タグに戻す」は AI の解析をやり直してタグを足すだけで、既存のタグは残ります。タグを外したいときは「削除」を使ってください。大事なタグは先にバックアップしておくと安心です。
+                </p>
+              </div>
+            </aside>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="file-ops">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">drive_file_move</span>
+              </span>
+              <div class="section__heading">
+                <h2>コピーと移動</h2>
+                <p>選択した画像を別のフォルダへまとめて出す</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>選択した画像を、別のフォルダへコピーできます。</li>
+                  <li>元の場所から別のフォルダへ移動できます。</li>
+                  <li>別のドライブへもコピー・移動できます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>「コピー」または「移動」を押すと、保存先フォルダの選択画面が出ます。</li>
+                  <li>移動は実行前に、枚数と移動先を出して確認します。</li>
+                  <li>移動した画像は元の場所から削除され、ライブラリからも外れます。</li>
+                  <li>移動先に同じ名前のファイルがあるときは、連番を付けて上書きしません。</li>
+                  <li>進捗が選択バーに出て、「中止」で途中停止できます。</li>
+                  <li>完了後、ライブラリの中へコピー・移動した画像は新しい画像として自動で登録されます。失敗した枚数は最後に知らせます。</li>
+                </ul>
+              </div>
+            </div>
+
+            <aside class="callout callout--warn">
+              <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+              <div>
+                <p>
+                  移動は取り消せません。場所を変えるだけなら、まずコピーで試すのが安全です。ライブラリの外へ移動した画像は、一覧から消えます。
+                </p>
+              </div>
+            </aside>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="sync">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">sync</span>
+              </span>
+              <div class="section__heading">
+                <h2>同期と再構築</h2>
+                <p>フォルダの変化に追従する</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>増えた画像を登録し、消えた画像を一覧から外せます。</li>
+                  <li>ファイルの追加・変更・削除を自動で反映できます。</li>
+                  <li>すべてのタグを AI で付け直せます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>設定の「自動同期」をオンにすると、起動時とファイルの変化を監視して反映します。変化は少し待ってからまとめて処理します。</li>
+                  <li>設定の「ライブラリの同期」は、追加と削除を今すぐ 1 回だけ反映します。</li>
+                  <li>「ライブラリ再構築」は全画像の AI 解析をやり直し、新しいタグを付け足します。時間がかかります。</li>
+                  <li>再構築しても、既存のタグ・タググループ・お気に入り・非表示の設定は保持されます。</li>
+                  <li>同期中は右下に進捗が出て、終わると一覧が更新されます。</li>
+                  <li>ライブラリの外にあるフォルダは対象になりません。</li>
+                </ul>
+              </div>
+            </div>
+
+            <aside class="callout callout--tip">
+              <span class="material-symbols-outlined" aria-hidden="true">lightbulb</span>
+              <div>
+                <p>
+                  画像を別の場所へ移した場合は、自動同期では追えません。新しいフォルダをライブラリとして開き直すか、バックアップを使ってタグを戻してください。
+                </p>
+              </div>
+            </aside>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="backup">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">backup</span>
+              </span>
+              <div class="section__heading">
+                <h2>タグのバックアップ</h2>
+                <p>タグと設定を JSON に書き出し、あとで戻す</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>タグ名・お気に入り・非表示の設定を書き出せます。</li>
+                  <li>画像ごとに付いているタグも一緒に書き出せます。</li>
+                  <li>書き出した JSON から、今のライブラリへタグを戻せます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>設定の「タグのバックアップ」→「エクスポート」で保存先を選ぶと、JSON ファイルができます。</li>
+                  <li>インポートすると、同じパスにある画像にだけタグが戻ります。今のライブラリに無い画像は枚数だけ数えて飛ばします。</li>
+                  <li>同じファイルを 2 回読み込んでも、タグの関連は増えません。</li>
+                  <li>画像そのものはバックアップに入りません。タグと設定だけです。</li>
+                </ul>
+              </div>
+            </div>
+
+            <ol class="steps">
+              <li>
+                <div>
+                  <strong>設定を開き、「タグのバックアップ」までスクロールする</strong>
+                  <p>ライブラリの節にエクスポートとインポートのボタンがあります。</p>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>エクスポートで保存先を選ぶ</strong>
+                  <p>書き出した件数がその場に表示されます。大事な作業の前に 1 回取っておくと安心です。</p>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>戻すときはインポートで JSON を選ぶ</strong>
+                  <p>復元したタグ数と、見つかった画像・見つからなかった画像の枚数が表示されます。</p>
+                </div>
+              </li>
+            </ol>
+
+            <aside class="callout callout--warn">
+              <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+              <div>
+                <p>
+                  バックアップは画像のパスで紐づきます。フォルダを移動・改名すると、同じ画像でも別物として扱われ、タグが戻りません。
+                </p>
+              </div>
+            </aside>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="settings">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">settings</span>
+              </span>
+              <div class="section__heading">
+                <h2>設定</h2>
+                <p>表示・速度・ライブラリ・危険ゾーン</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>表示言語を日本語と English から選べます。</li>
+                  <li>サムネイルの作り方を「高速」と「高画質」から選べます。</li>
+                  <li>タグ付けの並列処理数を 1〜8 で調整できます。</li>
+                  <li>ライブラリの変更、同期、再構築、バックアップ、更新確認をまとめて行えます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>言語を変えると、その場で画面の文言が切り替わります。</li>
+                  <li>サムネイルを切り替えると、次の表示から新しい画質で作り直します。古い画質のサムネイルは返しません。</li>
+                  <li>並列処理数を上げても、推論がボトルネックのため速度はほとんど変わりません。上げるほどメモリを使います。通常は既定の 2 のままで構いません。</li>
+                  <li>変更はその場で保存され、次に開いたときも同じ設定になります。</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">項目</th>
+                    <th scope="col">選ぶとどうなるか</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>サムネイル: 高速</td>
+                    <td>OS のサムネイル生成を使います。約 1.7 倍速い代わりに、拡大すると少し眠くなります。既定です。</td>
+                  </tr>
+                  <tr>
+                    <td>サムネイル: 高画質</td>
+                    <td>高品質なデコードで作ります。くっきりしますが、生成に時間がかかります。</td>
+                  </tr>
+                  <tr>
+                    <td>並列処理数</td>
+                    <td>同時にタグ付けへ回す枚数。1 は省メモリ、8 はメモリ多。速度差は小さめです。</td>
+                  </tr>
+                  <tr>
+                    <td>ライブラリパス</td>
+                    <td>別のフォルダを選んでライブラリを切り替えます。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <figure class="shot">
+              <img
+                src="./images/manual-settings.png"
+                alt="設定画面。言語、サムネイル生成、並列処理数、ライブラリ、タグのバックアップが並んでいます。"
+                width="1785"
+                height="1079"
+              />
+              <figcaption>設定。表示・速度・ライブラリ・バックアップをまとめて変更できます。</figcaption>
+            </figure>
+
+            <aside class="callout callout--warn">
+              <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+              <div>
+                <p>
+                  <strong>「データベースをクリア」は取り消せません。</strong>
+                  ライブラリ内の画像の登録とタグ情報を消します。元の画像ファイルは削除されませんが、タグ・お気に入り・グループ・スマートフォルダは失われます。実行前にバックアップを取ってください。
+                </p>
+              </div>
+            </aside>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="update">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">system_update</span>
+              </span>
+              <div class="section__heading">
+                <h2>アップデート</h2>
+                <p>新しい版の確認と適用</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>新しい版があるかを確認できます。</li>
+                  <li>変更点を見てから、ダウンロードと再起動を行えます。</li>
+                  <li>今のバージョンを確認できます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>起動時に新しい版を確認し、あれば画面上部に通知が出ます。</li>
+                  <li>通知の「アップデートをダウンロード」で取得し、「再起動して適用」で切り替わります。</li>
+                  <li>通知は閉じられます。設定の「アップデートを確認」からいつでも再確認できます。</li>
+                  <li>Microsoft Store 版は Store が更新を配信します。アプリ内のダウンロードは使いません。</li>
+                  <li>更新しても、ライブラリのタグや設定はそのまま残ります。</li>
+                </ul>
+              </div>
+            </div>
+
+            <aside class="callout callout--tip">
+              <span class="material-symbols-outlined" aria-hidden="true">lightbulb</span>
+              <div>
+                <p>
+                  「変更点を見る」を押すと、その版で何が変わったかを確認できます。大きな更新の前には、念のためタグのバックアップを取っておくと安心です。
+                </p>
+              </div>
+            </aside>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="shortcuts">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">keyboard</span>
+              </span>
+              <div class="section__heading">
+                <h2>キーボード操作</h2>
+                <p>手を離さずに移動・選択・再生する</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>一覧の選択、Lightbox の移動、スライドショーの操作をキーボードで行えます。</li>
+                  <li>文字入力中はショートカットが反応しません。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>一覧で <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>A</kbd> を押すと、読み込み済みの画像がすべて選択されます。</li>
+                  <li>Lightbox では左右キーで前後、<kbd>Esc</kbd> で閉じます。</li>
+                  <li>スライドショーでは再生・停止、前後、情報、ヘルプ、終了をキーで操作できます。</li>
+                  <li>検索欄などに入力している間は、これらのキーは文字入力として扱われます。</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">場所</th>
+                    <th scope="col">キー</th>
+                    <th scope="col">動作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>一覧</td>
+                    <td><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>A</kbd></td>
+                    <td>読み込み済みの画像をすべて選択</td>
+                  </tr>
+                  <tr>
+                    <td>一覧</td>
+                    <td><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + クリック</td>
+                    <td>1 枚ずつ選択を追加・解除</td>
+                  </tr>
+                  <tr>
+                    <td>一覧</td>
+                    <td><kbd>Shift</kbd> + クリック</td>
+                    <td>直前の位置から範囲選択</td>
+                  </tr>
+                  <tr>
+                    <td>Lightbox</td>
+                    <td><kbd>←</kbd> <kbd>→</kbd></td>
+                    <td>前の画像 / 次の画像</td>
+                  </tr>
+                  <tr>
+                    <td>Lightbox</td>
+                    <td><kbd>Esc</kbd></td>
+                    <td>閉じる</td>
+                  </tr>
+                  <tr>
+                    <td>スライドショー</td>
+                    <td><kbd>Space</kbd></td>
+                    <td>再生 / 一時停止</td>
+                  </tr>
+                  <tr>
+                    <td>スライドショー</td>
+                    <td><kbd>←</kbd> <kbd>→</kbd></td>
+                    <td>前の画像 / 次の画像</td>
+                  </tr>
+                  <tr>
+                    <td>スライドショー</td>
+                    <td><kbd>I</kbd></td>
+                    <td>ファイル情報の表示を切り替え</td>
+                  </tr>
+                  <tr>
+                    <td>スライドショー</td>
+                    <td><kbd>?</kbd></td>
+                    <td>キーボードヘルプの表示を切り替え</td>
+                  </tr>
+                  <tr>
+                    <td>スライドショー</td>
+                    <td><kbd>Esc</kbd></td>
+                    <td>閉じる</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="troubleshooting">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">help</span>
+              </span>
+              <div class="section__heading">
+                <h2>困ったとき</h2>
+                <p>よくある症状と、最初に試すこと</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>タグが付かない、画像が出ない、動作が重いときの対処が分かります。</li>
+                  <li>ライブラリの引っ越しや画面の不調から復帰できます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>同期や再構築を実行すると、右下に進捗が出て、終わると一覧が更新されます。</li>
+                  <li>設定を変えると、次に表示する画像から新しい設定が使われます。</li>
+                  <li>再読み込みで直らない場合は、アプリを再起動すると状態が初期化されます。</li>
+                </ul>
+              </div>
+            </div>
+
+            <details class="faq">
+              <summary>
+                タグが付かない画像がある
+                <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+              </summary>
+              <div class="faq__body">
+                <p>
+                  右下の進捗と、画像の右上の小さな点を確認してください。点が残っていれば処理待ちです。初回はモデルの取得が終わるまで始まりません。
+                </p>
+                <p>
+                  失敗した画像は未処理のまま残り、次の機会に再試行されます。急ぐときは、その画像を選んで「未タグに戻す」を実行してください。
+                </p>
+              </div>
+            </details>
+
+            <details class="faq">
+              <summary>
+                画像が一覧に出ない
+                <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+              </summary>
+              <div class="faq__body">
+                <p>
+                  設定の「ライブラリの同期」を実行してください。ファイルをフォルダの外へ移動した場合は、パスが変わったため追えません。新しいフォルダをライブラリとして開き直してください。
+                </p>
+              </div>
+            </details>
+
+            <details class="faq">
+              <summary>
+                サムネイルが古い・ぼやける
+                <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+              </summary>
+              <div class="faq__body">
+                <p>
+                  設定の「サムネイル生成」を「高速」から「高画質」へ変えると、作り直されます。画像を差し替えた場合は、更新日時が変われば新しいサムネイルになります。
+                </p>
+              </div>
+            </details>
+
+            <details class="faq">
+              <summary>
+                動作が重い
+                <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+              </summary>
+              <div class="faq__body">
+                <p>
+                  設定の「並列処理数」を下げてください。サムネイルを「高速」にすると、一覧の表示も軽くなります。タグ付けの最中は、終わるまで待つのが確実です。
+                </p>
+              </div>
+            </details>
+
+            <details class="faq">
+              <summary>
+                画面が真っ白になった
+                <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+              </summary>
+              <div class="faq__body">
+                <p>
+                  表示中のエラー画面にある「再読み込み」を押してください。同じ場所で続く場合は、アプリを再起動します。ライブラリのタグは消えません。
+                </p>
+              </div>
+            </details>
+
+            <details class="faq">
+              <summary>
+                タグの表記がばらばら
+                <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+              </summary>
+              <div class="faq__body">
+                <p>
+                  タグ見出しのレンチから「タグの管理」を開き、統合してください。統合すると、画像とのリンクやグループの所属、お気に入り・非表示の設定が引き継がれます。
+                </p>
+              </div>
+            </details>
+
+            <details class="faq">
+              <summary>
+                別の PC へ引っ越したい
+                <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+              </summary>
+              <div class="faq__body">
+                <p>
+                  画像フォルダを <code>.taggedviewer</code> ごとコピーし、新しい PC でそのフォルダをライブラリとして開きます。フォルダの中身が同じなら、タグもそのまま使えます。
+                </p>
+                <p>
+                  タグだけを移したいときは、設定の「タグのバックアップ」でエクスポートし、移した先でインポートします。画像のパスが変わると紐づかない点に注意してください。
+                </p>
+              </div>
+            </details>
+
+            <details class="faq">
+              <summary>
+                間違ったフォルダをライブラリにしてしまった
+                <span class="material-symbols-outlined" aria-hidden="true">expand_more</span>
+              </summary>
+              <div class="faq__body">
+                <p>
+                  サイドバー上部のフォルダ名から、正しいフォルダを開き直してください。間違って開いたフォルダに <code>.taggedviewer</code> が作られている場合は、不要なら削除できます。元の画像は消えません。
+                </p>
+              </div>
+            </details>
+          </section>
+
+          <!-- ============================================================ -->
+          <section class="section" id="privacy">
+            <div class="section__header">
+              <span class="section__icon">
+                <span class="material-symbols-outlined" aria-hidden="true">shield</span>
+              </span>
+              <div class="section__heading">
+                <h2>プライバシー</h2>
+                <p>画像は外に出ない</p>
+              </div>
+            </div>
+
+            <div class="outcomes">
+              <div class="outcome outcome--can">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                  できること
+                </h3>
+                <ul>
+                  <li>画像を外部のサービスへ送らずにタグ付けできます。</li>
+                  <li>ネットがない環境でも、モデル取得後は使い続けられます。</li>
+                  <li>タグや設定は、画像フォルダの中にまとめて保存できます。</li>
+                </ul>
+              </div>
+              <div class="outcome outcome--happens">
+                <h3>
+                  <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                  どうなるか
+                </h3>
+                <ul>
+                  <li>画像・タグ・ファイルパスは外部へ送信されません。解析はすべて PC の中で行います。</li>
+                  <li>通信は、初回のモデル取得とアップデートの確認だけです。Microsoft Store 版は更新確認も行いません。</li>
+                  <li>タグ・お気に入り・グループ・設定は、ライブラリの <code>.taggedviewer</code> に保存されます。</li>
+                  <li>サムネイルは別のキャッシュ領域に作られ、元の画像は変更されません。</li>
+                </ul>
+              </div>
+            </div>
+
+            <p>
+              詳しい取り扱いは
+              <a
+                href="https://github.com/rshkkngtm08/taggedviewer/blob/main/docs/privacy-policy.md"
+                >プライバシーポリシー</a
+              >
+              にまとめています。
+            </p>
+          </section>
+
+          <footer class="footer">
+            <p>TaggedViewer 使い方マニュアル ・ v1.0.1 ・ 2026-12-08</p>
+            <p>
+              このページはアプリ v1.0.1 の画面をもとにしています。バージョンによっては、文言や配置が変わることがあります。画面写真はサンプル画像を使っています。
+            </p>
+            <p>
+              <a href="https://github.com/rshkkngtm08/taggedviewer">GitHub</a> ・
+              <a href="https://github.com/rshkkngtm08/taggedviewer/releases/latest">ダウンロード</a>
+              ・
+              <a href="https://github.com/rshkkngtm08/taggedviewer/blob/main/LICENSE">MIT License</a>
+            </p>
+          </footer>
+        </div>
+      </main>
+    </div>
+
+    <button class="fab" id="to-top" type="button" aria-label="ページの先頭へ戻る">
+      <span class="material-symbols-outlined" aria-hidden="true">arrow_upward</span>
+    </button>
+
+    <script src="./manual.js"></script>
+  </body>
+</html>

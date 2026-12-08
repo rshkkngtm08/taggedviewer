@@ -103,6 +103,7 @@ npm run dist:store
 
 ## 📚 ドキュメント
 
+- 使い方マニュアル (GitHub Pages): https://rshkkngtm08.github.io/taggedviewer/
 - 構成・DB・IPC: [docs/architecture.md](docs/architecture.md)
 - 起動高速化の仕様: [docs/performance.md](docs/performance.md)
 - 開発時の落とし穴: [docs/pitfalls.md](docs/pitfalls.md)
