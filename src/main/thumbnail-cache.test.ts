@@ -184,6 +184,27 @@ describe('createThumbnailCache', () => {
     expect(entries).toEqual([path.slice(path.lastIndexOf(sep) + 1)])
   })
 
+  it('品質設定が違えば別のキャッシュになり、互いに上書きしない', async () => {
+    const fast = createThumbnailCache({ root, quality: () => 'fast' })
+    const high = createThumbnailCache({ root, quality: () => 'high' })
+    await fast.write('E:/images/a.png', Buffer.from('fast'))
+    await high.write('E:/images/a.png', Buffer.from('high'))
+
+    await expect(fast.read('E:/images/a.png')).resolves.toEqual(Buffer.from('fast'))
+    await expect(high.read('E:/images/a.png')).resolves.toEqual(Buffer.from('high'))
+    expect(thumbnailCachePath(root, 'E:/images/a.png', undefined, 'high')).not.toBe(
+      thumbnailCachePath(root, 'E:/images/a.png', undefined, 'fast')
+    )
+  })
+
+  it('usage は合計サイズと上限を返す', async () => {
+    const cache = createThumbnailCache({ root, maxBytes: 10_000 })
+    await cacheFile(root, 'a', 1000)
+    await cacheFile(root, 'b', 500)
+
+    await expect(cache.usage()).resolves.toEqual({ totalBytes: 1500, maxBytes: 10_000 })
+  })
+
   it('書き込み時に mkdir する', async () => {
     const cache = createThumbnailCache({ root: join(root, 'nested', 'cache') })
     await cache.write('E:/images/a.png', Buffer.from('x'))

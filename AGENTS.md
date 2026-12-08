@@ -95,9 +95,9 @@ npm run dist        # build + electron-builder (Windows)
 
 ## 現在の状況と引き継ぎ
 
-最終更新: 2026-12-06
+最終更新: 2026-12-08
 
-- `package.json` のバージョンは 1.0.0 (Store 提出用)。公開済みの最新は 0.4.0
+- `package.json` のバージョンは 1.0.1 (Store 提出用、準備中で未公開)。公開済みの最新は 0.4.0
   (2026-12-03、タグ `v0.4.0`、PR #7 で `main` にマージ済み)。Antigravity から
   `F:\codes\freebuff\taggedviewer` へ移設済み。`origin` と配布先は `rshkkngtm08/taggedviewer`
   (GitHub Releases に `v0.4.0` を公開済み)
@@ -120,7 +120,7 @@ npm run dist        # build + electron-builder (Windows)
   `${env.X}` のマクロは効かない) と `npm run dist:store` で `.appx` を作る。Store が再署名する
   ので証明書は要らない。設定は `tests/packaging.test.ts` で固定している。MSIX 版では自動更新を
   使わない (`src/main/distribution.ts`、`process.windowsStore` で判定)。MSIX は Major が 0 に
-  できないため、バージョンは 1.0.0 にしてある (`tests/packaging.test.ts` で固定)
+  できないため、バージョンは 1.0.1 にしてある (`tests/packaging.test.ts` で固定)
 - 性能の計測基盤は `bench/`、実測値と分析は `docs/performance.md`。DB・スキャンは 10,000 枚で
   十分速く、タグ生成は DML の ConvNeXt v2 が最速 (401〜430 ms/枚、代替モデル・CPU スレッド調整に
   伸びしろなし)。**性能の持ち越しはない**ので、次の一手は `TODO.md`。Electron → ネイティブ化は
@@ -155,6 +155,11 @@ npm run dist        # build + electron-builder (Windows)
   週次に回す。実際の CI でモデルのダウンロード・CPU 推論・タグ取得まで通ることを確認済み
   (GPU が無い環境では `src/main/inference-session.ts` が CPU でセッションを作り直す)。
   機能と保守性の TODO は空。残りは `TODO.md` の配布 (F) と計測
+- 2026-12-07〜08 (1.0.1 として準備中): 新規・更新で登録した画像のサムネイルを登録直後に
+  先読みする (`warmImportedThumbnails`、同時 3 枚、キャッシュが上限の 80% なら見送り、
+  ライブラリ切替で打ち切り)。サムネイルのキャッシュキーに画質設定 (`fast` / `high`) を足した。
+  オンデマンド表示と先読みの生成中マップを 1 本にまとめ、同じ画像を二重に作らないようにした。
+  実ライブラリ 120 枚での A/B は `docs/performance.md`、計測は `bench/import-warm.spec.ts`
 - 見送り / 後回し: WD14 タグの日本語表示は見送り (辞書の同梱とメンテの手間に見合わない)。
   E (重複・類似画像) は後回し (現状求められていない)
 - E2E は 5 本 (画像読込・手動同期・お気に入り・起動引数 2) が約 10 秒で通る。実データは触らない。

@@ -7,6 +7,7 @@
 import { createHash } from 'crypto'
 import { join } from 'path'
 import { mkdir, readdir, readFile, rename, stat, unlink, utimes, writeFile } from 'fs/promises'
+import type { ThumbnailQuality } from './thumbnail-os'
 
 /** 元画像の同一性。差し替えを古いサムネイルで表示しないためにキーへ含める */
 export interface FileStamp {
@@ -44,9 +45,17 @@ export interface PruneResult {
  * 元画像のパスから、ハッシュ名のキャッシュ先 (JPEG) を決める。
  * stamp (サイズ + mtime) を渡すと、差し替え後の画像は別のキャッシュ先になる。
  */
-export function thumbnailCachePath(cacheRoot: string, filePath: string, stamp?: FileStamp): string {
-  const key = stamp ? `${filePath}|${stamp.size}|${Math.floor(stamp.mtimeMs)}` : filePath
-  const hash = createHash('md5').update(key).digest('hex')
+/** 画質設定を省略したときのキー。品質を変えたら別のキャッシュになる */
+export const DEFAULT_THUMBNAIL_CACHE_QUALITY: ThumbnailQuality = 'fast'
+
+export function thumbnailCachePath(
+  cacheRoot: string,
+  filePath: string,
+  stamp?: FileStamp,
+  quality: ThumbnailQuality = DEFAULT_THUMBNAIL_CACHE_QUALITY
+): string {
+  const base = stamp ? `${filePath}|${stamp.size}|${Math.floor(stamp.mtimeMs)}` : filePath
+  const hash = createHash('md5').update(`${base}|${quality}`).digest('hex')
   return join(cacheRoot, hash.slice(0, 2), `${hash}.jpg`)
 }
 
@@ -104,8 +113,15 @@ export interface ThumbnailCacheOptions {
   root: string
   maxBytes?: number
   pruneIntervalMs?: number
+  /** キャッシュキーに含める画質。設定の変更を次の要求から反映する */
+  quality?: () => ThumbnailQuality
   /** テスト用。時間の代わり */
   now?: () => number
+}
+
+export interface CacheUsage {
+  totalBytes: number
+  maxBytes: number
 }
 
 export interface ThumbnailCache {
@@ -118,6 +134,8 @@ export interface ThumbnailCache {
   read: (filePath: string, stamp?: FileStamp) => Promise<Buffer | null>
   /** 一時ファイルへ書いてから rename する (途中の JPEG を読ませない) */
   write: (filePath: string, buffer: Buffer, stamp?: FileStamp) => Promise<void>
+  /** 現在の合計サイズと上限。先読みを始めてよいかの判定に使う */
+  usage: () => Promise<CacheUsage>
   prune: () => Promise<PruneResult>
   /** 前回から間隔が空いていれば掃除する */
   maybePrune: () => Promise<PruneResult>
@@ -126,6 +144,7 @@ export interface ThumbnailCache {
 export function createThumbnailCache(options: ThumbnailCacheOptions): ThumbnailCache {
   const maxBytes = options.maxBytes ?? DEFAULT_CACHE_MAX_BYTES
   const pruneIntervalMs = options.pruneIntervalMs ?? DEFAULT_PRUNE_INTERVAL_MS
+  const quality = options.quality ?? (() => DEFAULT_THUMBNAIL_CACHE_QUALITY)
   const now = options.now ?? Date.now
 
   let lastPruneAt = Number.NEGATIVE_INFINITY
@@ -133,7 +152,7 @@ export function createThumbnailCache(options: ThumbnailCacheOptions): ThumbnailC
   let writeSeq = 0
 
   const pathFor = (filePath: string, stamp?: FileStamp) =>
-    thumbnailCachePath(options.root, filePath, stamp)
+    thumbnailCachePath(options.root, filePath, stamp, quality())
 
   const prune = (): Promise<PruneResult> => {
     if (pruning) return pruning
@@ -201,6 +220,10 @@ export function createThumbnailCache(options: ThumbnailCacheOptions): ThumbnailC
         await unlink(tmp).catch(() => {})
         throw err
       }
+    },
+    async usage() {
+      const entries = await collectCacheEntries(options.root)
+      return { totalBytes: entries.reduce((sum, entry) => sum + entry.size, 0), maxBytes }
     },
     prune,
     async maybePrune() {

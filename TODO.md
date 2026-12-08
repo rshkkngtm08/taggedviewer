@@ -14,7 +14,7 @@ a11y) も終えた。残りは配布と実ライブラリでの計測。着手�
 - [ ] **Microsoft Store 版**: Partner Center で名前を予約し、identity
       (`Package/Identity/Name` / `Package/Identity/Publisher` / `PublisherDisplayName`) を
       `appx` ターゲットへ入れて `npm run dist:store` で `.appx` を作るところまで済み
-      (バージョンは 1.0.0。MSIX は Major が 0 にできないため。`tests/packaging.test.ts` で固定)。
+      (バージョンは 1.0.1。MSIX は Major が 0 にできないため。`tests/packaging.test.ts` で固定)。
       プライバシーポリシーは `docs/privacy-policy.md` に書き、公開 URL は GitHub の blob
       (`https://github.com/rshkkngtm08/taggedviewer/blob/main/docs/privacy-policy.md`) を使う。
       紹介ページを作るときに GitHub Pages へ移す。残りはスクリーンショットを用意して
@@ -28,5 +28,6 @@ a11y) も終えた。残りは配布と実ライブラリでの計測。着手�
 
 `BENCH_LIBRARY=<パス>` を渡したときだけ走る。実測値と分析は `docs/performance.md`。
 
-- [ ] サムネイル先読みの効果。起動直後のスクロールと、一通り表示した後の再スクロールを別々に測る
+- [ ] 一通り表示した後に再スクロールしたときのサムネイル先読みの効果。初見のスクロール
+      (1 画面目と 2 画面目以降) は 2026-12-08 に計測済みで、`thumbs:prefetch` と重なり差は出なかった
 - [ ] プロンプト索引化の所要時間と DB 増分 (数千枚)

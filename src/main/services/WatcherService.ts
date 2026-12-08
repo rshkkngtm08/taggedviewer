@@ -4,6 +4,7 @@ import { promises as fs } from 'fs'
 import { extname } from 'path'
 import { insertImagesBulk, deleteImagesBulkByPaths } from '../db'
 import { IMAGE_EXTENSIONS } from '../scanner'
+import { warmImportedThumbnails } from '../thumbnail-pipeline'
 import { processQueue } from './QueueService'
 
 class WatcherService {
@@ -75,6 +76,7 @@ class WatcherService {
     if (added.length === 0 && removed.length === 0) return
 
     let needsTagging = false
+    const changedPaths: string[] = []
     try {
       if (removed.length > 0) {
         console.log(`[Watcher] Processing ${removed.length} removed files`)
@@ -94,6 +96,9 @@ class WatcherService {
         const results = await insertImagesBulk.run(added, mtimes)
         // 新規だけでなく、mtime が変わって付け直しになった画像もキューへ流す
         needsTagging = results.some((result) => result.inserted || result.updated)
+        for (const result of results) {
+          if (result.inserted || result.updated) changedPaths.push(result.filepath)
+        }
       }
 
       if (this.mainWindow && !this.mainWindow.isDestroyed()) {
@@ -102,6 +107,13 @@ class WatcherService {
         if (needsTagging) {
           processQueue(this.mainWindow)
         }
+      }
+
+      // 追加・差し替えのサムネイルを裏で先読みする (失敗しても取り込みは成功)
+      if (changedPaths.length > 0) {
+        void warmImportedThumbnails(changedPaths).catch((err) => {
+          console.error('[Watcher] Thumbnail warm failed:', err)
+        })
       }
     } catch (e) {
       console.error('[Watcher] Error applying changes:', e)
