@@ -9,19 +9,10 @@ a11y) も終えた。残りは配布と実ライブラリでの計測。着手�
 
 ## 配布 (F)
 
-- [ ] **GitHub Pages の有効化**: 使い方マニュアル (`docs/index.html`) を公開する。
-      Settings → Pages → Deploy from a branch → `main` / `/docs` を選ぶ
 - [ ] **コード署名**: 未署名だと SmartScreen の警告が出る。証明書の用意
 - [ ] **ポータブル版**: `userData` を exe の隣に置けるようにする
-- [ ] **Microsoft Store 版**: Partner Center で名前を予約し、identity
-      (`Package/Identity/Name` / `Package/Identity/Publisher` / `PublisherDisplayName`) を
-      `appx` ターゲットへ入れて `npm run dist:store` で `.appx` を作るところまで済み
-      (バージョンは 1.0.1。MSIX は Major が 0 にできないため。`tests/packaging.test.ts` で固定)。
-      プライバシーポリシーは `docs/privacy-policy.md` に書き、公開 URL は GitHub の blob
-      (`https://github.com/rshkkngtm08/taggedviewer/blob/main/docs/privacy-policy.md`) を使う。
-      紹介ページを作るときに GitHub Pages へ移す。残りはスクリーンショットを用意して
-      Partner Center に提出する。ストア版で自動更新を使わない分岐は入れた
-      (`src/main/distribution.ts`)
+- [ ] **Microsoft Store 版**: 1.0.1.0 を提出済み (2026-12-10)。`runFullTrust` の承認待ち。
+      経緯と申請理由は `docs/store.md`。承認後にストア上での起動・タグ付けを確認する
 - [ ] **自動アップデートの実機確認**: 検知 → `app:downloadUpdate` → `app:installUpdate`
       (`quitAndInstall`) を Windows のインストーラで確認する。v0.4.0 のインストールと起動は
       確認済み。更新通知の検知・適用は未確認 (新しい版を公開して確かめる)

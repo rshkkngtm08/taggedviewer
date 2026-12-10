@@ -97,8 +97,10 @@ npm run dist        # build + electron-builder (Windows)
 
 最終更新: 2026-12-10
 
-- `package.json` のバージョンは 1.0.1 (Store 提出用、準備中で未公開)。公開済みの最新は 0.4.0
-  (2026-12-03、タグ `v0.4.0`、PR #7 で `main` にマージ済み)。Antigravity から
+- `package.json` のバージョンは 1.0.1。2026-12-10 に GitHub Releases へ `v1.0.1` を公開した
+  (インストーラ 126 MB。同日、Store には 1.0.1.0 を申請し `runFullTrust` の承認待ち)。
+  それ以前の配布物は 0.4.0 (2026-12-03、タグ `v0.4.0`、PR #7 で `main` にマージ済み)。
+  Antigravity から
   `F:\codes\freebuff\taggedviewer` へ移設済み。`origin` と配布先は `rshkkngtm08/taggedviewer`
   (GitHub Releases に `v0.4.0` を公開済み)
 - 動くもの: ライブラリ選択・切替、スキャン (Dirent + 並行 stat)、WD14 タグ付け (UtilityProcess)、
@@ -116,7 +118,8 @@ npm run dist        # build + electron-builder (Windows)
   `thumbnailQuality` = `fast` / `high`、既定 `fast`)。タグ付け進捗に残り時間の目安を表示する
 - 残り: `TODO.md` 参照。v0.4.0 のインストールと起動は実機で確認済み。更新通知の検知・適用は
   未確認。本番ビルドでは main / worker の詳細ログを止める (`TAGGEDVIEWER_DEBUG=1` で有効)
-- Microsoft Store 版は `electron-builder.yml` の `appx` (Partner Center の identity を直書き。
+- Microsoft Store 版の提出情報と `runFullTrust` の申請理由は `docs/store.md`。
+  `electron-builder.yml` の `appx` (Partner Center の identity を直書き。
   `${env.X}` のマクロは効かない) と `npm run dist:store` で `.appx` を作る。Store が再署名する
   ので証明書は要らない。設定は `tests/packaging.test.ts` で固定している。MSIX 版では自動更新を
   使わない (`src/main/distribution.ts`、`process.windowsStore` で判定)。MSIX は Major が 0 に

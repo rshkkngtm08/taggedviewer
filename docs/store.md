@@ -1,0 +1,67 @@
+# Microsoft Store への提出
+
+## 現在の状態
+
+- 2026-12-10 時点で Store に公開済みなのは **1.0.0.0** のみ
+- **1.0.1.0** を申請中。中身は効率化 (サムネイル先読み・生成の一本化) と配布サイズ削減
+  (`.appx` 639 → 180 MB)。手順と経緯は `CHANGELOG.md` の 2026-12-08 / 2026-12-10 の節
+
+## パッケージの作り方
+
+```bash
+npm run dist:store   # build + electron-builder --win appx --publish never
+```
+
+- 出力は `dist/TaggedViewer <version>.appx`。Store が再署名するので未署名のままでよい
+- identity は `electron-builder.yml` の `appx` に直書きする (Partner Center の値をそのまま)。
+  設定は `tests/packaging.test.ts` で固定している
+- バージョンは `package.json` に従い `1.0.1.0` になる。MSIX は Major を 0 にできないため
+  1 系のまま上げる
+
+## runFullTrust の申請理由
+
+`.appx` には `rescap:Capability Name="runFullTrust"` が入る (electron-builder が付ける)。
+これは「制限付き機能」で、Partner Center の「Restricted capabilities」で理由の入力が要る。
+審査には数日かかることがあり、入力欄は **600 文字まで**。
+
+### 提出した文 (600 文字制限)
+
+> Users pick folders on their disks or network shares. The app reads the images, builds
+> thumbnails, and keeps its library in its own app data folder. A packaged app can only open
+> files inside its package, so full trust is needed to read the folders the user picks,
+> including removable drives. The local AI tagger loads native DLLs in worker processes,
+> which cannot run in the app container. The app needs no administrator rights and installs
+> no services or drivers.
+
+言いたいことは 3 つ。ユーザーが選んだフォルダのファイルを読む必要がある (パッケージの
+コンテナ外)。AI のネイティブ DLL はコンテナ内で動かない。管理者権限・サービス・ドライバは
+使わない。「Electron だから」とは書かない (機能で説明するほうが通る)。
+
+### 追加質問が来たときのために残す全文
+
+> TaggedViewer is a desktop image viewer and tagger for large local image collections. The app
+> lets users pick any folder on their own disks, removable drives or network shares. It then
+> reads the image files in that folder, creates thumbnails, and keeps a searchable library in
+> its own app data folder.
+>
+> A packaged Windows app runs inside a container and can only open files inside its own
+> package. TaggedViewer must read image files from folders that the user selects anywhere on
+> the file system, including very large folders and removable drives. The app also watches
+> those folders for changes. Each scan can read thousands of files.
+>
+> The app runs its tagger model locally. The inference runs in separate worker processes that
+> load native DLLs (onnxruntime with DirectML) for CPU/GPU use. These native libraries and the
+> process model cannot run inside the app container.
+>
+> The capability is used only for these local features. The app does not need administrator
+> rights, does not install services or drivers, does not change system settings, and does not
+> send the user's images anywhere. Image files are read only. The app writes only in its own
+> app data folder. On first use it downloads the tagger model (about 370 MB) from Hugging Face
+> over HTTPS with normal user-level network access.
+
+## 提出時の注意
+
+- 既存の提出の版番号を上げて `.appx` を差し替える。新しい capability を足したときにだけ
+  再承認が要る (今回は 1.0.0.0 で承認済みの内容から変えていない)
+- プライバシーポリシーは `docs/privacy-policy.md`。公開 URL は GitHub の blob を使っている
+- ストア版は自動更新を使わない (`src/main/distribution.ts` の `process.windowsStore` 判定)
