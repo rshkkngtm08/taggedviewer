@@ -95,7 +95,7 @@ npm run dist        # build + electron-builder (Windows)
 
 ## 現在の状況と引き継ぎ
 
-最終更新: 2026-12-08
+最終更新: 2026-12-10
 
 - `package.json` のバージョンは 1.0.1 (Store 提出用、準備中で未公開)。公開済みの最新は 0.4.0
   (2026-12-03、タグ `v0.4.0`、PR #7 で `main` にマージ済み)。Antigravity から
@@ -163,7 +163,8 @@ npm run dist        # build + electron-builder (Windows)
 - 2026-12-09: 配布サイズを削減した (NSIS 189 → 126 MB、展開後 1,048 → 397 MB、asar 399 →
   4.6 MB)。テスト用モデルキャッシュと Windows x64 以外のネイティブバイナリを除外し、locales を
   ja/en に、レンダラー依存を `devDependencies` へ。モデルの fp16 / int8 化は見送り
-  (実ファイルだけ半減で CPU は +11%、メモリ不変。`docs/performance.md`)。Tauri / .NET は `TODO.md`
+  (実ファイルだけ半減で CPU は +11%、メモリ不変。`docs/performance.md`)。Tauri / .NET は `TODO.md`。
+  パッケージ済みの NSIS 版 1.0.1 は実機にインストールし、起動とタグ付けまで確認済み (2026-12-10)
 - 見送り / 後回し: WD14 タグの日本語表示は見送り (辞書の同梱とメンテの手間に見合わない)。
   E (重複・類似画像) は後回し (現状求められていない)
 - E2E は 5 本 (画像読込・手動同期・お気に入り・起動引数 2) が約 10 秒で通る。実データは触らない。
