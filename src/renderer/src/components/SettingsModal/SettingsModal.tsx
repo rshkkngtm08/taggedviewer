@@ -10,6 +10,7 @@ import {
   FolderSync,
   Github,
   Image as ImageIcon,
+  BookOpen,
   Upload,
 } from 'lucide-react'
 import { Settings, TagExportResult, TagImportResultIpc, UpdateInfo } from '../../types'
@@ -52,6 +53,7 @@ interface SettingsModalProps {
 
 const RELEASES_URL = 'https://github.com/rshkkngtm08/taggedviewer/releases'
 const REPOSITORY_URL = 'https://github.com/rshkkngtm08/taggedviewer'
+const MANUAL_URL = 'https://rshkkngtm08.github.io/taggedviewer/'
 
 export const SettingsModal = ({
   show,
@@ -357,6 +359,22 @@ export const SettingsModal = ({
             <div className="flex items-center justify-between">
               <label className="text-sm font-semibold text-gray-300">{t('settings.appInfo')}</label>
               {version && <span className="text-[10px] text-gray-500 font-mono">v{version}</span>}
+            </div>
+
+            <div className="bg-gray-950/50 rounded-xl border border-gray-800 overflow-hidden">
+              <div className="p-4 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm text-gray-300 font-medium">{t('settings.manual')}</p>
+                  <p className="text-[10px] text-gray-500 mt-0.5">{t('settings.manualDesc')}</p>
+                </div>
+                <button
+                  onClick={() => window.api.openExternal(MANUAL_URL)}
+                  className="flex items-center gap-2 px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-bold rounded-lg border border-gray-700 transition-all active:scale-95 whitespace-nowrap"
+                >
+                  <BookOpen size={14} />
+                  {t('settings.openManual')}
+                </button>
+              </div>
             </div>
 
             <div className="bg-gray-950/50 rounded-xl border border-gray-800 overflow-hidden">

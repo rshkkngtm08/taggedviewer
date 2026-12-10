@@ -92,6 +92,16 @@ describe('SettingsModal', () => {
     expect(container.firstChild).toBeNull()
   })
 
+  it('opens the user guide from the app information section', () => {
+    const openExternal = vi.mocked(window.api.openExternal)
+    openExternal.mockClear()
+    render(<SettingsModal {...defaultProps} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'settings.openManual' }))
+
+    expect(openExternal).toHaveBeenCalledWith('https://rshkkngtm08.github.io/taggedviewer/')
+  })
+
   it('エクスポートの結果を表示する', async () => {
     const onExportTags = vi.fn().mockResolvedValue({
       success: true,
