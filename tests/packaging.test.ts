@@ -17,6 +17,7 @@ type BuilderConfig = {
   appx?: AppxConfig
   files?: string[]
   electronLanguages?: string[]
+  publish?: { provider?: string; releaseType?: string }
 }
 
 type PackageJson = {
@@ -44,6 +45,11 @@ describe('Microsoft Store 版のパッケージ設定', () => {
     const config = readConfig()
     expect(config.appx?.displayName).toBe(config.productName)
     expect(config.appx?.languages).toEqual(['en-US', 'ja-JP'])
+  })
+
+  it('公開済みリリースへアップロードする (draft のままだと既存リリースに上げられない)', () => {
+    expect(readConfig().publish?.provider).toBe('github')
+    expect(readConfig().publish?.releaseType).toBe('release')
   })
 
   it('通常の dist は NSIS のまま。appx は dist:store で作る', () => {

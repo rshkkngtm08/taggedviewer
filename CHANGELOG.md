@@ -9,6 +9,10 @@
   `.appx` は 639 → 180 MB
 - Microsoft Store には 1.0.1.0 を申請した。`runFullTrust` (制限付き機能) の申請理由と
   パッケージの作り方は `docs/store.md` に残した
+- リリース workflow で `v1.0.1` の資産が更新されなかった。electron-builder の既定が draft
+  のため、既にある公開済みリリースには「existing type not compatible」でアップロードが
+  全部スキップされていた。`publish.releaseType: release` を設定し、`tests/packaging.test.ts`
+  で固定した。インストーラ 188 → 126 MB の資産差し替えはこの設定のあとにやり直した
 
 ## 2026-12-08
 
