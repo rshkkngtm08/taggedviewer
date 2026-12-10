@@ -6,8 +6,26 @@ directories:
 
 files:
   - out/**/*
+  # テスト・ベンチ用のモデルキャッシュ (約 370 MB) は同梱しない。
+  # モデルは初回のタグ付け時に userData/models へダウンロードする
+  - '!out/test-user-data/**'
   - node_modules/**/*
+  # Windows x64 以外のネイティブバイナリは同梱しない (約 190 MB)
+  - '!node_modules/onnxruntime-node/bin/napi-v6/darwin/**'
+  - '!node_modules/onnxruntime-node/bin/napi-v6/linux/**'
+  - '!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**'
+  - '!node_modules/better-sqlite3/prebuilds/darwin-*'
+  - '!node_modules/better-sqlite3/prebuilds/linux*'
+  - '!node_modules/better-sqlite3/prebuilds/win32-arm64*'
+  # ビルド用の SQLite ソースとヘッダは実行に要らない
+  - '!node_modules/better-sqlite3/deps/**'
+  - '!node_modules/better-sqlite3/src/**'
   - package.json
+
+# Electron の locales (.pak 48 MB)。UI は ja/en だけなので 2 個に絞る
+electronLanguages:
+  - ja
+  - en
 
 publish:
   provider: github

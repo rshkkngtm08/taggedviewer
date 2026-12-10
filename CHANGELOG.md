@@ -23,6 +23,26 @@
   キャッシュキーへの画質設定の追加。DB スキーマ・IPC チャンネルは変えていないので、
   既存のライブラリはそのまま使える。MSIX の Major が 0 にできない制約は 1 系なので満たす
 
+### 計測
+
+- WD14 モデル (ConvNeXt v2, 370 MB) の量子化を試した。fp16 は 185 MB でタグ・スコアが
+  完全一致 (CPU の推論は +11%、実行時メモリは不変)、int8 は動的が 7 倍遅く、静的は
+  タグ集合が Jaccard 0.50〜0.67 まで崩れた。fp16 でも削減できるのは実ファイルだけで、
+  CPU の速度を払う形になるため**見送り**。結果と手順は `docs/performance.md`
+
+### 配布
+
+- 配布パッケージから、テスト・ベンチ専用の WD14 モデルキャッシュ (`out/test-user-data`、
+  372 MB) と Windows x64 以外のネイティブバイナリ (onnxruntime の darwin / linux /
+  win32-arm64、約 190 MB、better-sqlite3 の他 OS の prebuilds とビルド用ソース) を外した。
+  Electron の locales は `electronLanguages: [ja, en]` で 3 個 (en-US / en-GB / ja) に絞り、
+  レンダラー専用の依存 (react 系・i18next・lucide-react) は Vite がバンドル済みなので
+  `devDependencies` へ移した。NSIS 版が 189 MB → 126 MB、展開後が 1,048 MB → 397 MB、
+  `app.asar` が 399 MB → 4.6 MB。モデルの初回ダウンロード・タグ付け・DB の動作は変えていない
+  (DirectML を含む win32-x64 の onnxruntime はそのまま同梱している)
+- `tests/packaging.test.ts` に、モデルキャッシュ・他プラットフォームのバイナリ・locales・
+  レンダラー依存の配置を固定するテストを足した
+
 ## 2026-12-07
 
 ### 改善
