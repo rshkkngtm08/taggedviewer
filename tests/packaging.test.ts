@@ -15,6 +15,15 @@ type BuilderConfig = {
   productName?: string
   win?: { target?: string[] }
   appx?: AppxConfig
+  files?: string[]
+  electronLanguages?: string[]
+}
+
+type PackageJson = {
+  version: string
+  scripts: Record<string, string>
+  dependencies?: Record<string, string>
+  devDependencies?: Record<string, string>
 }
 
 const root = new URL('../', import.meta.url)
@@ -43,6 +52,48 @@ describe('Microsoft Store 版のパッケージ設定', () => {
     expect(pkg.scripts['dist:store']).toBe(
       'npm run build && electron-builder --win appx --publish never'
     )
+  })
+})
+
+describe('配布サイズ', () => {
+  it('テスト用のモデルキャッシュを同梱しない (モデルは初回に userData へダウンロードする)', () => {
+    expect(readConfig().files).toContain('!out/test-user-data/**')
+  })
+
+  it('Windows x64 以外のネイティブバイナリを同梱しない', () => {
+    const files = readConfig().files ?? []
+    for (const pattern of [
+      '!node_modules/onnxruntime-node/bin/napi-v6/darwin/**',
+      '!node_modules/onnxruntime-node/bin/napi-v6/linux/**',
+      '!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**',
+      '!node_modules/better-sqlite3/prebuilds/darwin-*',
+      '!node_modules/better-sqlite3/prebuilds/linux*',
+      '!node_modules/better-sqlite3/prebuilds/win32-arm64*',
+      '!node_modules/better-sqlite3/deps/**',
+    ]) {
+      expect(files).toContain(pattern)
+    }
+  })
+
+  it('Electron の locales は ja と en だけを残す', () => {
+    expect(readConfig().electronLanguages).toEqual(['ja', 'en'])
+  })
+
+  it('レンダラー専用の依存は devDependencies に置く (バンドル済みなので同梱しない)', () => {
+    const pkg = JSON.parse(readText('package.json')) as PackageJson
+    const rendererOnly = [
+      'i18next',
+      'i18next-browser-languagedetector',
+      'lucide-react',
+      'react',
+      'react-dom',
+      'react-i18next',
+      'react-virtuoso',
+    ]
+    for (const name of rendererOnly) {
+      expect(pkg.devDependencies?.[name]).toBeTruthy()
+      expect(pkg.dependencies?.[name]).toBeUndefined()
+    }
   })
 })
 

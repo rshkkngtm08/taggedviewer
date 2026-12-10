@@ -160,6 +160,10 @@ npm run dist        # build + electron-builder (Windows)
   ライブラリ切替で打ち切り)。サムネイルのキャッシュキーに画質設定 (`fast` / `high`) を足した。
   オンデマンド表示と先読みの生成中マップを 1 本にまとめ、同じ画像を二重に作らないようにした。
   実ライブラリ 120 枚での A/B は `docs/performance.md`、計測は `bench/import-warm.spec.ts`
+- 2026-12-09: 配布サイズを削減した (NSIS 189 → 126 MB、展開後 1,048 → 397 MB、asar 399 →
+  4.6 MB)。テスト用モデルキャッシュと Windows x64 以外のネイティブバイナリを除外し、locales を
+  ja/en に、レンダラー依存を `devDependencies` へ。モデルの fp16 / int8 化は見送り
+  (実ファイルだけ半減で CPU は +11%、メモリ不変。`docs/performance.md`)。Tauri / .NET は `TODO.md`
 - 見送り / 後回し: WD14 タグの日本語表示は見送り (辞書の同梱とメンテの手間に見合わない)。
   E (重複・類似画像) は後回し (現状求められていない)
 - E2E は 5 本 (画像読込・手動同期・お気に入り・起動引数 2) が約 10 秒で通る。実データは触らない。
