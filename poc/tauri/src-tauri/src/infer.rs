@@ -72,29 +72,46 @@ pub struct ModelPaths {
     pub tags: PathBuf,
 }
 
-pub fn resolve_model_paths(state: &AppState) -> Option<ModelPaths> {
-    const FP32_NAMES: [&str; 2] = ["wd-v1-4-convnext-tagger-v2.onnx", "model.onnx"];
-    const FP16_NAMES: [&str; 4] = [
-        "wd-v1-4-convnext-tagger-v2.fp16.onnx",
-        "wd-v1-4-convnext-tagger-v2-fp16.onnx",
-        "model.fp16.onnx",
-        "model-fp16.onnx",
-    ];
-    for dir in candidate_dirs(state) {
-        let find = |names: &[&str]| names.iter().map(|name| dir.join(name)).find(|p| p.is_file());
-        let fp32 = find(&FP32_NAMES);
-        let fp16 = find(&FP16_NAMES);
-        let tags = ["selected_tags.csv", "tags.csv"]
-            .iter()
-            .map(|name| dir.join(name))
-            .find(|p| p.is_file());
-        if let Some(tags) = tags {
-            if fp32.is_some() || fp16.is_some() {
-                return Some(ModelPaths { fp32, fp16, tags });
-            }
-        }
+const FP32_NAMES: [&str; 2] = ["wd-v1-4-convnext-tagger-v2.onnx", "model.onnx"];
+const FP16_NAMES: [&str; 4] = [
+    "wd-v1-4-convnext-tagger-v2.fp16.onnx",
+    "wd-v1-4-convnext-tagger-v2-fp16.onnx",
+    "model.fp16.onnx",
+    "model-fp16.onnx",
+];
+const TAGS_NAMES: [&str; 2] = ["selected_tags.csv", "tags.csv"];
+
+fn resolve_in_dir(dir: &Path) -> Option<ModelPaths> {
+    let find = |names: &[&str]| names.iter().map(|name| dir.join(name)).find(|p| p.is_file());
+    let fp32 = find(&FP32_NAMES);
+    let fp16 = find(&FP16_NAMES);
+    let tags = find(&TAGS_NAMES)?;
+    if fp32.is_some() || fp16.is_some() {
+        Some(ModelPaths { fp32, fp16, tags })
+    } else {
+        None
     }
-    None
+}
+
+pub fn resolve_model_paths(state: &AppState) -> Option<ModelPaths> {
+    candidate_dirs(state).iter().find_map(|dir| resolve_in_dir(dir))
+}
+
+/** DirectML では fp16 を優先し、無ければ fp32。CPU では fp32 を優先し、無ければ fp16 */
+fn directml_model(paths: &ModelPaths) -> Option<(&Path, &'static str)> {
+    paths
+        .fp16
+        .as_deref()
+        .map(|path| (path, "fp16"))
+        .or_else(|| paths.fp32.as_deref().map(|path| (path, "fp32")))
+}
+
+fn cpu_model(paths: &ModelPaths) -> Option<(&Path, &'static str)> {
+    paths
+        .fp32
+        .as_deref()
+        .map(|path| (path, "fp32"))
+        .or_else(|| paths.fp16.as_deref().map(|path| (path, "fp16")))
 }
 
 fn load_tag_names(path: &Path) -> Result<Vec<String>, String> {
@@ -133,10 +150,8 @@ fn build_session(
 ) -> Result<(Session, &'static str, &'static str), String> {
     let entries = env_config_entries()?;
     let force_cpu = std::env::var("TAGGEDVIEWER_POC_PROVIDER").map(|v| v == "cpu").unwrap_or(false);
-    let directml_model = paths.fp16.as_ref().or(paths.fp32.as_ref());
-    let directml = match (force_cpu, directml_model) {
-        (false, Some(model)) => {
-            let label = if paths.fp16.is_some() { "fp16" } else { "fp32" };
+    let directml = match (force_cpu, directml_model(paths)) {
+        (false, Some((model, label))) => {
             (|| -> Result<Session, String> {
                 let mut builder = Session::builder(env).map_err(|e| format!("session builder: {e}"))?;
                 for (key, value) in &entries {
@@ -166,8 +181,7 @@ fn build_session(
         Ok((session, label)) => Ok((session, "directml", label)),
         Err(err) => {
             crate::dlog!("[Infer] DirectML session failed ({err}); retrying with CPU");
-            let model = paths.fp32.as_ref().or(paths.fp16.as_ref()).ok_or("no model file".to_string())?;
-            let label = if paths.fp32.is_some() { "fp32" } else { "fp16" };
+            let (model, label) = cpu_model(paths).ok_or("no model file".to_string())?;
             let mut builder = Session::builder(env).map_err(|e| format!("create session builder: {e}"))?;
             for (key, value) in &entries {
                 builder = builder
@@ -403,5 +417,44 @@ mod tests {
         assert!(!dest.exists());
         assert!(!PathBuf::from(format!("{}.part", dest.display())).exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn model_selection_prefers_fp16_on_directml_and_fp32_on_cpu() {
+        let paths = ModelPaths {
+            fp32: Some(PathBuf::from("m32.onnx")),
+            fp16: Some(PathBuf::from("m16.onnx")),
+            tags: PathBuf::from("tags.csv"),
+        };
+        assert_eq!(directml_model(&paths), Some((Path::new("m16.onnx"), "fp16")));
+        assert_eq!(cpu_model(&paths), Some((Path::new("m32.onnx"), "fp32")));
+
+        let only_fp16 = ModelPaths { fp32: None, ..paths };
+        assert_eq!(directml_model(&only_fp16), Some((Path::new("m16.onnx"), "fp16")));
+        assert_eq!(cpu_model(&only_fp16), Some((Path::new("m16.onnx"), "fp16")));
+        let none = ModelPaths { fp32: None, fp16: None, tags: PathBuf::from("tags.csv") };
+        assert_eq!(directml_model(&none), None);
+        assert_eq!(cpu_model(&none), None);
+    }
+
+    #[test]
+    fn resolve_in_dir_finds_fp16_and_fp32_with_tags() {
+        let root = std::env::temp_dir().join(format!("taggedviewer-models-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        // モデルだけ無い置き場は無視される
+        assert!(resolve_in_dir(&root).is_none());
+        std::fs::write(root.join("model.onnx"), b"m").unwrap();
+        assert!(resolve_in_dir(&root).is_none());
+        std::fs::write(root.join("selected_tags.csv"), b"tag_id,name\n0,a\n").unwrap();
+        let found = resolve_in_dir(&root).unwrap();
+        assert_eq!(found.fp32, Some(root.join("model.onnx")));
+        assert_eq!(found.fp16, None);
+        // fp16 があれば両方返し、使用側が選ぶ
+        std::fs::write(root.join("model.fp16.onnx"), b"m").unwrap();
+        let found = resolve_in_dir(&root).unwrap();
+        assert_eq!(found.fp16, Some(root.join("model.fp16.onnx")));
+        assert!(found.fp32.is_some());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
