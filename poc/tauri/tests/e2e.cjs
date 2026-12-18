@@ -52,9 +52,7 @@ function chunk(type, data) {
   return Buffer.concat([len, kind, data, crc])
 }
 
-function makePng(extraChunks) {
-  const w = 32
-  const h = 32
+function makePng(extraChunks, w = 32, h = 32) {
   const ihdr = Buffer.alloc(13)
   ihdr.writeUInt32BE(w, 0)
   ihdr.writeUInt32BE(h, 4)
@@ -122,7 +120,7 @@ const FIXTURES = {
       JSON.stringify({ prompt: '1girl, silver hair, moon', uc: 'bad anatomy', seed: 444, model: 'NovelAI' })
     ),
   ]),
-  'p05-plain.png': makePng([]),
+  'p05-plain.png': makePng([], 64, 32),
   'p06-other.jpg': TINY_JPG,
 }
 
@@ -190,6 +188,7 @@ async function main() {
     env: {
       ...process.env,
       TAGGEDVIEWER_POC_MODELS: models,
+      TAGGEDVIEWER_OFFLINE: '1',
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS ?? ''} --remote-debugging-port=9223`.trim(),
       // 実ユーザーのデータを読まないよう、userData (APPDATA) を一時フォルダに隔離する
       APPDATA: E2E_USER_DATA,
@@ -268,6 +267,73 @@ async function main() {
 
     const idByFile = {}
     for (const img of await images()) idByFile[basename(img.filepath)] = img.id
+
+    // --- アプリの素性・メタデータ・コピー・サムネイル ---
+    check('app:getVersion が 2.0.0 を返す', (await invoke('app:getVersion')) === '2.0.0', await invoke('app:getVersion'))
+    const meta = await invoke('image:getMetadata', (await find('p01-a1111.png')).filepath)
+    check(
+      'image:getMetadata が寸法・形式・テキストを返す',
+      !!meta && meta.width === 32 && meta.height === 32 && meta.format === 'png' &&
+        meta.text && meta.text.parameters.includes('cherry blossoms'),
+      meta
+    )
+    check('image:getMetadata は未登録パスに null を返す', (await invoke('image:getMetadata', path.join(work, 'nope.png'))) === null)
+    const copiedDir = path.join(work, 'copied')
+    const copyResult = await invoke('images:fileOperation', {
+      imageIds: [idByFile['p01-a1111.png']],
+      targetDir: copiedDir,
+      mode: 'copy',
+    })
+    check(
+      'images:fileOperation (copy) がファイルをコピーする',
+      copyResult.copied === 1 && copyResult.failed === 0 && fs.existsSync(path.join(copiedDir, 'p01-a1111.png')),
+      copyResult
+    )
+
+    const thumbSize = async (file) =>
+      page.evaluate((filepath) => {
+        const normalized = filepath
+          .replace(/\\/g, '/')
+          .split('/')
+          .map((segment) => encodeURIComponent(segment).replace(/%3A/gi, ':'))
+          .join('/')
+        const url = `http://media.localhost${normalized.startsWith('/') ? '' : '/'}${normalized}?size=thumb`
+        return new Promise((resolve, reject) => {
+          const img = new Image()
+          img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight })
+          img.onerror = () => reject(new Error('thumb load failed'))
+          img.src = url
+        })
+      }, file.filepath)
+    const p05 = await find('p05-plain.png')
+    const fastThumb = await thumbSize(p05)
+    check(
+      'サムネイル (fast) は縦横比を保つ (64x32 → 2:1)',
+      Math.abs(fastThumb.width / fastThumb.height - 2) < 0.05 && fastThumb.width > fastThumb.height,
+      fastThumb
+    )
+    await invoke('settings:set', { thumbnailQuality: 'high' })
+    // 同じ URL の画像は文書内のメモリキャッシュから来るので、再読み込みして取り直す
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    for (let i = 0; i < 40; i++) {
+      const ready = await page.evaluate(() => !!(window.electron && window.electron.ipcRenderer)).catch(() => false)
+      if (ready) break
+      await sleep(100)
+    }
+    // 再読み込みで消えた監視用のカウンタを付け直す
+    await page.evaluate(() => {
+      window.__scanComplete = 0
+      window.electron.ipcRenderer.on('scan:complete', () => {
+        window.__scanComplete += 1
+      })
+    })
+    const highThumb = await thumbSize(p05)
+    check(
+      'サムネイル (high) は中央で正方形に切り抜く (256x256)',
+      highThumb.width === 256 && highThumb.height === 256,
+      highThumb
+    )
+    await invoke('settings:set', { thumbnailQuality: 'fast' })
     for (const [file, expected] of Object.entries(EXPECTED_FIELDS)) {
       const row = await invoke('prompt:getForImage', idByFile[file])
       const got = row && {

@@ -11,7 +11,9 @@ macro_rules! dlog {
 }
 
 mod db;
+mod files;
 mod infer;
+mod metadata;
 mod ipc;
 mod media;
 mod prompt;
@@ -50,6 +52,14 @@ fn main() {
                 dlog!("[Migrate] copied Electron userData into {}", user_data.display());
             }
             app.manage(AppState::new(handle.clone(), user_data));
+            // 起動時にキャッシュの上限を超えた分を片付ける
+            {
+                let handle = handle.clone();
+                std::thread::spawn(move || {
+                    let state = handle.state::<AppState>();
+                    thumb::maybe_prune(&state);
+                });
+            }
 
             // 起動時に開くライブラリ: --library <path> → 環境変数 → 前回開いたもの
             let args: Vec<String> = std::env::args().collect();

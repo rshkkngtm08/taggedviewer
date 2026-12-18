@@ -41,16 +41,20 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 
 ### 3. 機能パリティ
 
-- [ ] モデルのダウンロード (初回のみ。`.part` → サイズ確認 → rename、DirectML 用 fp16 か
-      fp32 の配布先を決める。失敗時の再試行と進捗表示)
-- [ ] タグ付けの並列化 (`threadCount` を効かせる)
-- [ ] サムネイルの `thumbnailQuality = high` (画像クレートの高速化または別経路) と
-      キャッシュ上限 512MB の LRU 削除
-- [ ] `image:getMetadata` (寸法・形式・ファイルサイズ・PNG プロンプト)
-- [ ] タグのエクスポート / インポート (`db:exportTags` / `db:importTags`)
-- [ ] 画像のコピー / 移動 (`images:fileOperation`、`files:progress`、中止)
-- [ ] Explorer へのドラッグ (`ondragstart`)
-- [ ] 外部リンクを開く (`shell:openExternal`。http/https だけ許可)
+- [x] モデルのダウンロード (初回のみ。`models/` へ `.part` → サイズ確認 → rename。
+      fp32 と `selected_tags.csv` を Hugging Face から取得、`TAGGEDVIEWER_OFFLINE=1` で無効化。
+      URL は `TAGGEDVIEWER_MODEL_URL` / `TAGGEDVIEWER_TAGS_URL` で差し替え可)
+- [ ] DirectML 用 fp16 モデルの配布先を決めてダウンロード先に組み込む
+- [x] タグ付けの並列化 (`threadCount` 本のスレッド。処理中の画像は二重に拾わない。
+      失敗した画像は未処理のまま残し、次の `scan:resume` で再試行)
+- [x] サムネイルの `thumbnailQuality = high` (画像クレートのデコード + 中央切り抜き) と
+      キャッシュ上限 512MB の LRU 削除 (5 分間隔。読み出しで mtime を更新)
+- [x] `image:getMetadata` (寸法・形式・ファイルサイズ・PNG テキスト)
+- [x] タグのエクスポート / インポート (`db:exportTags` / `db:importTags`、Electron 版と同じ JSON)
+- [x] 画像のコピー / 移動 (`images:fileOperation`、`files:progress`、中止。4 並列、
+      上書きせず連番、移動は DB からも外す)
+- [ ] Explorer へのドラッグ (`ondragstart`。Windows の OLE ドラッグが必要)
+- [x] 外部リンクを開く (`shell:openExternal`。http/https だけ許可、`window.api.openExternal` も接続)
 - [ ] 自動更新 (Tauri updater、署名鍵、GitHub Releases、Store 版では無効)
 
 ### 4. 配布
@@ -65,10 +69,11 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 ### 5. テスト・CI
 
 - [ ] `media` プロトコルの単体テスト (未登録 403・404・パス変換)
+- [x] 一部の DB 関数の単体テスト (タグバックアップの入出力、未処理取得の除外、ファイル操作)
 - [ ] IPC ハンドラの単体テスト (設定・タグ改名/統合/一括操作・グループ・スマートフォルダ・
       キュー再実行・クリア・ライブラリ切替)
 - [ ] タグ付けキューの単体テスト (失敗画像の再試行、fp16/fp32 選択、CPU フォールバック)
-- [ ] モデルダウンロードと userData 移行の単体テスト
+- [x] モデルダウンロードの単体テスト (`.part` とサイズ確認) と userData 移行の単体テスト
 - [ ] E2E の追加 (サムネイルの実寸と比率・`high`、設定の永続化、エラー系、単一インスタンス)
 - [ ] CI に Windows の Rust テスト (`cargo test` / clippy) と E2E ジョブを追加
 - [ ] 実モデル推論の opt-in テスト (`RUN_INTEGRITY=1` 相当)

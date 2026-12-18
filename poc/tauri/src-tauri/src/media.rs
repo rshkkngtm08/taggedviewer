@@ -68,7 +68,8 @@ pub fn handle_media<R: Runtime>(
             Ok(bytes) => Response::builder()
                 .status(StatusCode::OK)
                 .header("Content-Type", "image/jpeg")
-                .header("Cache-Control", "max-age=3600")
+                // 画質設定や画像の差し替えで同じ URL の内容が変わるのでブラウザにはキャッシュさせない
+                .header("Cache-Control", "no-store")
                 .body(Cow::Owned(bytes))
                 .unwrap(),
             Err(err) => {

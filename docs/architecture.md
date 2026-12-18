@@ -36,9 +36,11 @@ Tauri の 1 プロセス (Rust) と WebView2 のレンダラーで動く。重�
 `http://media.localhost/<path>?size=thumb` の形になる (`ui/media.ts`)。
 
 - 返してよいのは DB に登録済みの画像パスだけ (`db::is_registered`)。未登録は 403
-- `?size=thumb` は 256px の縦横比を保った JPEG を返す。キャッシュは
+- `?size=thumb` は縦横比を保った JPEG を返す。キャッシュは
   `<userData>/thumbnails/<md5 先頭 2 文字>/<md5>.jpg`
-- キャッシュキーはパス + サイズ + mtime + 画質。書き込みは一時ファイル → rename
+- キャッシュキーはパス + サイズ + mtime + 画質。書き込みは一時ファイル → rename。
+  キャッシュの上限は 512MB で、超えたら更新日時の古いファイルから消す (5 分間隔、読んだら mtime を更新)。
+  `thumbnailQuality = high` は `image` クレートでデコードして縦横比を保って中央切り抜きする
 - fast 経路 (Shell) は縦横比を保った画像をそのまま返し、表示側の `object-cover` が正方形に収める。
   slow 経路 (`image` クレート) は縦横比を保って拡大縮小し、中央で正方形に切り抜く
 
@@ -105,10 +107,10 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 | ライブラリ   | `lib:open`, `lib:current`, `lib:sync`, `lib:rescan`, `scan:start`, `scan:resume`                                       |
 | 一覧・タグ   | `db:getImages`, `db:getImageCount`, `db:getTags`, `db:getTagsForImage`, `db:getImagesByTagFilter`, `db:toggleFavoriteTag`, `db:toggleHiddenTag`, `db:renameTag`, `db:mergeTags`, `db:addTagsToImages`, `db:removeTagsFromImages`, `db:clear` |
 | タググループ | `db:getTagGroups`, `db:createTagGroup`, `db:updateTagGroup`, `db:deleteTagGroup`, `db:getSmartFolders`, `db:saveSmartFolder`, `db:deleteSmartFolder` |
-| 設定・その他 | `settings:get`, `settings:set`, `dialog:openDirectory`, `shell:showItemInFolder`, `thumbs:prefetch`                   |
+| 設定・その他 | `settings:get`, `settings:set`, `dialog:openDirectory`, `shell:showItemInFolder`, `shell:openExternal`, `image:getMetadata`, `thumbs:prefetch` |
 | プロンプト   | `prompt:index`, `prompt:getForImage`, `db:searchImagesByPrompt`                                                        |
-| 画像操作     | `images:retag`                                                                                                        |
-| メイン → UI  | `scan:start`, `scan:progress`, `scan:complete`, `prompt:progress`                                                      |
+| 画像・バックアップ | `images:retag`, `images:fileOperation` (コピー / 移動、4 並列), `images:cancelFileOperation`, `db:exportTags`, `db:importTags` |
+| メイン → UI  | `scan:start`, `scan:progress`, `scan:complete`, `prompt:progress`, `files:progress`                                    |
 
 ## 主なデータフロー
 
@@ -127,9 +129,14 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
    フォルダを飛ばす (画像拡張子は jpg / jpeg / png / webp / gif / bmp)
 2. `db::sync_registered_files` が新規登録 (processed=0)、mtime 変更で processed=0、
    消えたファイルの削除をまとめて反映し、`scan:complete` を送る
-3. `scan::start_queue` が未処理画像を 1 枚ずつ推論し、結果を DB に書き込む。進捗は
-   `scan:progress` (`phase: 'tagging'`)、開始時に `scan:start`、終了時に `scan:complete`
-4. `infer::tag_image` が 448x448 にリサイズして推論し、スコア 0.35 超のタグを返す
+3. `scan::start_queue` が未処理画像を `threadCount` 本のスレッドで推論し、結果を DB に書き込む
+   (処理中の画像は claim して二重に拾わない。失敗した画像は未処理のまま残し、次の
+   `scan:resume` で再試行する)。進捗は `scan:progress` (`phase: 'tagging'`)、開始時に
+   `scan:start`、終了時に `scan:complete`
+4. `infer::tag_image` が 448x448 にリサイズして推論し、スコア 0.35 超のタグを返す。モデルが
+   `models/` に無ければ初回に Hugging Face からダウンロードする (`.part` → サイズ確認 →
+   rename。`TAGGEDVIEWER_OFFLINE=1` で無効化、`TAGGEDVIEWER_MODEL_URL` / `TAGGEDVIEWER_TAGS_URL`
+   で差し替え可)。モデルの読み込みとダウンロードは 1 回だけ
 
 ### プロンプトの索引化
 
@@ -166,12 +173,15 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 
 ## テストと CI
 
-- Rust 単体テスト (`cd poc/tauri/src-tauri && cargo test`): プロンプトの PNG チャンク読み取りと
-  抽出、FTS の索引・検索・再試行、監視差分の DB 反映、サムネイルの縦横比。メモリ内 SQLite と
-  リポジトリの `testimage/sfw.png` を使い、実データは触らない
-- E2E (`node poc/tauri/tests/e2e.cjs`): OS の一時フォルダにライブラリを作り、モデル無しで
-  exe を起動して CDP (9223) で IPC を確認する。プロンプト索引・検索・タグ条件・ページングと
-  監視 (追加・差し替え・削除・サブフォルダ・無視・無効化) を 35 項目で確かめる
+- Rust 単体テスト (`cd poc/tauri/src-tauri && cargo test`、25 件): プロンプトの PNG チャンク読み取りと
+  抽出、FTS の索引・検索・再試行、監視差分の DB 反映、サムネイルの縦横比とキャッシュ削除、
+  画像メタデータ、タグバックアップの入出力、ファイル操作、モデルダウンロードの `.part`、
+  Electron 版 userData の移行。メモリ内 SQLite とリポジトリの `testimage/sfw.png` を使い、
+  実データは触らない
+- E2E (`node poc/tauri/tests/e2e.cjs`、41 項目): OS の一時フォルダにライブラリと userData を作り、
+  オフライン・モデル無しで exe を起動して CDP (9223) で IPC を確認する。プロンプト索引・検索・
+  タグ条件・ページング、版・メタデータ・コピー・サムネイル (比率と高画質)、監視 (追加・
+  差し替え・削除・サブフォルダ・無視・無効化) を確かめる
 - レンダラーと共有する既存テスト (`npm run test:unit` / `npm run test:e2e`) は Electron 版の
   コードに対するテストとして残っている
 - CI (`.github/workflows/ci.yml`) は現在も Electron 版の lint / build / vitest / Playwright を

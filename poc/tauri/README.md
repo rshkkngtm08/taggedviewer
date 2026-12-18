@@ -13,15 +13,23 @@ Electron から Tauri 2 へ移行できるかを確かめるための縦切り P
 - `media` カスタムプロトコル (`http://media.localhost/...`) で元画像と 256px JPEG サムネイルを返す
   (DB に登録済みのパスだけ)
 - サムネイルの fast 経路は Windows の Shell サムネイル API (`IShellItemImageFactory::GetImage`)
-  とアンシャープ (sigma 0.8)。失敗したときは `image` クレートのデコードに落とす
+  とアンシャープ (sigma 0.8)。失敗したときは `image` クレートのデコードに落とす。
+  `thumbnailQuality = high` は `image` クレートでデコードし縦横比を保って中央切り抜き。
+  キャッシュは 512MB 上限の LRU (5 分間隔、読んだら mtime を更新)
 - WD14 推論 (`ort` 2.0.0-rc.15 + ONNX Runtime 1.31、DirectML → 失敗時は CPU)。既存と同じモデル・
   同じ前処理 (448x448 にリサイズ、0..255 の RGB、閾値 0.35)、結果を DB に書き込む。
   fp16 モデルがあれば DirectML では fp16 を使う (約 2 倍速、main 約 480 MB)。CPU に
   落ちたときは fp32 モデルを使う (結果は fp32 と同じ)
-- 未処理画像のタグ付けキューをバックグラウンドで実行し、`scan:start` / `scan:progress` /
-  `scan:complete` を送る
+- 未処理画像のタグ付けキューを `threadCount` 本のスレッドでバックグラウンド実行し、
+  `scan:start` / `scan:progress` / `scan:complete` を送る
+- モデルが `models/` に無ければ初回に Hugging Face からダウンロードする
+  (`wd-v1-4-convnext-tagger-v2.onnx` と `selected_tags.csv`。`.part` に書いてサイズを確認してから
+  rename。`TAGGEDVIEWER_OFFLINE=1` で無効化、`TAGGEDVIEWER_MODEL_URL` / `TAGGEDVIEWER_TAGS_URL`
+  で差し替え可)
 - タグのお気に入り / 非表示、タグ追加・削除、未タグに戻す、改名・統合、タググループ、
   スマートフォルダ、設定の読み書き、ライブラリのクリア
+- 画像情報 (`image:getMetadata`)、タグのエクスポート / インポート、画像のコピー / 移動
+  (`files:progress` と中止付き)、外部リンクを開く (`shell:openExternal`)
 - プロンプトの索引化と FTS5 全文検索 (既存と同じ PNG の tEXt / iTXt 抽出、A1111 / ComfyUI /
   NovelAI、`prompt:index` / `prompt:getForImage` / `db:searchImagesByPrompt`、タグ条件・
   並び順・ページング対応)。ライブラリを開いて 6 秒後に裏で索引化し、`prompt:progress` を送る
@@ -33,12 +41,12 @@ Electron から Tauri 2 へ移行できるかを確かめるための縦切り P
 
 ## 未実装 (移行時に必要)
 
-- サムネイルは fast 経路 (Shell + アンシャープ) だけ。`thumbnailQuality = high` の分岐は無い
 - Shell サムネイルは Windows のみ (非 Windows は `image` クレートのデコード)
-- 画像メタデータ (`image:getMetadata`)
-- ファイルのコピー / 移動、タグのエクスポート / インポート
-- 自動アップデート、コード署名、MSIX (Windows ストア) のパッケージ作成
-- エラー処理・リトライ・競合の扱いは最小限 (PoC 用)
+- Explorer へのドラッグ (`ondragstart`)
+- DirectML 用 fp16 モデルの配布先とダウンロード (今は fp32 モデルを取得する)
+- 自動アップデート、コード署名、MSIX (Windows ストア) のパッケージ作成、サードパーティ
+  ライセンス表記
+- CI への登録 (Rust テスト・E2E・clippy)
 
 ## Node の扱い
 
@@ -171,7 +179,10 @@ cd poc/tauri/src-tauri && cargo test
     タグ条件との併用、ページング、`getForImage` の項目
   - 監視の差分反映 (追加・mtime 更新で processed=0・変化なしの再処理なし・削除で FTS とタグも消える・
     フォルダ削除時の配下検索)
-  - サムネイルの縦横比 (Shell のサムネイルが元の比率を保つ、正方形への切り抜きが中央で歪まない)
+  - サムネイルの縦横比 (Shell のサムネイルが元の比率を保つ、正方形への切り抜きが中央で歪まない) と
+    キャッシュの上限による削除・キャッシュキーの画質差
+  - 画像メタデータ (寸法・形式・サイズ・PNG テキスト)、タグバックアップの入出力、
+    コピー / 移動 (連番・中止・移動元の記録)、モデルダウンロードの `.part` とサイズ確認
 
 - E2E テスト (`tests/e2e.cjs`):
 
@@ -182,12 +193,13 @@ node poc/tauri/tests/e2e.cjs
 
   OS の一時フォルダにテスト用ライブラリを作り、モデルを置かずに exe を起動して IPC で確認する
   (モデルが無いのでタグ付けはしない)。PNG は A1111 tEXt / iTXt、ComfyUI、NovelAI、テキスト無し、
-  それに JPEG の 6 枚。プロンプト索引・抽出・検索 11 クエリ・タグ条件・ページングと、監視の追加・
-  差し替え・削除・サブフォルダ追加・フォルダ削除・無視 (隠し/非画像)・`watchEnabled=false` を
-  確かめる。エラーが 1 つでもあれば終了コード 1。CDP の 9223 番ポートを使うので、実行中は
-  他の PoC を閉じる。終了後に一時フォルダは削除される。
+  それに JPEG の 6 枚。プロンプト索引・抽出・検索 11 クエリ・タグ条件・ページング、
+  アプリの版・メタデータ・コピー・サムネイルの比率と高画質、監視の追加・差し替え・削除・
+  サブフォルダ追加・フォルダ削除・無視 (隠し/非画像)・`watchEnabled=false` を確かめる。
+  エラーが 1 つでもあれば終了コード 1。CDP の 9223 番ポートを使うので、実行中は他の PoC を
+  閉じる。終了後に一時フォルダは削除される。
 
-結果 (2026-12-18、このマシン): `cargo test` 13 件すべて成功、E2E 35 項目すべて成功。
+結果 (2026-12-18、このマシン): `cargo test` 25 件すべて成功、E2E 41 項目すべて成功。
 
 ## 実測 (2026-12-18、Windows 11 / このマシン)
 

@@ -46,4 +46,6 @@ const ipcRenderer = {
 }
 
 ;(window as unknown as { electron: unknown }).electron = { ipcRenderer }
-;(window as unknown as { api: unknown }).api = { openExternal: () => Promise.resolve(false) }
+;(window as unknown as { api: unknown }).api = {
+  openExternal: (url: string) => tauri.core.invoke('ipc_invoke', { channel: 'shell:openExternal', args: [url] }) as Promise<boolean>,
+}

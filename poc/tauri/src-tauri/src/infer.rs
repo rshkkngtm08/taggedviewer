@@ -182,10 +182,112 @@ fn build_session(
     }
 }
 
+pub const DEFAULT_MODEL_URL: &str =
+    "https://huggingface.co/SmilingWolf/wd-v1-4-convnext-tagger-v2/resolve/main/model.onnx";
+pub const DEFAULT_TAGS_URL: &str =
+    "https://huggingface.co/SmilingWolf/wd-v1-4-convnext-tagger-v2/resolve/main/selected_tags.csv";
+pub const MODEL_FILE_NAME: &str = "wd-v1-4-convnext-tagger-v2.onnx";
+pub const TAGS_FILE_NAME: &str = "selected_tags.csv";
+
+/** モデルファイルのストリームを `.part` に書いてサイズを確かめてから rename する */
+fn write_atomic_from_reader(
+    reader: &mut dyn std::io::Read,
+    dest: &Path,
+    total: Option<u64>,
+) -> Result<u64, String> {
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("create models dir: {e}"))?;
+    }
+    let part = PathBuf::from(format!("{}.part", dest.display()));
+    let result = (|| -> Result<u64, String> {
+        let mut file = std::fs::File::create(&part).map_err(|e| format!("create part: {e}"))?;
+        let mut buf = vec![0u8; 64 * 1024];
+        let mut written = 0u64;
+        let mut last_logged = 0u64;
+        loop {
+            let n = reader.read(&mut buf).map_err(|e| format!("read download: {e}"))?;
+            if n == 0 {
+                break;
+            }
+            std::io::Write::write_all(&mut file, &buf[..n]).map_err(|e| format!("write part: {e}"))?;
+            written += n as u64;
+            if written - last_logged >= 50 * 1024 * 1024 {
+                last_logged = written;
+                let percent = total.map(|t| format!(" ({:.0}%)", written as f64 * 100.0 / t as f64)).unwrap_or_default();
+                crate::dlog!("[Download] {}: {} MB{}", dest.display(), written / (1024 * 1024), percent);
+            }
+        }
+        if let Some(expected) = total {
+            if written < expected {
+                return Err(format!("incomplete download: {written}/{expected} bytes"));
+            }
+        }
+        Ok(written)
+    })();
+    match result {
+        Ok(written) => {
+            std::fs::rename(&part, dest).map_err(|e| {
+                let _ = std::fs::remove_file(&part);
+                format!("rename part: {e}")
+            })?;
+            Ok(written)
+        }
+        Err(err) => {
+            let _ = std::fs::remove_file(&part);
+            Err(err)
+        }
+    }
+}
+
+fn download_to_file(url: &str, dest: &Path) -> Result<u64, String> {
+    let response = ureq::get(url)
+        .call()
+        .map_err(|e| format!("download {url}: {e}"))?;
+    if response.status() != 200 {
+        return Err(format!("download {url}: HTTP {}", response.status()));
+    }
+    let total = response
+        .header("Content-Length")
+        .and_then(|v| v.parse::<u64>().ok());
+    let mut reader = response.into_reader();
+    let written = write_atomic_from_reader(&mut reader, dest, total)?;
+    Ok(written)
+}
+
+/** モデルがまだ無ければダウンロードする。オフライン (`TAGGEDVIEWER_OFFLINE=1`) では何もしない */
+pub fn ensure_model_files(state: &AppState) -> Result<bool, String> {
+    if resolve_model_paths(state).is_some() {
+        return Ok(false);
+    }
+    if std::env::var("TAGGEDVIEWER_OFFLINE").map(|v| v == "1").unwrap_or(false) {
+        return Ok(false);
+    }
+    let model_url = std::env::var("TAGGEDVIEWER_MODEL_URL").unwrap_or_else(|_| DEFAULT_MODEL_URL.to_string());
+    let tags_url = std::env::var("TAGGEDVIEWER_TAGS_URL").unwrap_or_else(|_| DEFAULT_TAGS_URL.to_string());
+    let model_dest = state.models_dir.join(MODEL_FILE_NAME);
+    let tags_dest = state.models_dir.join(TAGS_FILE_NAME);
+    crate::dlog!("[Infer] model missing; downloading into {}", state.models_dir.display());
+    if !model_dest.is_file() {
+        let written = download_to_file(&model_url, &model_dest)?;
+        crate::dlog!("[Infer] model downloaded: {} bytes", written);
+    }
+    if !tags_dest.is_file() {
+        let written = download_to_file(&tags_url, &tags_dest)?;
+        crate::dlog!("[Infer] tags downloaded: {} bytes", written);
+    }
+    Ok(true)
+}
+
 fn ensure_model(state: &AppState) -> Result<(), String> {
     if state.model.lock().unwrap().is_some() {
         return Ok(());
     }
+    // 並列キューから同時に呼ばれても、モデルのダウンロードと読み込みは 1 回だけ行う
+    let _init_guard = state.model_init.lock().unwrap();
+    if state.model.lock().unwrap().is_some() {
+        return Ok(());
+    }
+    ensure_model_files(state)?;
     let paths =
         resolve_model_paths(state).ok_or_else(|| "WD14 model not found (set TAGGEDVIEWER_POC_MODELS)".to_string())?;
 
@@ -271,4 +373,36 @@ pub fn tag_image(state: &AppState, path: &str) -> Result<InferOutput, String> {
         infer_ms,
         provider: "wd14",
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn write_atomic_renames_complete_download() {
+        let dir = std::env::temp_dir().join(format!("taggedviewer-dl-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let dest = dir.join("models").join("model.onnx");
+        let mut reader = Cursor::new(b"hello model".to_vec());
+        let written = write_atomic_from_reader(&mut reader, &dest, Some(11)).unwrap();
+        assert_eq!(written, 11);
+        assert_eq!(std::fs::read(&dest).unwrap(), b"hello model");
+        assert!(!PathBuf::from(format!("{}.part", dest.display())).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_atomic_rejects_incomplete_download_and_removes_part() {
+        let dir = std::env::temp_dir().join(format!("taggedviewer-dl-test-{}-bad", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let dest = dir.join("model.onnx");
+        let mut reader = Cursor::new(b"short".to_vec());
+        let err = write_atomic_from_reader(&mut reader, &dest, Some(100)).unwrap_err();
+        assert!(err.contains("incomplete download"), "{err}");
+        assert!(!dest.exists());
+        assert!(!PathBuf::from(format!("{}.part", dest.display())).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

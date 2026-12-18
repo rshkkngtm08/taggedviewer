@@ -15,6 +15,15 @@
 - 単一インスタンス化と、終了時の WAL チェックポイントを追加した。詳細ログは開発時と
   `TAGGEDVIEWER_DEBUG=1` のときだけ出す
 
+### 追加
+
+- モデルが無いときのダウンロード (Hugging Face から fp32 モデルと `selected_tags.csv`。`.part`
+  に書いてサイズを確かめてから rename)、`threadCount` 本での並列タグ付け、サムネイルの
+  `thumbnailQuality = high` と 512MB 上限の LRU キャッシュ削除
+- `image:getMetadata`、`db:exportTags` / `db:importTags`、`images:fileOperation` (コピー / 移動・
+  中止・進捗)、`shell:openExternal` を Rust 側に実装した。`media` のサムネイル応答は
+  `Cache-Control: no-store` にし、画質設定や画像の差し替えで古いサムネイルを返さない
+
 ### 修正
 
 - サムネイルが縦横比を無視して 256x256 に引き伸ばされ、画像が潰れていたのを直した。

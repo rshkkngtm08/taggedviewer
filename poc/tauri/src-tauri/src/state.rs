@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
@@ -24,10 +24,16 @@ pub struct AppState {
     pub generation: AtomicU64,
     pub env: Mutex<Option<ort::environment::Environment>>,
     pub model: Mutex<Option<Model>>,
+    /** モデルの読み込み・ダウンロードを 1 回だけにする */
+    pub model_init: Mutex<()>,
+    /** いま処理中の画像 ID (並列キューで同じ画像を拾わないため) */
+    pub claims: Mutex<HashSet<i64>>,
     pub thumb_locks: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     pub prompt_running: AtomicBool,
     pub prompt_epoch: AtomicU64,
     pub watcher: Mutex<Option<crate::watch::Watcher>>,
+    /** 画像のコピー / 移動を中止するフラグ */
+    pub file_op_canceled: AtomicBool,
 }
 
 impl AppState {
@@ -41,10 +47,13 @@ impl AppState {
             generation: AtomicU64::new(0),
             env: Mutex::new(None),
             model: Mutex::new(None),
+            model_init: Mutex::new(()),
+            claims: Mutex::new(HashSet::new()),
             thumb_locks: Mutex::new(HashMap::new()),
             prompt_running: AtomicBool::new(false),
             prompt_epoch: AtomicU64::new(0),
             watcher: Mutex::new(None),
+            file_op_canceled: AtomicBool::new(false),
         }
     }
 

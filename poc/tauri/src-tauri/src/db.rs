@@ -1075,6 +1075,33 @@ pub fn process_image_results(state: &AppState, image_id: i64, tag_names: &[Strin
     })
 }
 
+/** 未処理の画像のうち、除外集合に無い先頭の 1 件 */
+pub fn next_unprocessed_excluding(state: &AppState, exclude: &std::collections::HashSet<i64>) -> Option<(i64, String)> {
+    with_db(state, |db| next_unprocessed_excluding_db(db, exclude))
+        .ok()
+        .flatten()
+}
+
+fn next_unprocessed_excluding_db(
+    db: &mut DbState,
+    exclude: &std::collections::HashSet<i64>,
+) -> Result<Option<(i64, String)>, String> {
+    let mut stmt = db
+        .conn
+        .prepare("SELECT id, filepath FROM images WHERE processed = 0 ORDER BY id LIMIT 500")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
+        .map_err(|e| e.to_string())?;
+    for row in rows {
+        let (id, filepath) = row.map_err(|e| e.to_string())?;
+        if !exclude.contains(&id) {
+            return Ok(Some((id, filepath)));
+        }
+    }
+    Ok(None)
+}
+
 pub fn next_unprocessed(state: &AppState) -> Option<(i64, String)> {
     with_db(state, |db| {
         db.conn
@@ -1369,6 +1396,156 @@ fn get_prompt_for_image_db(db: &mut DbState, image_id: i64) -> Result<Option<Val
 }
 
 // ---------------------------------------------------------------------------
+// タグのエクスポート / インポート (Electron 版と同じ JSON 形式)
+// ---------------------------------------------------------------------------
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct TagBackupTag {
+    pub name: String,
+    #[serde(default)]
+    pub favorite: bool,
+    #[serde(default)]
+    pub hidden: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct TagBackupImage {
+    pub filepath: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct TagBackup {
+    pub version: i64,
+    pub exported_at: String,
+    pub library_path: String,
+    pub tags: Vec<TagBackupTag>,
+    pub images: Vec<TagBackupImage>,
+}
+
+/** 読み込んだ JSON を検証する。形が違えば None */
+pub fn parse_tag_backup(value: &Value) -> Option<TagBackup> {
+    let backup: TagBackup = serde_json::from_value(value.clone()).ok()?;
+    if backup.version != 1 {
+        return None;
+    }
+    if backup.tags.iter().any(|tag| tag.name.trim().is_empty()) {
+        return None;
+    }
+    if backup.images.iter().any(|image| image.filepath.is_empty()) {
+        return None;
+    }
+    Some(backup)
+}
+
+pub fn export_tag_backup_db(db: &mut DbState) -> Result<(Vec<TagBackupTag>, Vec<TagBackupImage>), String> {
+    let mut tags: Vec<TagBackupTag> = {
+        let mut stmt = db
+            .conn
+            .prepare("SELECT name, is_favorite, is_hidden FROM tags ORDER BY name ASC")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok(TagBackupTag {
+                    name: r.get(0)?,
+                    favorite: r.get::<_, Option<i64>>(1)?.unwrap_or(0) != 0,
+                    hidden: r.get::<_, Option<i64>>(2)?.unwrap_or(0) != 0,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())?
+    };
+    tags.sort_by(|a, b| a.name.cmp(&b.name));
+    let links: Vec<(String, String)> = {
+        let mut stmt = db
+            .conn
+            .prepare(
+                "SELECT i.filepath AS filepath, t.name AS name
+                 FROM image_tags it
+                 JOIN images i ON i.id = it.image_id
+                 JOIN tags t ON t.id = it.tag_id
+                 ORDER BY i.filepath ASC, t.name ASC",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())?
+    };
+    let mut images: Vec<TagBackupImage> = Vec::new();
+    for (filepath, name) in links {
+        match images.last_mut() {
+            Some(last) if last.filepath == filepath => last.tags.push(name),
+            _ => images.push(TagBackupImage { filepath, tags: vec![name] }),
+        }
+    }
+    Ok((tags, images))
+}
+
+pub fn export_tag_backup(state: &AppState) -> Result<(Vec<TagBackupTag>, Vec<TagBackupImage>), String> {
+    with_db(state, |db| export_tag_backup_db(db))
+}
+
+/** バックアップを現在のライブラリへ戻す。戻り値は (tags, linksAdded, imagesMatched, imagesMissing) */
+pub fn import_tag_backup_db(db: &mut DbState, backup: &TagBackup) -> Result<(usize, usize, usize, usize), String> {
+    let mut unique_tags: Vec<TagBackupTag> = Vec::new();
+    for tag in &backup.tags {
+        let name = tag.name.trim();
+        if !name.is_empty() && !unique_tags.iter().any(|t| t.name == name) {
+            unique_tags.push(TagBackupTag { name: name.to_string(), favorite: tag.favorite, hidden: tag.hidden });
+        }
+    }
+    let tx = db.conn.transaction().map_err(|e| e.to_string())?;
+    let mut links_added = 0usize;
+    let mut images_matched = 0usize;
+    let mut images_missing = 0usize;
+    {
+        let mut insert_tag = tx.prepare("INSERT OR IGNORE INTO tags (name) VALUES (?)").map_err(|e| e.to_string())?;
+        let mut set_flags = tx
+            .prepare("UPDATE tags SET is_favorite = ?, is_hidden = ? WHERE name = ?")
+            .map_err(|e| e.to_string())?;
+        let mut get_tag = tx.prepare("SELECT id FROM tags WHERE name = ?").map_err(|e| e.to_string())?;
+        let mut get_image = tx.prepare("SELECT id FROM images WHERE filepath = ?").map_err(|e| e.to_string())?;
+        let mut link = tx
+            .prepare("INSERT OR IGNORE INTO image_tags (image_id, tag_id, score) VALUES (?, ?, 1.0)")
+            .map_err(|e| e.to_string())?;
+        let mut tag_ids: Vec<(String, i64)> = Vec::new();
+        for tag in &unique_tags {
+            insert_tag.execute(params![tag.name]).map_err(|e| e.to_string())?;
+            set_flags
+                .execute(params![if tag.favorite { 1 } else { 0 }, if tag.hidden { 1 } else { 0 }, tag.name])
+                .map_err(|e| e.to_string())?;
+            let id: i64 = get_tag.query_row(params![tag.name], |r| r.get(0)).map_err(|e| e.to_string())?;
+            tag_ids.push((tag.name.clone(), id));
+        }
+        for image in &backup.images {
+            let image_id: Option<i64> = get_image
+                .query_row(params![image.filepath], |r| r.get(0))
+                .optional()
+                .map_err(|e| e.to_string())?;
+            let Some(image_id) = image_id else {
+                images_missing += 1;
+                continue;
+            };
+            images_matched += 1;
+            for tag_name in &image.tags {
+                let Some((_, tag_id)) = tag_ids.iter().find(|(name, _)| name == tag_name) else { continue };
+                links_added += link.execute(params![image_id, tag_id]).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    invalidate_tags(db);
+    Ok((unique_tags.len(), links_added, images_matched, images_missing))
+}
+
+pub fn import_tag_backup(state: &AppState, backup: &TagBackup) -> Result<(usize, usize, usize, usize), String> {
+    with_db(state, |db| import_tag_backup_db(db, backup))
+}
+
+// ---------------------------------------------------------------------------
 // ファイル監視の反映
 // ---------------------------------------------------------------------------
 
@@ -1628,6 +1805,79 @@ mod tests {
         assert_eq!(prompt["seed"], "111");
         assert_eq!(prompt["indexed_at"], "2026-01-01T00:00:00.000Z");
         assert!(get_prompt_for_image_db(&mut db, 9999).unwrap().is_none());
+    }
+
+    #[test]
+    fn tag_backup_export_import_round_trip() {
+        let mut db = test_db();
+        let a = add_image(&mut db, "lib\\a.png", 1, Some("t1"));
+        let b = add_image(&mut db, "lib\\b.png", 1, Some("t2"));
+        db.conn.execute("INSERT INTO tags (name, is_favorite, is_hidden) VALUES ('fav', 1, 0)", []).unwrap();
+        db.conn.execute("INSERT INTO tags (name, is_favorite, is_hidden) VALUES ('hid', 0, 1)", []).unwrap();
+        let fav_id: i64 = db.conn.query_row("SELECT id FROM tags WHERE name = 'fav'", [], |r| r.get(0)).unwrap();
+        let hid_id: i64 = db.conn.query_row("SELECT id FROM tags WHERE name = 'hid'", [], |r| r.get(0)).unwrap();
+        db.conn
+            .execute("INSERT INTO image_tags (image_id, tag_id, score) VALUES (?, ?, 1.0), (?, ?, 1.0)", params![a, fav_id, b, hid_id])
+            .unwrap();
+
+        let (tags, images) = export_tag_backup_db(&mut db).unwrap();
+        assert_eq!(tags.len(), 2);
+        assert_eq!(tags[0], TagBackupTag { name: "fav".into(), favorite: true, hidden: false });
+        assert_eq!(tags[1], TagBackupTag { name: "hid".into(), favorite: false, hidden: true });
+        assert_eq!(images.len(), 2);
+        assert_eq!(images[0].filepath, "lib\\a.png");
+        assert_eq!(images[0].tags, vec!["fav".to_string()]);
+
+        let json = serde_json::json!({
+            "version": 1,
+            "exportedAt": "2026-01-01T00:00:00.000Z",
+            "libraryPath": "lib",
+            "tags": [
+                { "name": "fav", "favorite": true, "hidden": false },
+                { "name": "hid", "favorite": false, "hidden": true },
+                { "name": "newtag", "favorite": false, "hidden": false }
+            ],
+            "images": [
+                { "filepath": "lib\\a.png", "tags": ["fav", "newtag", "unknown"] },
+                { "filepath": "lib\\missing.png", "tags": ["fav"] }
+            ]
+        });
+        let backup = parse_tag_backup(&json).unwrap();
+        // 既存のタグは消してから戻す
+        db.conn.execute("DELETE FROM image_tags", []).unwrap();
+        db.conn.execute("DELETE FROM tags", []).unwrap();
+        let result = import_tag_backup_db(&mut db, &backup).unwrap();
+        assert_eq!(result, (3, 2, 1, 1));
+        // 2 回目は新しい関連が増えない
+        assert_eq!(import_tag_backup_db(&mut db, &backup).unwrap(), (3, 0, 1, 1));
+        let fav: (i64, i64) = db
+            .conn
+            .query_row("SELECT is_favorite, is_hidden FROM tags WHERE name = 'fav'", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert_eq!(fav, (1, 0));
+        // 形が違う JSON は無効
+        assert!(parse_tag_backup(&serde_json::json!({ "version": 2 })).is_none());
+        assert!(parse_tag_backup(&serde_json::json!({
+            "version": 1, "exportedAt": "x", "libraryPath": "l",
+            "tags": [{ "name": "  " }], "images": []
+        }))
+        .is_none());
+    }
+
+    #[test]
+    fn next_unprocessed_excluding_skips_claimed_ids() {
+        let mut db = test_db();
+        let a = add_image(&mut db, "a.png", 0, None);
+        let b = add_image(&mut db, "b.png", 0, None);
+        let c = add_image(&mut db, "c.png", 1, None);
+        let mut claimed = std::collections::HashSet::new();
+        assert_eq!(next_unprocessed_excluding_db(&mut db, &claimed).unwrap(), Some((a, "a.png".to_string())));
+        claimed.insert(a);
+        assert_eq!(next_unprocessed_excluding_db(&mut db, &claimed).unwrap(), Some((b, "b.png".to_string())));
+        claimed.insert(b);
+        // processed=1 の c は出ない
+        assert_eq!(next_unprocessed_excluding_db(&mut db, &claimed).unwrap(), None);
+        assert!(c > b);
     }
 
     #[test]

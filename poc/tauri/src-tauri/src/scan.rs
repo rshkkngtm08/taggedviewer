@@ -1,6 +1,7 @@
 //! ディレクトリ走査・同期・タグ付けキューのバックグラウンド実行。
 
-use std::sync::atomic::Ordering;
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::time::UNIX_EPOCH;
 
 use tauri::{AppHandle, Emitter, Manager};
@@ -90,7 +91,52 @@ pub fn spawn_sync(handle: AppHandle, start_queue_after: bool) {
     });
 }
 
-/** 未処理の画像を 1 枚ずつ推論する。同時に 1 本だけ動かす */
+/** 処理中の画像を除いて未処理の先頭を 1 件取り、処理中として記録する */
+fn claim_next(st: &AppState) -> Option<(i64, String)> {
+    let mut claims = st.claims.lock().unwrap();
+    let next = db::next_unprocessed_excluding(st, &claims);
+    if let Some((id, _)) = &next {
+        claims.insert(*id);
+    }
+    next
+}
+
+fn queue_worker(st: &AppState, app: &AppHandle, generation: u64, total: i64, done: &AtomicI64, failed: &AtomicBool) {
+    loop {
+        if st.generation.load(Ordering::SeqCst) != generation {
+            break;
+        }
+        let Some((image_id, filepath)) = claim_next(st) else { break };
+        match infer::tag_image(st, &filepath) {
+            Ok(output) => {
+                if let Err(err) = db::process_image_results(st, image_id, &output.tags) {
+                    crate::dlog!("[Queue] failed to save tags for {filepath}: {err}");
+                    failed.store(true, Ordering::SeqCst);
+                    continue;
+                }
+                let current = done.fetch_add(1, Ordering::SeqCst) + 1;
+                crate::dlog!(
+                    "[Queue] {current}/{total} {} -> {} tags (decode {} ms, infer {} ms)",
+                    filepath,
+                    output.tags.len(),
+                    output.decode_ms,
+                    output.infer_ms
+                );
+                let _ = app.emit(
+                    "scan:progress",
+                    serde_json::json!({ "current": current, "total": total, "phase": "tagging" }),
+                );
+            }
+            Err(err) => {
+                // 失敗した画像は未処理のまま残す (今回の実行では再試行しない。次の開始で拾う)
+                crate::dlog!("[Queue] inference failed for {filepath}: {err}");
+                failed.store(true, Ordering::SeqCst);
+            }
+        }
+    }
+}
+
+/** 未処理の画像を `threadCount` 本のスレッドで推論する。同時に 1 本だけ動かす */
 pub fn start_queue(handle: AppHandle) {
     let state = handle.state::<AppState>();
     let state: &AppState = state.inner();
@@ -102,50 +148,39 @@ pub fn start_queue(handle: AppHandle) {
     std::thread::spawn(move || {
         let state_guard = app.state::<AppState>();
         let st: &AppState = state_guard.inner();
+        st.claims.lock().unwrap().clear();
         let total = db::unprocessed_count(st);
         if total == 0 {
             st.queue_running.store(false, Ordering::SeqCst);
             let _ = app.emit("scan:complete", ());
             return;
         }
+        let threads = db::get_settings(st)
+            .map(|s| s.thread_count)
+            .unwrap_or(2)
+            .clamp(1, 8) as usize;
         infer::log_mem("queue-start");
         let _ = app.emit("scan:start", ());
         let _ = app.emit(
             "scan:progress",
             serde_json::json!({ "current": 0, "total": total, "phase": "tagging" }),
         );
-        let mut done = 0i64;
-        loop {
-            if st.generation.load(Ordering::SeqCst) != generation {
-                break;
+        let done = AtomicI64::new(0);
+        let failed = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            for _ in 0..threads {
+                let app = app.clone();
+                let done = &done;
+                let failed = &failed;
+                scope.spawn(move || queue_worker(st, &app, generation, total, done, failed));
             }
-            let Some((image_id, filepath)) = db::next_unprocessed(st) else { break };
-            let result = infer::tag_image(st, &filepath);
-            match result {
-                Ok(output) => {
-                    if let Err(err) = db::process_image_results(st, image_id, &output.tags) {
-                        crate::dlog!("[Queue] failed to save tags for {filepath}: {err}");
-                        break;
-                    }
-                    done += 1;
-                    crate::dlog!(
-                        "[Queue] {done}/{total} {} -> {} tags (decode {} ms, infer {} ms)",
-                        filepath,
-                        output.tags.len(),
-                        output.decode_ms,
-                        output.infer_ms
-                    );
-                    let _ = app.emit(
-                        "scan:progress",
-                        serde_json::json!({ "current": done, "total": total, "phase": "tagging" }),
-                    );
-                }
-                Err(err) => {
-                    crate::dlog!("[Queue] inference failed for {filepath}: {err}");
-                    break;
-                }
-            }
+        });
+        let processed = done.load(Ordering::SeqCst);
+        if failed.load(Ordering::SeqCst) {
+            // 失敗が残ったときは次の scan:resume で再試行できるよう進捗を未完了のままにする
+            crate::dlog!("[Queue] stopped with failures ({processed}/{total} processed)");
         }
+        st.claims.lock().unwrap().clear();
         st.queue_running.store(false, Ordering::SeqCst);
         infer::log_mem("queue-end");
         let _ = app.emit("scan:complete", ());

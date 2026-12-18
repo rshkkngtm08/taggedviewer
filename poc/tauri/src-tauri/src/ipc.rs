@@ -2,10 +2,34 @@
 //! 1 本のコマンド `ipc_invoke` で受けて、チャンネルごとに処理する。
 
 use serde_json::{json, Value};
-use tauri::{Emitter, State};
+use tauri::{Emitter, Manager, State};
 
 use crate::state::AppState;
-use crate::{db, prompt, scan, watch};
+use crate::{db, files, metadata, prompt, scan, watch};
+
+fn is_http_url(url: &str) -> bool {
+    (url.starts_with("https://") || url.starts_with("http://"))
+        && !url.chars().any(|c| c.is_control() || c.is_whitespace())
+}
+
+fn open_external(url: &str) -> bool {
+    if !is_http_url(url) {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        std::process::Command::new("rundll32")
+            .arg("url.dll,FileProtocolHandler")
+            .arg(url)
+            .spawn()
+            .is_ok()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = url;
+        false
+    }
+}
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -269,8 +293,73 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
             let _ = st.app.emit("scan:complete", ());
             Ok(Value::Bool(true))
         }
-        "db:exportTags" => Ok(json!({ "success": false, "reason": "error" })),
-        "db:importTags" => Ok(json!({ "success": false, "reason": "error" })),
+        "db:exportTags" => {
+            if !db::is_open(st) {
+                return Ok(json!({ "success": false, "reason": "no-library" }));
+            }
+            let lib = db::current_library(st).unwrap_or_default();
+            let date = chrono::Local::now().format("%Y-%m-%d");
+            let default_name = format!("taggedviewer-tags-{date}.json");
+            let dialog = rfd::FileDialog::new()
+                .set_title("タグをエクスポート")
+                .set_directory(if lib.is_empty() { std::env::current_dir().unwrap_or_default() } else { std::path::PathBuf::from(&lib) })
+                .set_file_name(&default_name)
+                .add_filter("JSON", &["json"]);
+            let Some(file_path) = dialog.save_file() else {
+                return Ok(json!({ "success": false, "canceled": true }));
+            };
+            let (tags, images) = db::export_tag_backup(st)?;
+            let links: usize = images.iter().map(|image| image.tags.len()).sum();
+            let backup = db::TagBackup {
+                version: 1,
+                exported_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                library_path: lib,
+                tags: tags.clone(),
+                images: images.clone(),
+            };
+            let text = match serde_json::to_string_pretty(&backup) {
+                Ok(text) => text,
+                Err(_) => return Ok(json!({ "success": false, "reason": "error" })),
+            };
+            if std::fs::write(&file_path, text).is_err() {
+                return Ok(json!({ "success": false, "reason": "error" }));
+            }
+            Ok(json!({
+                "success": true,
+                "filePath": file_path.to_string_lossy(),
+                "tags": tags.len(),
+                "images": images.len(),
+                "links": links
+            }))
+        }
+        "db:importTags" => {
+            if !db::is_open(st) {
+                return Ok(json!({ "success": false, "reason": "no-library" }));
+            }
+            let dialog = rfd::FileDialog::new()
+                .set_title("タグをインポート")
+                .add_filter("JSON", &["json"]);
+            let Some(file_path) = dialog.pick_file() else {
+                return Ok(json!({ "success": false, "canceled": true }));
+            };
+            let Ok(text) = std::fs::read_to_string(&file_path) else {
+                return Ok(json!({ "success": false, "reason": "error" }));
+            };
+            let Ok(value) = serde_json::from_str::<Value>(&text) else {
+                return Ok(json!({ "success": false, "reason": "invalid" }));
+            };
+            let Some(backup) = db::parse_tag_backup(&value) else {
+                return Ok(json!({ "success": false, "reason": "invalid" }));
+            };
+            let (tags, links_added, images_matched, images_missing) = db::import_tag_backup(st, &backup)?;
+            Ok(json!({
+                "success": true,
+                "tags": tags,
+                "linksAdded": links_added,
+                "imagesMatched": images_matched,
+                "imagesMissing": images_missing
+            }))
+        }
         // --- 画像操作 ---
         "images:retag" => {
             if !db::is_open(st) {
@@ -281,10 +370,53 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
             scan::start_queue(st.app.clone());
             Ok(json!(count))
         }
-        "images:fileOperation" => Ok(json!({
-            "copied": 0, "moved": 0, "failed": 0, "canceled": false, "movedFrom": [], "errors": []
-        })),
-        "images:cancelFileOperation" => Ok(Value::Bool(true)),
+        "images:fileOperation" => {
+            let empty = files::FileOpOutcome::default();
+            if !db::is_open(st) {
+                return to_value(empty);
+            }
+            let pt = arg(args, 0).cloned().unwrap_or_else(|| json!({}));
+            let ids: Vec<i64> = pt
+                .get("imageIds")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|v| v.as_i64()).collect())
+                .unwrap_or_default();
+            let Some(target_dir) = pt.get("targetDir").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(|s| s.to_string()) else {
+                return to_value(empty);
+            };
+            let mode = if pt.get("mode").and_then(|v| v.as_str()) == Some("move") { "move" } else { "copy" }.to_string();
+            let paths = db::get_image_paths_by_ids(st, &ids);
+            if paths.is_empty() {
+                return to_value(empty);
+            }
+            st.file_op_canceled.store(false, std::sync::atomic::Ordering::SeqCst);
+            let app = st.app.clone();
+            let result = tauri::async_runtime::spawn_blocking(move || {
+                let state_guard = app.state::<AppState>();
+                let state: &AppState = state_guard.inner();
+                let _ = app.emit("files:progress", json!({ "current": 0, "total": paths.len(), "mode": mode }));
+                let outcome = files::operate_on_files(
+                    &paths,
+                    &target_dir,
+                    &mode,
+                    &state.file_op_canceled,
+                    &|current, total| {
+                        let _ = app.emit("files:progress", json!({ "current": current, "total": total, "mode": mode }));
+                    },
+                );
+                if mode == "move" && !outcome.moved_from.is_empty() {
+                    let _ = db::delete_images_by_paths(state, &outcome.moved_from);
+                }
+                outcome
+            })
+            .await
+            .map_err(|e| format!("file operation task failed: {e}"))?;
+            to_value(result)
+        }
+        "images:cancelFileOperation" => {
+            st.file_op_canceled.store(true, std::sync::atomic::Ordering::SeqCst);
+            Ok(Value::Bool(true))
+        }
         // --- ダイアログ・シェル ---
         "dialog:openDirectory" => {
             let picked = rfd::FileDialog::new()
@@ -295,13 +427,18 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
         }
         "shell:showItemInFolder" => {
             if let Some(filepath) = arg_str(args, 0) {
-                let _ = std::process::Command::new("explorer")
-                    .arg(format!("/select,{filepath}"))
-                    .spawn();
+                if db::is_registered(st, &filepath) {
+                    let _ = std::process::Command::new("explorer")
+                        .arg(format!("/select,\"{filepath}\""))
+                        .spawn();
+                }
             }
             Ok(Value::Bool(true))
         }
-        "shell:openExternal" => Ok(Value::Bool(false)),
+        "shell:openExternal" => {
+            let opened = arg_str(args, 0).map(|url| open_external(&url)).unwrap_or(false);
+            Ok(Value::Bool(opened))
+        },
         // --- 先読み・メタデータ・プロンプト (PoC では最小) ---
         "thumbs:prefetch" => {
             let paths = arg_strings(args, 0);
@@ -310,7 +447,13 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
             }
             Ok(json!({ "generated": 0, "skipped": 0, "failed": 0, "stopped": false }))
         }
-        "image:getMetadata" => Ok(Value::Null),
+        "image:getMetadata" => {
+            let Some(filepath) = arg_str(args, 0) else { return Ok(Value::Null) };
+            if !db::is_registered(st, &filepath) {
+                return Ok(Value::Null);
+            }
+            Ok(metadata::get_image_metadata(&filepath).unwrap_or(Value::Null))
+        }
         "db:searchImagesByPrompt" => {
             if !db::is_open(st) {
                 return Ok(json!({ "images": [], "total": 0 }));
