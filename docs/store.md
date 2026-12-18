@@ -65,3 +65,15 @@ npm run dist:store   # build + electron-builder --win appx --publish never
   再承認が要る (今回は 1.0.0.0 で承認済みの内容から変えていない)
 - プライバシーポリシーは `docs/privacy-policy.md`。公開 URL は GitHub の blob を使っている
 - ストア版は自動更新を使わない (`src/main/distribution.ts` の `process.windowsStore` 判定)
+
+## Tauri 2 版 (2.0.0) の MSIX
+
+Tauri 版も Microsoft Store (MSIX) の提出予定だが、パッケージ作成は未着手 (TODO)。
+実装済みの前提は次のとおり。
+
+- 実行ファイルが `WindowsApps` 配下にあるときは自動更新を無効にする (`ipc.rs` の
+  `is_store_managed`)。更新は Store が配信する
+- バンドルは NSIS (`currentUser`) を既定とし、MSIX は別のバンドルとして作る
+- `DirectML.dll` を同梱するため、`runFullTrust` の申請理由とライセンス表記
+  (`src-tauri/resources/THIRD_PARTY_NOTICES.md`) は Electron 版と同じ考え方を使う
+- モデルは初回取得、画像は端末内だけで処理する (プライバシーポリシーは共通)

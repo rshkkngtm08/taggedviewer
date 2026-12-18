@@ -19,7 +19,7 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 - [ ] `poc/tauri` を本体構成 (`src-tauri/`、`ui/`) に移し、Electron 実装 (`src/main`・
       依存・electron-builder 設定) を段階的に撤去する
 - [ ] `AGENTS.md` (検証コマンド・構成・「現在の状況と引き継ぎ」) を Tauri 版に更新
-- [ ] `docs/pitfalls.md` / `docs/performance.md` / `docs/store.md` / `docs/privacy-policy.md` /
+- [x] `docs/pitfalls.md` / `docs/performance.md` / `docs/store.md` / `docs/privacy-policy.md` /
       使い方マニュアルを Tauri 版に更新
 - [ ] `CHANGELOG.md` に Tauri 版の変更を追記
 
