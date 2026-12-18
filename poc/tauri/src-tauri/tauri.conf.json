@@ -25,7 +25,8 @@
     "targets": ["nsis"],
     "icon": ["icons/icon.ico"],
     "resources": {
-      "resources/DirectML.dll": "DirectML.dll"
+      "resources/DirectML.dll": "DirectML.dll",
+      "resources/THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
     },
     "windows": {
       "nsis": {

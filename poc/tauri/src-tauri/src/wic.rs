@@ -40,6 +40,7 @@ impl Drop for BitmapGuard {
 }
 
 /** HBITMAP (32bpp) を RGB に写す。透過は白の上に合成する (JPEG は透過を持てないため) */
+#[allow(clippy::field_reassign_with_default)]
 unsafe fn bitmap_to_rgb(hbitmap: HBITMAP, width: i32, height: i32) -> Result<Vec<u8>, String> {
     let hdc = GetDC(None);
     if hdc.is_invalid() {
@@ -71,7 +72,7 @@ unsafe fn bitmap_to_rgb(hbitmap: HBITMAP, width: i32, height: i32) -> Result<Vec
     }
 
     let mut rgb = Vec::with_capacity((width as usize) * (height as usize) * 3);
-    for px in bgra.chunks_exact(4) {
+    for px in bgra.as_chunks::<4>().0 {
         let alpha = px[3] as u32;
         // Shell のビットマップは乗算済みアルファ。白 (255) の上に重ねる
         let over = |c: u8| -> u8 {

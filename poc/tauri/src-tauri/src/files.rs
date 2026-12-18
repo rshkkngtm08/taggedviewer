@@ -118,7 +118,7 @@ pub fn operate_on_files(
     let dir = PathBuf::from(target_dir);
     let next = AtomicUsize::new(0);
     let done = AtomicUsize::new(0);
-    let workers = total.min(4).max(1);
+    let workers = total.clamp(1, 4);
     std::thread::scope(|scope| {
         for _ in 0..workers {
             scope.spawn(|| loop {

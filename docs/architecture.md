@@ -36,13 +36,15 @@ Tauri の 1 プロセス (Rust) と WebView2 のレンダラーで動く。重�
 `http://media.localhost/<path>?size=thumb` の形になる (`ui/media.ts`)。
 
 - 返してよいのは DB に登録済みの画像パスだけ (`db::is_registered`)。未登録は 403
-- `?size=thumb` は縦横比を保った JPEG を返す。キャッシュは
+- `?size=thumb` はサムネイルを返す。要件は「縦横の長い方を最長 (256px) とし、縦横比を保ったまま
+  正方形の枠に収める (切り抜かない)」で、fast / high の両経路で長辺を 256 に揃える。キャッシュは
   `<userData>/thumbnails/<md5 先頭 2 文字>/<md5>.jpg`
 - キャッシュキーはパス + サイズ + mtime + 画質。書き込みは一時ファイル → rename。
   キャッシュの上限は 512MB で、超えたら更新日時の古いファイルから消す (5 分間隔、読んだら mtime を更新)。
-  `thumbnailQuality = high` は `image` クレートでデコードして縦横比を保って中央切り抜きする
-- fast 経路 (Shell) は縦横比を保った画像をそのまま返し、表示側の `object-cover` が正方形に収める。
-  slow 経路 (`image` クレート) は縦横比を保って拡大縮小し、中央で正方形に切り抜く
+  `thumbnailQuality = high` は `image` クレートでデコードして同じ規則 (`fit_inside`) で縮小する
+- fast 経路 (Shell) と slow 経路 (`image` クレート) はどちらも `fit_inside` で長辺を 256px に
+  揃え、縦横比を保ったまま正方形の枠に収める (中央切り抜きはしない)。表示側の `object-cover` が
+  グリッドの正方形に収める
 
 ## データの置き場所
 

@@ -625,12 +625,6 @@ pub fn reset_processed_images(state: &AppState, ids: &[i64]) -> Result<i64, Stri
     })
 }
 
-pub fn invalidate_tag_cache(state: &AppState) {
-    if let Some(db) = state.db.lock().unwrap().as_mut() {
-        db.tags_cache = None;
-    }
-}
-
 fn replace_tag_name_in_smart_folders(conn: &Connection, from: &str, to: &str) -> rusqlite::Result<()> {
     if from == to {
         return Ok(());
@@ -1102,21 +1096,6 @@ fn next_unprocessed_excluding_db(
     Ok(None)
 }
 
-pub fn next_unprocessed(state: &AppState) -> Option<(i64, String)> {
-    with_db(state, |db| {
-        db.conn
-            .query_row(
-                "SELECT id, filepath FROM images WHERE processed = 0 ORDER BY id LIMIT 1",
-                [],
-                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
-            )
-            .optional()
-            .map_err(|e| e.to_string())
-    })
-    .ok()
-    .flatten()
-}
-
 pub fn unprocessed_count(state: &AppState) -> i64 {
     with_db(state, |db| {
         db.conn
@@ -1203,7 +1182,7 @@ pub struct PromptSaveRow {
 }
 
 pub fn count_unindexed_prompts(state: &AppState) -> Result<i64, String> {
-    with_db(state, |db| count_unindexed_prompts_db(db))
+    with_db(state, count_unindexed_prompts_db)
 }
 
 fn count_unindexed_prompts_db(db: &mut DbState) -> Result<i64, String> {
@@ -1303,6 +1282,7 @@ pub fn build_fts_query(input: &str) -> Option<String> {
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn search_images_by_prompt(
     state: &AppState,
     query: &str,
@@ -1327,6 +1307,7 @@ pub fn search_images_by_prompt(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn search_images_by_prompt_db(
     db: &mut DbState,
     matched: &str,
@@ -1485,7 +1466,7 @@ pub fn export_tag_backup_db(db: &mut DbState) -> Result<(Vec<TagBackupTag>, Vec<
 }
 
 pub fn export_tag_backup(state: &AppState) -> Result<(Vec<TagBackupTag>, Vec<TagBackupImage>), String> {
-    with_db(state, |db| export_tag_backup_db(db))
+    with_db(state, export_tag_backup_db)
 }
 
 /** バックアップを現在のライブラリへ戻す。戻り値は (tags, linksAdded, imagesMatched, imagesMissing) */

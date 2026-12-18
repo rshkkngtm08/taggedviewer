@@ -100,11 +100,7 @@ pub fn parse_png_text_chunks(buf: &[u8]) -> Vec<(String, String)> {
                 }
             }
             b"IEND" => break,
-            b"IDAT" => {
-                if text.is_empty() {
-                    break;
-                }
-            }
+            b"IDAT" if text.is_empty() => break,
             _ => {}
         }
         pos = data_end + 4;
@@ -331,7 +327,6 @@ pub fn run_prompt_index(handle: AppHandle, epoch: u64) -> PromptIndexResult {
         return stopped_result;
     }
 
-    let mut result = PromptIndexResult { indexed: 0, failed: 0, stopped: false };
     let run = || -> Result<PromptIndexResult, String> {
         let total = db::count_unindexed_prompts(state)?;
         let mut outcome = PromptIndexResult { indexed: 0, failed: 0, stopped: false };
@@ -407,13 +402,13 @@ pub fn run_prompt_index(handle: AppHandle, epoch: u64) -> PromptIndexResult {
         }
         Ok(outcome)
     };
-    match run() {
-        Ok(outcome) => result = outcome,
+    let result = match run() {
+        Ok(outcome) => outcome,
         Err(err) => {
             crate::dlog!("[PromptIndex] failed: {err}");
-            result = stopped_result;
+            stopped_result
         }
-    }
+    };
     state.prompt_running.store(false, Ordering::SeqCst);
     let _ = handle.emit("prompt:progress", serde_json::json!({ "current": 0, "total": 0 }));
     result

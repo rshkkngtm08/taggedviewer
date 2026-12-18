@@ -1,6 +1,5 @@
 //! ディレクトリ走査・同期・タグ付けキューのバックグラウンド実行。
 
-use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::time::UNIX_EPOCH;
 

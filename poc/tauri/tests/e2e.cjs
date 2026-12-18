@@ -308,8 +308,8 @@ async function main() {
     const p05 = await find('p05-plain.png')
     const fastThumb = await thumbSize(p05)
     check(
-      'サムネイル (fast) は縦横比を保つ (64x32 → 2:1)',
-      Math.abs(fastThumb.width / fastThumb.height - 2) < 0.05 && fastThumb.width > fastThumb.height,
+      'サムネイル (fast) は長い辺 256 で正方形の枠に収まる (64x32 → 256x128)',
+      fastThumb.width === 256 && fastThumb.height === 128,
       fastThumb
     )
     await invoke('settings:set', { thumbnailQuality: 'high' })
@@ -329,8 +329,8 @@ async function main() {
     })
     const highThumb = await thumbSize(p05)
     check(
-      'サムネイル (high) は中央で正方形に切り抜く (256x256)',
-      highThumb.width === 256 && highThumb.height === 256,
+      'サムネイル (high) も縦横比を保って枠に収まる (64x32 → 256x128)',
+      highThumb.width === 256 && highThumb.height === 128,
       highThumb
     )
     await invoke('settings:set', { thumbnailQuality: 'fast' })

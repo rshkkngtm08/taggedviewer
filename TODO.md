@@ -41,19 +41,21 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 
 ### 3. 機能パリティ
 
+- [x] サムネイルは縦横長い方を最長 (256px) とし、正方形の枠に収まるように作成する
+      (中央切り抜きにしない。fast / high の両経路で長辺を 256 に揃える)
 - [x] モデルのダウンロード (初回のみ。`models/` へ `.part` → サイズ確認 → rename。
       fp32 と `selected_tags.csv` を Hugging Face から取得、`TAGGEDVIEWER_OFFLINE=1` で無効化。
       URL は `TAGGEDVIEWER_MODEL_URL` / `TAGGEDVIEWER_TAGS_URL` で差し替え可)
 - [ ] DirectML 用 fp16 モデルの配布先を決めてダウンロード先に組み込む
 - [x] タグ付けの並列化 (`threadCount` 本のスレッド。処理中の画像は二重に拾わない。
       失敗した画像は未処理のまま残し、次の `scan:resume` で再試行)
-- [x] サムネイルの `thumbnailQuality = high` (画像クレートのデコード + 中央切り抜き) と
+- [x] サムネイルの `thumbnailQuality = high` (画像クレートのデコード + 長辺 256 の枠に収める) と
       キャッシュ上限 512MB の LRU 削除 (5 分間隔。読み出しで mtime を更新)
 - [x] `image:getMetadata` (寸法・形式・ファイルサイズ・PNG テキスト)
 - [x] タグのエクスポート / インポート (`db:exportTags` / `db:importTags`、Electron 版と同じ JSON)
 - [x] 画像のコピー / 移動 (`images:fileOperation`、`files:progress`、中止。4 並列、
       上書きせず連番、移動は DB からも外す)
-- [ ] Explorer へのドラッグ (`ondragstart`。Windows の OLE ドラッグが必要)
+- [x] Explorer へのドラッグ (`ondragstart`。`drag` crate の OLE ドラッグ。実機での取り出しは未確認)
 - [x] 外部リンクを開く (`shell:openExternal`。http/https だけ許可、`window.api.openExternal` も接続)
 - [ ] 自動更新 (Tauri updater、署名鍵、GitHub Releases、Store 版では無効)
 
@@ -63,7 +65,8 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
       (Electron 版からのアップグレード経路を含む)
 - [ ] コード署名 (SmartScreen 警告の解消)
 - [ ] Microsoft Store (MSIX) パッケージの作成と提出
-- [ ] 同梱する `DirectML.dll` / ONNX Runtime のサードパーティライセンス表記
+- [x] 同梱する `DirectML.dll` / ONNX Runtime のサードパーティライセンス表記
+      (`src-tauri/resources/THIRD_PARTY_NOTICES.md` を同梱)
 - [ ] リリース CI (`.github/workflows/release.yml`) を Tauri ビルド・署名・資産差し替えに更新
 
 ### 5. テスト・CI
@@ -75,7 +78,8 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 - [ ] タグ付けキューの単体テスト (失敗画像の再試行、fp16/fp32 選択、CPU フォールバック)
 - [x] モデルダウンロードの単体テスト (`.part` とサイズ確認) と userData 移行の単体テスト
 - [ ] E2E の追加 (サムネイルの実寸と比率・`high`、設定の永続化、エラー系、単一インスタンス)
-- [ ] CI に Windows の Rust テスト (`cargo test` / clippy) と E2E ジョブを追加
+- [x] CI に Windows の Rust テスト (`cargo test` / clippy) と E2E ジョブを追加
+      (`.github/workflows/tauri.yml`。GitHub 上では未実行)
 - [ ] 実モデル推論の opt-in テスト (`RUN_INTEGRITY=1` 相当)
 
 ### 6. 実機確認

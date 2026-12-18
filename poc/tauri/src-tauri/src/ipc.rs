@@ -33,7 +33,7 @@ fn open_external(url: &str) -> bool {
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-fn arg<'a>(args: &'a [Value], index: usize) -> Option<&'a Value> {
+fn arg(args: &[Value], index: usize) -> Option<&Value> {
     args.get(index).filter(|value| !value.is_null())
 }
 

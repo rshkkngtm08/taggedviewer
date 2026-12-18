@@ -23,11 +23,15 @@
 - `image:getMetadata`、`db:exportTags` / `db:importTags`、`images:fileOperation` (コピー / 移動・
   中止・進捗)、`shell:openExternal` を Rust 側に実装した。`media` のサムネイル応答は
   `Cache-Control: no-store` にし、画質設定や画像の差し替えで古いサムネイルを返さない
+- 一覧から Explorer などへファイルをドラッグして取り出せるようにした (`drag` crate の OLE ドラッグ)
+- サードパーティライセンス表記 (`THIRD_PARTY_NOTICES.md`) を同梱し、Windows の Rust テスト・
+  ビルド・E2E を回す GitHub Actions (`.github/workflows/tauri.yml`) を追加した
 
 ### 修正
 
 - サムネイルが縦横比を無視して 256x256 に引き伸ばされ、画像が潰れていたのを直した。
-  Shell のサムネイルは縦横比を保ったまま使い、デコード経路は中央で正方形に切り抜く
+  長い辺を 256px とし、縦横比を保ったまま正方形の枠に収める (fast は Shell の結果を、
+  high はデコード結果を同じ規則で縮小する。中央の切り抜きはしない)
 - ドキュメント (`README.md`・`docs/architecture.md`・`docs/pitfalls.md`・`AGENTS.md`) を
   Tauri 版の構成に合わせた
 

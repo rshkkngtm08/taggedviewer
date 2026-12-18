@@ -30,7 +30,12 @@ const ipcRenderer = {
     }
     return promise
   },
-  send: (_channel: string, ..._args: unknown[]) => {},
+  send: (channel: string, ...args: unknown[]) => {
+    // Explorer へのファイルドラッグ。認証は Rust 側の start_file_drag で行う
+    if (channel === 'ondragstart' && typeof args[0] === 'string') {
+      void (tauri.core.invoke('start_file_drag', { filepath: args[0] }) as Promise<unknown>).catch(() => {})
+    }
+  },
   on: (channel: string, listener: Listener) => {
     let set = listeners.get(channel)
     if (!set) {

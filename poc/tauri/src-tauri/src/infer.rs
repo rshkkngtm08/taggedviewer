@@ -12,13 +12,16 @@ pub const TAG_THRESHOLD: f32 = 0.35;
 const INPUT_SIZE: u32 = 448;
 
 /** 計測用: 自分のプロセスのメモリ (ワーキングセット / ピーク / プライベート) を stderr に出す */
+#[allow(clippy::field_reassign_with_default)]
 pub fn log_mem(label: &str) {
     #[cfg(windows)]
     unsafe {
         use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
         use windows::Win32::System::Threading::GetCurrentProcess;
-        let mut counters = PROCESS_MEMORY_COUNTERS::default();
-        counters.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+        let mut counters = PROCESS_MEMORY_COUNTERS {
+            cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+            ..Default::default()
+        };
         if GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb).is_ok() {
             let mb = |bytes: usize| bytes as f64 / (1024.0 * 1024.0);
             crate::dlog!(
@@ -42,7 +45,6 @@ pub struct InferOutput {
     pub tags: Vec<String>,
     pub decode_ms: u128,
     pub infer_ms: u128,
-    pub provider: &'static str,
 }
 
 fn candidate_dirs(state: &AppState) -> Vec<PathBuf> {
@@ -86,12 +88,10 @@ pub fn resolve_model_paths(state: &AppState) -> Option<ModelPaths> {
             .iter()
             .map(|name| dir.join(name))
             .find(|p| p.is_file());
-        if (fp32.is_some() || fp16.is_some()) && tags.is_some() {
-            return Some(ModelPaths {
-                fp32,
-                fp16,
-                tags: tags.unwrap(),
-            });
+        if let Some(tags) = tags {
+            if fp32.is_some() || fp16.is_some() {
+                return Some(ModelPaths { fp32, fp16, tags });
+            }
         }
     }
     None
@@ -371,7 +371,6 @@ pub fn tag_image(state: &AppState, path: &str) -> Result<InferOutput, String> {
         tags,
         decode_ms,
         infer_ms,
-        provider: "wd14",
     })
 }
 

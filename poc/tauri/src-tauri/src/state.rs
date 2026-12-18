@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
 
@@ -66,11 +66,11 @@ impl AppState {
     }
 }
 
-fn state_file(user_data: &PathBuf) -> PathBuf {
+fn state_file(user_data: &Path) -> PathBuf {
     user_data.join("poc-state.json")
 }
 
-pub fn load_last_library(user_data: &PathBuf) -> Option<String> {
+pub fn load_last_library(user_data: &Path) -> Option<String> {
     let read = |path: PathBuf| -> Option<String> {
         let text = std::fs::read_to_string(path).ok()?;
         let value: serde_json::Value = serde_json::from_str(&text).ok()?;
@@ -80,7 +80,7 @@ pub fn load_last_library(user_data: &PathBuf) -> Option<String> {
     read(state_file(user_data)).or_else(|| read(user_data.join("global-settings.json")))
 }
 
-pub fn save_last_library(user_data: &PathBuf, library_path: &str) {
+pub fn save_last_library(user_data: &Path, library_path: &str) {
     let path = state_file(user_data);
     let body = serde_json::json!({ "lastOpenLibrary": library_path }).to_string();
     let tmp = path.with_extension("json.tmp");
@@ -106,7 +106,7 @@ fn copy_if_missing(src: &std::path::Path, dest: &std::path::Path) -> bool {
  * 移すのは前回のライブラリ (`global-settings.json`) とモデル (`models/`) だけ。
  * サムネイルは再生成できるので移さない。成功・失敗に関わらず印を残し、次回は何もしない。
  */
-pub fn migrate_from_electron(user_data: &PathBuf, legacy_dirs: &[PathBuf]) -> bool {
+pub fn migrate_from_electron(user_data: &Path, legacy_dirs: &[PathBuf]) -> bool {
     let marker = user_data.join(".migrated-from-electron");
     if marker.exists() {
         return false;
@@ -177,7 +177,7 @@ mod tests {
         std::fs::write(legacy.join("models").join("model.onnx"), b"model").unwrap();
         std::fs::write(legacy.join("models").join("model.onnx.part"), b"partial").unwrap();
 
-        assert!(migrate_from_electron(&user_data, &[legacy.clone()]));
+        assert!(migrate_from_electron(&user_data, std::slice::from_ref(&legacy)));
         assert_eq!(load_last_library(&user_data).as_deref(), Some("D:\\lib"));
         assert_eq!(std::fs::read(user_data.join("models").join("model.onnx")).unwrap(), b"model");
         assert!(!user_data.join("models").join("model.onnx.part").exists());

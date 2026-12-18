@@ -97,26 +97,24 @@ pub fn maybe_prune(state: &AppState) {
 
 #[cfg(windows)]
 fn generate_fast(filepath: &str) -> Result<image::RgbImage, String> {
-    // Shell は SIIGBF_RESIZETOFIT で縦横比を保ったまま最大 256px に収めた画像を返す。
-    // 正方形への引き伸ばしはしない (表示側の object-cover が正方形に収める)。
+    // Shell は SIIGBF_RESIZETOFIT で縦横比を保った画像を返すが、小さい画像は拡大しない。
+    // 長辺を必ず 256px に揃え、縦横比を保ったまま正方形の枠に収める。
     let raw = crate::wic::shell_thumbnail(filepath, THUMB_SIZE)?;
-    Ok(crate::wic::sharpen(&raw, crate::wic::SHARPEN_SIGMA, crate::wic::SHARPEN_AMOUNT))
+    let fitted = fit_inside(&raw, THUMB_SIZE);
+    Ok(crate::wic::sharpen(&fitted, crate::wic::SHARPEN_SIGMA, crate::wic::SHARPEN_AMOUNT))
 }
 
-/** 縦横比を保って size x size を覆う大きさに拡大縮小し、中央で正方形に切り抜く
- *  (Electron 版 sharp の `fit: 'cover', position: 'center'` と同じ) */
-fn fit_cover(image: &image::RgbImage, size: u32) -> image::RgbImage {
+/** 縦横比を保って size x size の正方形の枠に収まる大きさにする (長い辺を size に揃える)。
+ *  切り抜きはしない。 */
+fn fit_inside(image: &image::RgbImage, size: u32) -> image::RgbImage {
     let (w, h) = (image.width(), image.height());
     if w == 0 || h == 0 {
         return image::RgbImage::new(size, size);
     }
-    let scale = (size as f32 / w as f32).max(size as f32 / h as f32);
-    let rw = ((w as f32 * scale).round() as u32).max(size);
-    let rh = ((h as f32 * scale).round() as u32).max(size);
-    let resized = image::imageops::resize(image, rw, rh, image::imageops::FilterType::Lanczos3);
-    let x = (rw - size) / 2;
-    let y = (rh - size) / 2;
-    image::imageops::crop_imm(&resized, x, y, size, size).to_image()
+    let scale = (size as f32 / w as f32).min(size as f32 / h as f32);
+    let rw = ((w as f32 * scale).round() as u32).clamp(1, size);
+    let rh = ((h as f32 * scale).round() as u32).clamp(1, size);
+    image::imageops::resize(image, rw, rh, image::imageops::FilterType::Lanczos3)
 }
 
 fn generate_slow(filepath: &str) -> Result<image::RgbImage, String> {
@@ -126,12 +124,12 @@ fn generate_slow(filepath: &str) -> Result<image::RgbImage, String> {
         .map_err(|e| format!("guess: {e}"))?;
     let image = reader.decode().map_err(|e| format!("decode: {e}"))?;
     let rgb = image.to_rgb8();
-    Ok(fit_cover(&rgb, THUMB_SIZE))
+    Ok(fit_inside(&rgb, THUMB_SIZE))
 }
 
 fn generate_thumbnail(filepath: &str, quality: &str) -> Result<Vec<u8>, String> {
     let thumb = if quality == "high" {
-        // 高画質は画像をデコードして中央で切り抜く (Electron 版の sharp 経路と同じ規則)
+        // 高画質は画像をデコードし、fast と同じく長辺 256 の枠に収める (切り抜かない)
         generate_slow(filepath)?
     } else {
         #[cfg(windows)]
@@ -201,24 +199,23 @@ mod tests {
     use image::Rgb;
 
     #[test]
-    fn fit_cover_crops_wide_image_without_distortion() {
-        // 左半分が赤、右半分が青の横長画像。縦横比を保って中央で正方形に切り抜く
+    fn fit_inside_fits_wide_image_in_square_without_cropping() {
+        // 左半分が赤、右半分が青の横長画像。長い辺を 256 にし、全体を枠に収める
         let mut src = image::RgbImage::from_pixel(400, 200, Rgb([255, 0, 0]));
         for y in 0..200 {
             for x in 200..400 {
                 src.put_pixel(x, y, Rgb([0, 0, 255]));
             }
         }
-        let out = fit_cover(&src, 256);
-        assert_eq!(out.dimensions(), (256, 256));
-        // 中央の 256px には元の x=72..328 が入る。左側は赤、右側は青、中央の境目も残る
-        // (Lanczos のリンギングがあるので端の近くだけ範囲で見る)
-        let left = out.get_pixel(10, 128);
-        let right = out.get_pixel(245, 128);
+        let out = fit_inside(&src, 256);
+        assert_eq!(out.dimensions(), (256, 128));
+        // 左半分は赤、右半分は青のまま (切り抜かれない)
+        let left = out.get_pixel(10, 64);
+        let right = out.get_pixel(245, 64);
         assert!(left[0] > 230 && left[2] < 30, "left = {left:?}");
         assert!(right[2] > 230 && right[0] < 30, "right = {right:?}");
-        let mid_left = out.get_pixel(100, 128);
-        let mid_right = out.get_pixel(156, 128);
+        let mid_left = out.get_pixel(100, 64);
+        let mid_right = out.get_pixel(156, 64);
         assert!(mid_left[0] > mid_left[2], "mid_left = {mid_left:?}");
         assert!(mid_right[2] > mid_right[0], "mid_right = {mid_right:?}");
     }
@@ -260,16 +257,21 @@ mod tests {
     }
 
     #[test]
-    fn fit_cover_crops_tall_image_without_distortion() {
+    fn fit_inside_fits_tall_image_in_square() {
         let mut src = image::RgbImage::from_pixel(200, 400, Rgb([0, 255, 0]));
         for y in 200..400 {
             for x in 0..200 {
                 src.put_pixel(x, y, Rgb([0, 0, 255]));
             }
         }
-        let out = fit_cover(&src, 256);
-        assert_eq!(out.dimensions(), (256, 256));
-        assert_eq!(*out.get_pixel(128, 0), Rgb([0, 255, 0]));
-        assert_eq!(*out.get_pixel(128, 255), Rgb([0, 0, 255]));
+        let out = fit_inside(&src, 256);
+        assert_eq!(out.dimensions(), (128, 256));
+        assert_eq!(*out.get_pixel(64, 10), Rgb([0, 255, 0]));
+        assert_eq!(*out.get_pixel(64, 245), Rgb([0, 0, 255]));
+        // 正方形はそのまま、小さい画像も長辺を 256 に揃える
+        let square = image::RgbImage::from_pixel(64, 64, Rgb([1, 2, 3]));
+        assert_eq!(fit_inside(&square, 256).dimensions(), (256, 256));
+        let small = image::RgbImage::from_pixel(64, 32, Rgb([1, 2, 3]));
+        assert_eq!(fit_inside(&small, 256).dimensions(), (256, 128));
     }
 }

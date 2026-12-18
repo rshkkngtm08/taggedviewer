@@ -24,9 +24,37 @@ mod watch;
 #[cfg(windows)]
 mod wic;
 
-use tauri::Manager;
+use tauri::{Manager, State};
 
 use crate::state::AppState;
+
+/** ドラッグ中のプレビューに使う 16x16 のアイコン (Electron 版と同じもの) */
+const DRAG_ICON_PNG: &[u8] = include_bytes!("../icons/drag-icon.png");
+
+/** 一覧から Explorer などへファイルをドラッグして取り出せるようにする */
+#[tauri::command]
+fn start_file_drag(app: tauri::AppHandle, filepath: String, state: State<'_, AppState>) -> Result<bool, String> {
+    if !db::is_registered(&state, &filepath) || !std::path::Path::new(&filepath).is_file() {
+        return Ok(false);
+    }
+    let icon = state.user_data.join("drag-icon.png");
+    if !icon.is_file() {
+        let _ = std::fs::write(&icon, DRAG_ICON_PNG);
+    }
+    let Some(window) = app.get_webview_window("main") else { return Ok(false); };
+    let path = std::path::PathBuf::from(filepath);
+    app.run_on_main_thread(move || {
+        let _ = drag::start_drag(
+            &window,
+            drag::DragItem::Files(vec![path]),
+            drag::Image::File(icon),
+            |_result, _pos| {},
+            drag::Options::default(),
+        );
+    })
+    .map_err(|e| e.to_string())?;
+    Ok(true)
+}
 
 fn main() {
     tauri::Builder::default()
@@ -39,7 +67,7 @@ fn main() {
             }
         }))
         .register_uri_scheme_protocol("media", |ctx, request| media::handle_media(ctx, request))
-        .invoke_handler(tauri::generate_handler![ipc::ipc_invoke])
+        .invoke_handler(tauri::generate_handler![ipc::ipc_invoke, start_file_drag])
         .setup(|app| {
             let handle = app.handle().clone();
             let user_data = app
