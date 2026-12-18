@@ -597,6 +597,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_http_and_https_urls_are_opened_externally() {
+        assert!(is_http_url("https://example.com/a?b=1"));
+        assert!(is_http_url("http://example.com"));
+        assert!(!is_http_url("javascript:alert(1)"));
+        assert!(!is_http_url("file:///C:/a.txt"));
+        assert!(!is_http_url("https://example.com/a b"));
+        assert!(!is_http_url("https://example.com/\nnext"));
+    }
+
+    #[test]
     fn explorer_select_arg_quotes_paths_with_spaces_and_commas() {
         assert_eq!(
             explorer_select_arg(r"C:\images\a b,c.png"),

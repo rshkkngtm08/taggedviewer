@@ -183,25 +183,30 @@ async function main() {
   fs.mkdirSync(models, { recursive: true })
   for (const [name, data] of Object.entries(FIXTURES)) fs.writeFileSync(path.join(lib, name), data)
 
-  const child = spawn(EXE, ['--library', lib], {
-    cwd: work,
-    env: {
-      ...process.env,
-      TAGGEDVIEWER_POC_MODELS: models,
-      TAGGEDVIEWER_OFFLINE: '1',
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS ?? ''} --remote-debugging-port=9223`.trim(),
-      // 実ユーザーのデータを読まないよう、userData (APPDATA) を一時フォルダに隔離する
-      APPDATA: E2E_USER_DATA,
-    },
-    stdio: ['ignore', 'ignore', 'pipe'],
-  })
+  const appEnv = {
+    ...process.env,
+    TAGGEDVIEWER_POC_MODELS: models,
+    TAGGEDVIEWER_OFFLINE: '1',
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS ?? ''} --remote-debugging-port=9223`.trim(),
+    // 実ユーザーのデータを読まないよう、userData (APPDATA) を一時フォルダに隔離する
+    APPDATA: E2E_USER_DATA,
+  }
+  const children = []
   let logs = ''
-  child.stderr.on('data', (d) => {
-    logs += d.toString()
-  })
-
-  let browser
-  try {
+  const spawnApp = () => {
+    const proc = spawn(EXE, ['--library', lib], {
+      cwd: work,
+      env: appEnv,
+      stdio: ['ignore', 'ignore', 'pipe'],
+    })
+    proc.stderr.on('data', (d) => {
+      logs += d.toString()
+    })
+    children.push(proc)
+    return proc
+  }
+  const connect = async () => {
+    let browser
     for (let i = 0; i < 80 && !browser; i++) {
       try {
         browser = await chromium.connectOverCDP(CDP_URL)
@@ -223,6 +228,15 @@ async function main() {
       if (!page) await sleep(250)
     }
     if (!page) throw new Error('PoC page not found')
+    return { browser, page }
+  }
+
+  let child = spawnApp()
+  let browser
+  try {
+    const first = await connect()
+    browser = first.browser
+    const page = first.page
 
     const invoke = (channel, ...args) =>
       page.evaluate(([c, a]) => window.electron.ipcRenderer.invoke(c, ...a), [channel, args])
@@ -453,9 +467,49 @@ async function main() {
     fs.copyFileSync(path.join(lib, 'p01-a1111.png'), path.join(lib, 'w-disabled.png'))
     await sleep(4200)
     check('監視: watchEnabled=false では追加が反映されない', !(await find('w-disabled.png')) && (await images()).length === 6)
+
+    // --- 設定の永続化と単一インスタンス ---
+    await invoke('settings:set', { threadCount: 5, thumbnailQuality: 'high' })
+    await browser.close()
+    child.kill()
+    await new Promise((resolve) => {
+      if (child.exitCode !== null) resolve()
+      else child.once('exit', resolve)
+      setTimeout(resolve, 5000)
+    })
+    await sleep(600)
+    child = spawnApp()
+    const second = await connect()
+    browser = second.browser
+    const restartedPage = second.page
+    const invoke2 = (channel, ...args) =>
+      restartedPage.evaluate(([c, a]) => window.electron.ipcRenderer.invoke(c, ...a), [channel, args])
+    await restartedPage.waitForLoadState('domcontentloaded')
+    const savedSettings = await invoke2('settings:get')
+    check(
+      '設定が再起動後も残る (threadCount / thumbnailQuality / watchEnabled)',
+      savedSettings.threadCount === 5 &&
+        savedSettings.thumbnailQuality === 'high' &&
+        savedSettings.watchEnabled === false,
+      savedSettings
+    )
+    // 2 重起動は既存ウィンドウを残してすぐ終了する
+    const secondInstance = spawnApp()
+    const exited = await new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(false), 6000)
+      secondInstance.once('exit', () => {
+        clearTimeout(timer)
+        resolve(true)
+      })
+    })
+    check('単一インスタンス: 2 重起動のプロセスはすぐ終了する', exited)
+    const stillAlive = await invoke2('app:getVersion')
+    check('単一インスタンス: 先のプロセスは動き続ける', stillAlive === '2.0.0', stillAlive)
   } finally {
     await browser?.close().catch(() => {})
-    child.kill()
+    for (const proc of children) {
+      if (proc.exitCode === null) proc.kill()
+    }
     try {
       fs.rmSync(work, { recursive: true, force: true })
       fs.rmSync(E2E_USER_DATA, { recursive: true, force: true })

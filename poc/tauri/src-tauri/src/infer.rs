@@ -114,6 +114,27 @@ fn cpu_model(paths: &ModelPaths) -> Option<(&Path, &'static str)> {
         .or_else(|| paths.fp16.as_deref().map(|path| (path, "fp16")))
 }
 
+#[derive(Debug, PartialEq, Clone, Copy)]
+enum Provider {
+    DirectMl,
+    Cpu,
+}
+
+/** 試す順にセッションの候補を返す。DirectML は fp16 優先、失敗時は CPU (fp32 優先) へ落とす。
+ *  CPU 固定 (`TAGGEDVIEWER_POC_PROVIDER=cpu`) では DirectML を試さない */
+fn session_candidates(paths: &ModelPaths, force_cpu: bool) -> Vec<(Provider, &Path, &'static str)> {
+    let mut candidates = Vec::new();
+    if !force_cpu {
+        if let Some((path, label)) = directml_model(paths) {
+            candidates.push((Provider::DirectMl, path, label));
+        }
+    }
+    if let Some((path, label)) = cpu_model(paths) {
+        candidates.push((Provider::Cpu, path, label));
+    }
+    candidates
+}
+
 fn load_tag_names(path: &Path) -> Result<Vec<String>, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("read tags csv: {e}"))?;
     let names = text
@@ -150,50 +171,42 @@ fn build_session(
 ) -> Result<(Session, &'static str, &'static str), String> {
     let entries = env_config_entries()?;
     let force_cpu = std::env::var("TAGGEDVIEWER_POC_PROVIDER").map(|v| v == "cpu").unwrap_or(false);
-    let directml = match (force_cpu, directml_model(paths)) {
-        (false, Some((model, label))) => {
-            (|| -> Result<Session, String> {
-                let mut builder = Session::builder(env).map_err(|e| format!("session builder: {e}"))?;
-                for (key, value) in &entries {
-                    builder = builder
-                        .with_config_entry(key, value)
-                        .map_err(|e| format!("ORT config {key}: {e}"))?;
-                }
-                if std::env::var("TAGGEDVIEWER_POC_DEVICE_INIT").map(|v| v == "1").unwrap_or(false) {
-                    builder = builder
-                        .with_device_allocated_initializers()
-                        .map_err(|e| format!("device allocated initializers: {e}"))?;
-                }
-                let mut builder = builder
-                    .with_execution_providers([ort::ep::DirectML::default().build()])
-                    .map_err(|e| format!("directml provider: {e}"))?;
-                let session = builder
-                    .commit_from_file(model)
-                    .map_err(|e| format!("load model: {e}"))?;
-                Ok(session)
-            })()
-            .map(|session| (session, label))
-        }
-        (true, _) => Err("TAGGEDVIEWER_POC_PROVIDER=cpu".to_string()),
-        (false, None) => Err("no model file".to_string()),
-    };
-    match directml {
-        Ok((session, label)) => Ok((session, "directml", label)),
-        Err(err) => {
-            crate::dlog!("[Infer] DirectML session failed ({err}); retrying with CPU");
-            let (model, label) = cpu_model(paths).ok_or("no model file".to_string())?;
-            let mut builder = Session::builder(env).map_err(|e| format!("create session builder: {e}"))?;
+    let candidates = session_candidates(paths, force_cpu);
+    let mut last_err = "no model file".to_string();
+    for (provider, model, label) in candidates {
+        let attempt = (|| -> Result<Session, String> {
+            let mut builder = Session::builder(env).map_err(|e| format!("session builder: {e}"))?;
             for (key, value) in &entries {
                 builder = builder
                     .with_config_entry(key, value)
                     .map_err(|e| format!("ORT config {key}: {e}"))?;
             }
-            let session = builder
+            if provider == Provider::DirectMl {
+                if std::env::var("TAGGEDVIEWER_POC_DEVICE_INIT").map(|v| v == "1").unwrap_or(false) {
+                    builder = builder
+                        .with_device_allocated_initializers()
+                        .map_err(|e| format!("device allocated initializers: {e}"))?;
+                }
+                builder = builder
+                    .with_execution_providers([ort::ep::DirectML::default().build()])
+                    .map_err(|e| format!("directml provider: {e}"))?;
+            }
+            builder
                 .commit_from_file(model)
-                .map_err(|e| format!("load model: {e}"))?;
-            Ok((session, "cpu", label))
+                .map_err(|e| format!("load model: {e}"))
+        })();
+        match attempt {
+            Ok(session) => {
+                let name = if provider == Provider::DirectMl { "directml" } else { "cpu" };
+                return Ok((session, name, label));
+            }
+            Err(err) => {
+                crate::dlog!("[Infer] {provider:?} session failed ({err})");
+                last_err = err;
+            }
         }
     }
+    Err(last_err)
 }
 
 pub const DEFAULT_MODEL_URL: &str =
@@ -435,6 +448,39 @@ mod tests {
         let none = ModelPaths { fp32: None, fp16: None, tags: PathBuf::from("tags.csv") };
         assert_eq!(directml_model(&none), None);
         assert_eq!(cpu_model(&none), None);
+    }
+
+    #[test]
+    fn session_candidates_fall_back_to_cpu_and_honor_force_cpu() {
+        let both = ModelPaths {
+            fp32: Some(PathBuf::from("m32.onnx")),
+            fp16: Some(PathBuf::from("m16.onnx")),
+            tags: PathBuf::from("tags.csv"),
+        };
+        let candidates = session_candidates(&both, false);
+        assert_eq!(
+            candidates,
+            vec![
+                (Provider::DirectMl, Path::new("m16.onnx"), "fp16"),
+                (Provider::Cpu, Path::new("m32.onnx"), "fp32"),
+            ]
+        );
+        // CPU 固定では DirectML を試さない
+        assert_eq!(
+            session_candidates(&both, true),
+            vec![(Provider::Cpu, Path::new("m32.onnx"), "fp32")]
+        );
+        // fp16 しか無ければ CPU でも fp16 を使う
+        let only_fp16 = ModelPaths { fp32: None, ..both };
+        assert_eq!(
+            session_candidates(&only_fp16, false),
+            vec![
+                (Provider::DirectMl, Path::new("m16.onnx"), "fp16"),
+                (Provider::Cpu, Path::new("m16.onnx"), "fp16"),
+            ]
+        );
+        let none = ModelPaths { fp32: None, fp16: None, tags: PathBuf::from("tags.csv") };
+        assert!(session_candidates(&none, false).is_empty());
     }
 
     #[test]

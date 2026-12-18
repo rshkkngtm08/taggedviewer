@@ -18,10 +18,10 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 - [x] SPEC を Rust/Tauri 版に更新 (`README.md`、`docs/architecture.md`)
 - [ ] `poc/tauri` を本体構成 (`src-tauri/`、`ui/`) に移し、Electron 実装 (`src/main`・
       依存・electron-builder 設定) を段階的に撤去する
-- [ ] `AGENTS.md` (検証コマンド・構成・「現在の状況と引き継ぎ」) を Tauri 版に更新
+- [x] `AGENTS.md` (検証コマンド・構成・「現在の状況と引き継ぎ」) を Tauri 版に更新
 - [x] `docs/pitfalls.md` / `docs/performance.md` / `docs/store.md` / `docs/privacy-policy.md` /
       使い方マニュアルを Tauri 版に更新
-- [ ] `CHANGELOG.md` に Tauri 版の変更を追記
+- [x] `CHANGELOG.md` に Tauri 版の変更を追記
 
 ### 2. セキュリティ・アプリの素性
 
@@ -78,11 +78,11 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 - [x] `media` プロトコルの単体テスト (未登録 403・404・パス変換)
 - [x] 一部の DB 関数の単体テスト (タグバックアップの入出力、未処理取得の除外、ファイル操作)
 - [ ] IPC ハンドラの単体テスト (設定・タグ改名/統合/一括操作・グループ・スマートフォルダ・
-      キュー再実行・クリア・ライブラリ切替)
+      キュー再実行・クリア・ライブラリ切替)。URL 検証と Explorer 引数の単体テストは追加済み
 - [x] 推論のモデル選択の単体テスト (DirectML は fp16 優先、CPU は fp32 優先、探索)
-- [ ] タグ付けキューの単体テスト (失敗画像の再試行、CPU フォールバック)
+- [x] タグ付けキューの単体テスト (失敗画像の再試行、CPU フォールバックの候補順)
 - [x] モデルダウンロードの単体テスト (`.part` とサイズ確認) と userData 移行の単体テスト
-- [ ] E2E の追加 (サムネイルの実寸と比率・`high`、設定の永続化、エラー系、単一インスタンス)
+- [x] E2E の追加 (サムネイルの実寸と比率・`high`、設定の永続化、エラー系、単一インスタンス)
 - [x] CI に Windows の Rust テスト (`cargo test` / clippy) と E2E ジョブを追加
       (`.github/workflows/tauri.yml`。GitHub 上では未実行)
 - [ ] 実モデル推論の opt-in テスト (`RUN_INTEGRITY=1` 相当)

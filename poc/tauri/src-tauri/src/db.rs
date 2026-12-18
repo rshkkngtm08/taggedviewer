@@ -1862,6 +1862,22 @@ mod tests {
     }
 
     #[test]
+    fn failed_image_stays_unprocessed_for_retry_after_claim_is_released() {
+        let mut db = test_db();
+        let a = add_image(&mut db, "a.png", 0, None);
+        let b = add_image(&mut db, "b.png", 0, None);
+        // 1 本目のワーカーが a を確保し、推論に失敗した (processed は 0 のまま)
+        let mut claimed = std::collections::HashSet::new();
+        assert_eq!(next_unprocessed_excluding_db(&mut db, &claimed).unwrap(), Some((a, "a.png".to_string())));
+        claimed.insert(a);
+        // 2 本目は b を拾う
+        assert_eq!(next_unprocessed_excluding_db(&mut db, &claimed).unwrap(), Some((b, "b.png".to_string())));
+        // キュー終了で claims を捨てると、次の開始で a が先頭に戻る
+        claimed.clear();
+        assert_eq!(next_unprocessed_excluding_db(&mut db, &claimed).unwrap(), Some((a, "a.png".to_string())));
+    }
+
+    #[test]
     fn failed_prompt_row_is_retried_and_updated() {
         let mut db = test_db();
         let p1 = add_image(&mut db, "p01.png", 1, None);
