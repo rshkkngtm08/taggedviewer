@@ -3,6 +3,7 @@
 
 use serde_json::{json, Value};
 use tauri::{Emitter, Manager, State};
+use tauri_plugin_updater::UpdaterExt;
 
 use crate::state::AppState;
 use crate::{db, files, metadata, prompt, scan, watch};
@@ -32,6 +33,86 @@ fn open_external(url: &str) -> bool {
 }
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+const RELEASES_URL: &str = "https://github.com/rshkkngtm08/taggedviewer/releases";
+
+/** Microsoft Store (MSIX) 版か。更新は Store が配信するので updater を使わない */
+fn is_store_managed() -> bool {
+    std::env::current_exe()
+        .map(|p| p.to_string_lossy().to_lowercase().contains("\\windowsapps\\"))
+        .unwrap_or(false)
+}
+
+fn offline() -> bool {
+    std::env::var_os("TAGGEDVIEWER_OFFLINE").is_some()
+}
+
+async fn check_for_updates(st: &AppState) -> Value {
+    if is_store_managed() {
+        return json!({ "available": false, "storeManaged": true });
+    }
+    if offline() {
+        return json!({ "available": false });
+    }
+    let updater = match st.app.updater() {
+        Ok(updater) => updater,
+        Err(err) => return json!({ "available": false, "error": err.to_string() }),
+    };
+    match updater.check().await {
+        Ok(Some(update)) => json!({
+            "available": true,
+            "version": update.version,
+            "releaseNotes": update.body,
+            "releaseDate": update.date.map(|d| d.to_string()),
+            "htmlUrl": RELEASES_URL,
+        }),
+        Ok(None) => json!({ "available": false }),
+        Err(err) => json!({ "available": false, "error": err.to_string() }),
+    }
+}
+
+async fn download_update(st: &AppState) -> Value {
+    if is_store_managed() {
+        return json!({ "success": false, "error": "Updates are delivered by the Store" });
+    }
+    if offline() {
+        return json!({ "success": false, "error": "Offline" });
+    }
+    let updater = match st.app.updater() {
+        Ok(updater) => updater,
+        Err(err) => return json!({ "success": false, "error": err.to_string() }),
+    };
+    let update = match updater.check().await {
+        Ok(Some(update)) => update,
+        Ok(None) => return json!({ "success": false, "error": "No update available" }),
+        Err(err) => return json!({ "success": false, "error": err.to_string() }),
+    };
+    let version = update.version.clone();
+    let release_notes = update.body.clone();
+    let app = st.app.clone();
+    let mut downloaded: u64 = 0;
+    let result = update
+        .download_and_install(
+            |chunk_length, content_length| {
+                downloaded += chunk_length as u64;
+                if let Some(total) = content_length.filter(|total| *total > 0) {
+                    let percent = (downloaded as f64 / total as f64 * 100.0).min(100.0);
+                    let _ = app.emit("app:download-progress", percent);
+                }
+            },
+            || {},
+        )
+        .await;
+    match result {
+        Ok(()) => {
+            let _ = st.app.emit(
+                "app:update-downloaded",
+                json!({ "version": version, "releaseNotes": release_notes }),
+            );
+            json!({ "success": true })
+        }
+        Err(err) => json!({ "success": false, "error": err.to_string() }),
+    }
+}
 
 fn arg(args: &[Value], index: usize) -> Option<&Value> {
     args.get(index).filter(|value| !value.is_null())
@@ -70,9 +151,17 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
     match channel.as_str() {
         // --- アプリ・設定 ---
         "app:getVersion" => Ok(Value::String(APP_VERSION.to_string())),
-        "app:checkForUpdates" => Ok(json!({ "available": false, "storeManaged": true })),
-        "app:downloadUpdate" => Ok(json!({ "success": false, "error": "PoC does not support updates" })),
-        "app:installUpdate" => Ok(Value::Bool(false)),
+        "app:checkForUpdates" => Ok(check_for_updates(st).await),
+        "app:downloadUpdate" => Ok(download_update(st).await),
+        "app:installUpdate" => {
+            if is_store_managed() {
+                return Ok(Value::Bool(false));
+            }
+            // downloadUpdate で適用済みの更新を有効にするため再起動する
+            st.app.restart();
+            #[allow(unreachable_code)]
+            Ok(Value::Bool(true))
+        }
         "settings:get" => {
             if !db::is_open(st) {
                 return Ok(json!({ "threadCount": 2, "language": "en", "thumbnailQuality": "fast" }));

@@ -57,7 +57,9 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
       上書きせず連番、移動は DB からも外す)
 - [x] Explorer へのドラッグ (`ondragstart`。`drag` crate の OLE ドラッグ。実機での取り出しは未確認)
 - [x] 外部リンクを開く (`shell:openExternal`。http/https だけ許可、`window.api.openExternal` も接続)
-- [ ] 自動更新 (Tauri updater、署名鍵、GitHub Releases、Store 版では無効)
+- [x] 自動更新 (Tauri updater、署名鍵、GitHub Releases、Store 版では無効)
+      (公開鍵は `tauri.conf.json`。秘密鍵は `temp/taggedviewer-updater.key` に生成済み、
+      CI の secret へ登録が必要。更新の実配信は未確認)
 
 ### 4. 配布
 

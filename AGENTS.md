@@ -86,17 +86,16 @@ npm run test:unit   # lint + typecheck + vitest
 最終更新: 2026-12-18
 
 - ブランチ `feat/tauri-migration` で Electron 版を Tauri 2 (Rust) に置き換え中。動く範囲は
-  ライブラリを開く・走査/同期・タグ付けキュー (逐次)・Shell サムネイル・タグ/グループ/
-  スマートフォルダ・プロンプト FTS 検索・ファイル監視・設定・単一インスタンス・終了時 DB クローズ・
-  Electron 版データの移行 (`global-settings.json` / `models/`)
-- 未実装 (リリース前に必要): モデルのダウンロード、`threadCount` 並列化、`thumbnailQuality=high`、
-  キャッシュ上限、`image:getMetadata`、タグ入出力、画像のコピー/移動、Explorer へのドラッグ、
-  `shell:openExternal`、自動更新、コード署名、MSIX、サードパーティライセンス、CI 登録。
-  順番と詳細は `TODO.md` の「Rust/Tauri化」
+  ライブラリを開く・走査/同期・並列タグ付け・モデル DL・サムネイル (256px の枠に収める・high・
+  512MB LRU)・タグ/グループ/スマートフォルダ・プロンプト FTS 検索・ファイル監視・メタデータ・
+  タグ入出力・コピー/移動・Explorer ドラッグ・外部リンク・自動更新・単一インスタンス・
+  終了時 DB クローズ・Electron 版データの移行
+- 未実装 (リリース前に必要): fp16 モデルの配布先、コード署名、MSIX (Store)、NSIS の表示名・
+  出力名、実モデル推論の opt-in テスト、実機確認。順番と詳細は `TODO.md` の「Rust/Tauri化」
 - 構図: `poc/tauri/` に Rust とフロントのビルド設定、`src/renderer/src` は共有。
   Electron 版の `src/main` は移行完了まで残す
-- テスト: `cargo test` 15 件、E2E (`node poc/tauri/tests/e2e.cjs`) 35 項目。実モデル推論の
-  opt-in テストと CI 登録はこれから
+- テスト: `cargo test` 25 件、`cargo clippy --all-targets -- -D warnings`、E2E
+  (`node poc/tauri/tests/e2e.cjs`) 41 項目。CI は `.github/workflows/tauri.yml`
 - 実測 (PoC 時点): インストーラ 16.5 MiB、起動→最初のサムネイル 617 ms、fp16 推論 31〜41 ms/枚。
   詳細は `poc/tauri/README.md`
 - 触るときの注意: ライブラリ DB はユーザーデータ。`db:clear` / `lib:rescan` の範囲を確認する。

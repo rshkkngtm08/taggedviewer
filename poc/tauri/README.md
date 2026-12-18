@@ -44,11 +44,11 @@ Electron から Tauri 2 へ移行できるかを確かめるための縦切り P
 ## 未実装 (移行時に必要)
 
 - Shell サムネイルは Windows のみ (非 Windows は `image` クレートのデコード)
-- Explorer へのドラッグ (`ondragstart`)
 - DirectML 用 fp16 モデルの配布先とダウンロード (今は fp32 モデルを取得する)
-- 自動アップデート、コード署名、MSIX (Windows ストア) のパッケージ作成、サードパーティ
-  ライセンス表記
-- CI への登録 (Rust テスト・E2E・clippy)
+- コード署名、MSIX (Windows ストア) のパッケージ作成、NSIS の表示名・出力名の調整
+- 自動更新は GitHub Releases の `latest.json` と署名付き NSIS を前提に動く。署名の秘密鍵は
+  CI の secret (`TAURI_SIGNING_PRIVATE_KEY`) に置き、公開鍵は `tauri.conf.json` の
+  `plugins.updater.pubkey` に置く。Microsoft Store 版 (`WindowsApps` 配下) では無効
 
 ## Node の扱い
 

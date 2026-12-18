@@ -24,6 +24,9 @@
   中止・進捗)、`shell:openExternal` を Rust 側に実装した。`media` のサムネイル応答は
   `Cache-Control: no-store` にし、画質設定や画像の差し替えで古いサムネイルを返さない
 - 一覧から Explorer などへファイルをドラッグして取り出せるようにした (`drag` crate の OLE ドラッグ)
+- 自動更新 (`app:checkForUpdates` / `app:downloadUpdate` / `app:installUpdate`) を
+  Tauri updater で実装した。GitHub Releases の `latest.json` と署名付き NSIS を使い、
+  Microsoft Store 版と `TAGGEDVIEWER_OFFLINE=1` では無効。進捗と完了を既存のイベントで送る
 - サードパーティライセンス表記 (`THIRD_PARTY_NOTICES.md`) を同梱し、Windows の Rust テスト・
   ビルド・E2E を回す GitHub Actions (`.github/workflows/tauri.yml`) を追加した
 

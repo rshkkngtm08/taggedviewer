@@ -85,7 +85,8 @@ Tauri の 1 プロセス (Rust) と WebView2 のレンダラーで動く。重�
 FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す。
 
 - 設定キー: `threadCount`、`language`、`libraryPath`、`watchEnabled`、`thumbnailQuality`
-  (`fast` = OS のサムネイル生成、`high` は未実装。既定は `fast`)、`slideshowInterval`、
+  (`fast` = OS のサムネイル生成、`high` = 画像をデコード。どちらも長い辺を 256px に揃えて
+  縦横比を保ち正方形の枠に収める。既定は `fast`)、`slideshowInterval`、
   `slideshowLoop`、`slideshowShuffle`
 - 並び順: `date` (`COALESCE(file_modified_at, scanned_at)`)、`name`、`ext`、`random`。
   `name` はファイル名で並べ、同名はフルパスで順を決める。`random` はシードごとに一時テーブル
@@ -101,8 +102,8 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 
 - 引数は JSON 配列。`args[0]` から順に読む
 - 応答は JSON。失敗は文字列のエラー
-- 未対応のチャンネルはエラーを返す。即値でスタブを返しているチャンネルは README の
-  「未実装」を参照 (タグの入出力・画像のコピー/移動・メタデータ・更新など)
+- 未対応のチャンネルはエラーを返す。自動更新は `tauri-plugin-updater` を Rust 側から呼び、
+  GitHub Releases の `latest.json` を使う (MSIX 版と `TAGGEDVIEWER_OFFLINE=1` では無効)
 
 | 分類         | チャンネル (Rust が処理するもの)                                                                                      |
 | :----------- | :-------------------------------------------------------------------------------------------------------------------- |
