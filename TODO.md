@@ -11,7 +11,7 @@ a11y) も終えた。残りは配布と実ライブラリでの計測。着手�
 
 Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースするための作業。実体は
 `poc/tauri/`。上から順に進める。各項目の詳細は `poc/tauri/README.md` の未実装一覧と
-`docs/architecture.md`。
+`docs/architecture.md`。あなたの判断・実機操作が要る項目は `OWNER_TASKS.md` にまとめた。
 
 ### 1. 仕様・ドキュメント・構成
 
