@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: windows-2022
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -21,37 +21,47 @@ jobs:
           node-version: 22
           cache: 'npm'
 
-      # node_modules を使い回す。依存が変わったときだけ入れ直す
-      - name: Cache node_modules
-        id: node-modules
-        uses: actions/cache@v4
-        with:
-          path: node_modules
-          key: node-modules-${{ runner.os }}-${{ hashFiles('package.json', 'package-lock.json') }}
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
 
-      # NSIS と winCodeSign の再ダウンロードを避ける
-      - name: Cache electron-builder tools
-        uses: actions/cache@v4
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
         with:
-          path: ~/AppData/Local/electron-builder/Cache
-          key: electron-builder-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          workspaces: 'poc/tauri/src-tauri -> target'
 
       - name: Install dependencies
-        if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci
 
-      - name: Lint
-        run: npm run lint
+      - name: Build frontend
+        run: ./node_modules/.bin/vite build --config poc/tauri/ui/vite.config.ts
+        shell: bash
 
-      # npm run build が typecheck を内包するので独立ステップは置かない
-      - name: Build
-        run: npm run build
+      - name: Rust tests, clippy, E2E
+        run: |
+          cd poc/tauri/src-tauri
+          cargo test
+          cargo clippy --all-targets -- -D warnings
+          cargo build --release --locked
+          cd ../../..
+          node poc/tauri/tests/e2e.cjs
+        shell: bash
 
-      # npm run test:unit は lint と typecheck を再実行するため vitest を直接呼ぶ
-      - name: Unit Tests
-        run: npx vitest run
+      # ort-sys が target/release に置いた DirectML.dll をバンドル用にコピーする (gitignore 済み)
+      - name: Copy DirectML.dll for bundle
+        run: cp -L poc/tauri/src-tauri/target/release/DirectML.dll poc/tauri/src-tauri/resources/DirectML.dll
+        shell: bash
 
-      - name: Build and Publish Release
-        run: npx electron-builder --win --publish always
+      - name: Build NSIS installer and publish release
+        uses: tauri-apps/tauri-action@v0
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: poc/tauri
+          tagName: ${{ github.ref_name }}
+          releaseName: 'TaggedViewer ${{ github.ref_name }}'
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
+          args: --bundles nsis

@@ -33,6 +33,14 @@ fn open_external(url: &str) -> bool {
 }
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/** Explorer の `/select,"path"` 引数を作る。引用符や制御文字を含むパスは開かない */
+fn explorer_select_arg(filepath: &str) -> Option<String> {
+    if filepath.is_empty() || filepath.contains('"') || filepath.chars().any(|c| c.is_control()) {
+        return None;
+    }
+    Some(format!("/select,\"{filepath}\""))
+}
 const RELEASES_URL: &str = "https://github.com/rshkkngtm08/taggedviewer/releases";
 
 /** Microsoft Store (MSIX) 版か。更新は Store が配信するので updater を使わない */
@@ -517,9 +525,9 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
         "shell:showItemInFolder" => {
             if let Some(filepath) = arg_str(args, 0) {
                 if db::is_registered(st, &filepath) {
-                    let _ = std::process::Command::new("explorer")
-                        .arg(format!("/select,\"{filepath}\""))
-                        .spawn();
+                    if let Some(arg) = explorer_select_arg(&filepath) {
+                        let _ = std::process::Command::new("explorer").arg(arg).spawn();
+                    }
                 }
             }
             Ok(Value::Bool(true))
@@ -581,5 +589,21 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
             Ok(db::get_prompt_for_image(st, image_id)?.unwrap_or(Value::Null))
         }
         other => Err(format!("Unsupported IPC channel in PoC: {other}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explorer_select_arg_quotes_paths_with_spaces_and_commas() {
+        assert_eq!(
+            explorer_select_arg(r"C:\images\a b,c.png"),
+            Some(r#"/select,"C:\images\a b,c.png""#.to_string())
+        );
+        assert_eq!(explorer_select_arg(""), None);
+        assert_eq!(explorer_select_arg("C:/a\"b.png"), None);
+        assert_eq!(explorer_select_arg("C:/a\nb.png"), None);
     }
 }

@@ -29,6 +29,9 @@
   Microsoft Store 版と `TAGGEDVIEWER_OFFLINE=1` では無効。進捗と完了を既存のイベントで送る
 - サードパーティライセンス表記 (`THIRD_PARTY_NOTICES.md`) を同梱し、Windows の Rust テスト・
   ビルド・E2E を回す GitHub Actions (`.github/workflows/tauri.yml`) を追加した
+- リリース CI を Tauri の NSIS ビルド・署名・`latest.json` 公開に更新した。ウィンドウの権限を
+  イベント購読だけに絞り、`shell:showItemInFolder` は登録済みパスで引用符・制御文字を含まない
+  ものだけを開くようにした
 
 ### 修正
 

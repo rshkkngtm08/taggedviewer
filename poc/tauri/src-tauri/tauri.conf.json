@@ -39,8 +39,11 @@
     },
     "windows": {
       "nsis": {
+        "installerIcon": "icons/icon.ico",
         "languages": ["Japanese", "English"],
-        "installMode": "currentUser"
+        "displayLanguageSelector": false,
+        "installMode": "currentUser",
+        "startMenuFolder": "TaggedViewer"
       }
     }
   }

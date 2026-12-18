@@ -28,7 +28,7 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 - [x] `tauri.conf.json` から検証用の `--remote-debugging-port=9223` を外す
       (E2E は `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` で付ける)
 - [x] CSP を設定する (`default-src 'self'`、画像は `http://media.localhost` と `data:` `blob:` だけ)
-- [ ] Tauri の capabilities / permissions を必要最小限に絞る
+- [x] Tauri の capabilities / permissions を必要最小限に絞る (`core:event:default` だけ)
 - [x] `productName`・version・identifier を本番用にする (`TaggedViewer` / `2.0.0` /
       `com.antigravity.taggedviewer`)。`app:getVersion` を設定値から返す
 - [x] Electron 版の userData (`global-settings.json`・`models/`) からの移行
@@ -37,7 +37,8 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 - [x] 終了時の DB クローズ (WAL チェックポイント)
 - [x] 本番ビルドで詳細ログを止める (`TAGGEDVIEWER_DEBUG=1` のときだけ stderr に出す)
 - [x] `media` プロトコルのパス照合を Electron 版と同じにする (ドライブレターの大文字小文字・NFC)
-- [ ] `shell:showItemInFolder` のパスを検証し、空白・カンマを含むパスでも正しく開く
+- [x] `shell:showItemInFolder` のパスを検証し、空白・カンマを含むパスでも正しく開く
+      (登録済みパスのみ。引用符・制御文字を含むパスは開かない)
 
 ### 3. 機能パリティ
 
@@ -69,7 +70,8 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 - [ ] Microsoft Store (MSIX) パッケージの作成と提出
 - [x] 同梱する `DirectML.dll` / ONNX Runtime のサードパーティライセンス表記
       (`src-tauri/resources/THIRD_PARTY_NOTICES.md` を同梱)
-- [ ] リリース CI (`.github/workflows/release.yml`) を Tauri ビルド・署名・資産差し替えに更新
+- [x] リリース CI (`.github/workflows/release.yml`) を Tauri ビルド・署名・資産差し替えに更新
+      (tauri-action で NSIS と latest.json を公開。GitHub 上では未実行)
 
 ### 5. テスト・CI
 
