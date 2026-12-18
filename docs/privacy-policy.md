@@ -1,7 +1,7 @@
 # プライバシーポリシー / Privacy Policy
 
 TaggedViewer (以下「本アプリ」) のプライバシーポリシーです。
-最終更新日: 2026-12-06
+最終更新日: 2026-12-18
 
 ## 日本語
 
@@ -24,9 +24,10 @@ TaggedViewer (以下「本アプリ」) のプライバシーポリシーです�
    (`https://huggingface.co/SmilingWolf/wd-v1-4-convnext-tagger-v2`) からモデル
    (`model.onnx` と `selected_tags.csv`) を取得し、端末内に保存します。2 回目以降は
    保存済みのファイルを使います。
-2. **更新の確認** (Microsoft Store 版を除く): 起動時と設定画面からの手動確認で、GitHub の
-   API (`https://api.github.com/repos/rshkkngtm08/taggedviewer/releases/latest`) に
-   最新リリースを問い合わせます。Microsoft Store 版では行いません (更新は Store が配信します)。
+2. **更新の確認** (Microsoft Store 版を除く): 起動時と設定画面からの手動確認で、GitHub
+   Releases の更新情報 (`https://github.com/rshkkngtm08/taggedviewer/releases/latest/download/latest.json`)
+   を取得します。更新がある場合は、署名付きの更新パッケージも同じ GitHub Releases から
+   ダウンロードします。Microsoft Store 版では行いません (更新は Store が配信します)。
 
 これらの HTTPS リクエストには、IP アドレスや User-Agent など通信に通常付随する情報が
 含まれます。本アプリの開発者は、それらを取得・保存・利用しません。Hugging Face と GitHub に
@@ -85,8 +86,9 @@ The app makes only these two kinds of requests, neither of which contains image 
    (`https://huggingface.co/SmilingWolf/wd-v1-4-convnext-tagger-v2`) and stores them on the
    device. Later runs reuse the stored files.
 2. **Update check** (not in the Microsoft Store build): at startup and on a manual check, the
-   app asks the GitHub API
-   (`https://api.github.com/repos/rshkkngtm08/taggedviewer/releases/latest`) for the latest
+   app asks GitHub Releases for the update manifest
+   (`https://github.com/rshkkngtm08/taggedviewer/releases/latest/download/latest.json`) and, if an
+   update exists, downloads the signed update package from the same GitHub Releases. It asks for the latest
    release. The Microsoft Store build does not do this; the Store delivers updates.
 
 These HTTPS requests carry the information normally included in a request, such as the IP

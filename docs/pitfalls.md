@@ -24,17 +24,19 @@ Playwright はこの CDP に接続し、`window.electron.ipcRenderer.invoke` を
 
 ## Tauri: サムネイルの縦横比
 
-Shell のサムネイル API は `SIIGBF_RESIZETOFIT` で縦横比を保った画像 (256xN など) を返す。
-これを 256x256 へ引き伸ばすと画像が潰れる。表示側が `object-cover` で正方形に収めるので、
-fast 経路 (`thumb.rs` の `generate_fast`) は Shell の結果をそのままアンシャープして返す。
-slow 経路は縦横比を保って拡大縮小し、中央で正方形に切り抜く (`fit_cover`)。どちらも
-`thumb.rs` / `wic.rs` の単体テストで固定している。
+サムネイルは長い辺を 256px とし、縦横比を保ったまま 256x256 の正方形の枠に収める
+(中央で切り抜かない。小さい画像も長辺を 256 に揃える)。Shell のサムネイル API は
+`SIIGBF_RESIZETOFIT` で縦横比を保った画像を返すが小さい画像は拡大しないので、fast 経路
+(`thumb.rs` の `generate_fast`) も Shell の結果に `fit_inside` を掛けてからアンシャープする。
+slow 経路 (`generate_slow`) もデコード結果に `fit_inside` を掛ける。どちらも `thumb.rs` /
+`wic.rs` の単体テストで固定している。
 
 ## Tauri: サムネイルキャッシュ
 
 キャッシュキーはファイルパス + サイズ + mtime + 画質 (`thumb.rs` の `cache_key`)。差し替えた
 画像に古いサムネイルは返さない。生成は `.jpg.tmp` に書いてから rename し、同じ画像の同時要求は
-キー単位のロックで 1 回にまとめる。キャッシュの上限 (512MB の LRU) は未実装 (TODO)。
+キー単位のロックで 1 回にまとめる。キャッシュは 512MB を上限とし、古い mtime のものから
+削除する (起動時と 5 分間隔、読み出しで mtime を更新)。
 
 ## Tauri: データの置き場所と Electron 版からの移行
 
