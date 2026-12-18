@@ -1,109 +1,85 @@
 # 開発時の落とし穴
 
-## SQLite の LIKE と Windows パス
+## Tauri: フロントは開発サーバーを使わない
 
-エスケープ文字には `!` を使う。`\` は Windows のパス区切りと衝突し、パターン側の二重化を
-忘れやすい。`src/main/db/sync.ts` の `escapeLike` は `!` `%` `_` を `!` でエスケープし、
-`pathScopePattern` がライブラリのパスに区切り文字を足してから `%` を付ける。
-`D:\images` が `D:\images_old` に一致しないのはこの区切りのおかげ。
+`tauri.conf.json` に `devUrl` が無いので、`cargo tauri dev` は内蔵の静的サーバー (ポート 1430) で
+ビルド済みの `poc/tauri/ui/dist` を配信する。フロントを変えたら Vite のビルドをやり直して
+再読み込みする。アプリへの引数は `cargo tauri dev -- -- --library <path>` のように `-- --` の後ろに書く。
 
-```ts
-const escapeLike = (str: string) => str.replace(/[!%_]/g, '!$&')
-db.prepare("SELECT id, filepath FROM images WHERE filepath LIKE ? ESCAPE '!'").all(pattern)
-```
+## Tauri: `media` プロトコルと CSP
 
-## Prettier の "Delete CR"
+画像は `http://media.localhost/<path>?size=thumb` で返す (`poc/tauri/ui/media.ts`)。パスは
+セグメント単位でエンコードし、`#` や `?` を含むファイル名でも壊れないようにする。
+返してよいのは DB の `images` に登録済みのパスだけで、未登録は 403。DOM の CSP
+(`tauri.conf.json` の `app.security.csp`) の `img-src` に `http://media.localhost` を入れ、
+`connect-src` に `ipc: http://ipc.localhost` を入れる。CSP を締めると画像が出ない・IPC が
+動かないときはここを確認する。
 
-`.gitattributes` は `* text=auto eol=lf`。CRLF が混ざると Prettier が削除差分を出す。
+## Tauri: 検証用のリモートデバッグポート
 
-- `npm run format` または `npm run lint -- --fix` を先に実行する
-- エディタ側で CRLF を保存しない。改行コードを手で変換しない
+リリースの exe に `--remote-debugging-port` を入れると、どのプロセスからでも WebView を
+操作できる。`tauri.conf.json` には書かず、E2E (`poc/tauri/tests/e2e.cjs`) だけが
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223` を付けて起動する。
+Playwright はこの CDP に接続し、`window.electron.ipcRenderer.invoke` をそのまま呼ぶ。
 
-## `useEffect` 内の async
+## Tauri: サムネイルの縦横比
 
-`useEffect` のコールバックを `async` にしない。自己実行の非同期関数にするか、
-依存を明示したコールバックから呼ぶ。
+Shell のサムネイル API は `SIIGBF_RESIZETOFIT` で縦横比を保った画像 (256xN など) を返す。
+これを 256x256 へ引き伸ばすと画像が潰れる。表示側が `object-cover` で正方形に収めるので、
+fast 経路 (`thumb.rs` の `generate_fast`) は Shell の結果をそのままアンシャープして返す。
+slow 経路は縦横比を保って拡大縮小し、中央で正方形に切り抜く (`fit_cover`)。どちらも
+`thumb.rs` / `wic.rs` の単体テストで固定している。
 
-## ネイティブモジュール (better-sqlite3 / sharp / onnxruntime-node)
+## Tauri: サムネイルキャッシュ
 
-- `electron-vite.config.ts` の `rollupOptions.external` に入れる
-- `electron-builder.yml` の `asarUnpack` に対象を追加する
-  (`onnxruntime-node/bin`、`sharp/vendor`)
-- どちらかを忘れるとパッケージ版だけ `MODULE_NOT_FOUND` になる
+キャッシュキーはファイルパス + サイズ + mtime + 画質 (`thumb.rs` の `cache_key`)。差し替えた
+画像に古いサムネイルは返さない。生成は `.jpg.tmp` に書いてから rename し、同じ画像の同時要求は
+キー単位のロックで 1 回にまとめる。キャッシュの上限 (512MB の LRU) は未実装 (TODO)。
 
-`tests/db*.test.ts` は better-sqlite3 を Node 上で直接ロードする。v13 は Node-API の
-プリビルドを同梱しているため、`postinstall` の `electron-builder install-app-deps` 後でも
-Electron / Node の双方で動く。各テストは `os.tmpdir()` に作ったライブラリへ
-`dbManager.connect` してから実行し、`afterAll` で `close` と削除を行う。接続しないと
-`Database not connected` で落ちる (`vitest.config.ts` からは `tests/e2e/**` のみ除外)。
+## Tauri: データの置き場所と Electron 版からの移行
 
-## IPC ハンドラの登録
+userData は identifier の `%APPDATA%\com.antigravity.taggedviewer`。初回起動時に Electron 版の
+`%APPDATA%\taggedviewer` (または `TaggedViewer`) から `global-settings.json` と `models/` を
+一度だけコピーし、`.migrated-from-electron` を残す (`state.rs`)。サムネイルは移さず作り直す。
+identifier を変えると置き場所が変わるので、移行コードもあわせて見直す。
 
-`setupIPC` は最初のウィンドウでハンドラ登録と DB 初期化を行い、2 回目以降は
-`currentWindow` を差し替えて即 return する。ウィンドウを再生成しても `ipcMain.handle` を
-二重登録しないが、ハンドラ内では引数ではなく `currentWindow` を参照すること。
+## Tauri: `shim.ts` の引数と戻り値
 
-## `media://` のアクセス制限
+レンダラーは Electron の preload と同じ `window.electron.ipcRenderer.invoke(channel, ...args)` を
+呼ぶ。`poc/tauri/ui/shim.ts` が `invoke('ipc_invoke', { channel, args })` に変換し、Rust の
+`ipc.rs` が `args[0]` から読む。チャンネルを増やすときは `ipc-channels.ts` (許可リスト)・
+`lib/ipc.ts`・`ipc.rs` の 3 つを揃える。`send('ondragstart')` は shim では今のところ無視される。
 
-`media://` は DB の `images` に登録済みのパスだけを返す (拡張子も画像に限定)。
-スキャン結果を DB に入れる前に描画しようとすると 403 になるので、
-`addFilesInBatches` の完了後に一覧を更新する。
+## Tauri: 本番ログ
 
-Windows では URL のホストが小文字化される (`media://e/...`)。そのまま DB の `E:\...` と比較すると
-不一致で 403 になるため、`src/main/media-path.ts` の `normalizeMediaFilePath` で
-ドライブレターを大文字に戻してから照合する。パス変換を変えるときは必ずここを通す。
+開発時と `TAGGEDVIEWER_DEBUG=1` のときだけ `crate::dlog!` が stderr に出す。本番ビルドでは
+詳細ログを出さない (`windows_subsystem = "windows"` でコンソールも持たない)。
 
-## UtilityProcess のワーカーモード
+## SQLite
 
-- `src/main/index.ts` で `electron` の `app` などをトップレベル import しない
-- ワーカーのスクリプトは `out/main/index.js` を自前で fork する。開発時は
-  `process.cwd()/out/main/index.js`、パッケージ時は `__dirname/index.js`
-- ビルド前に `out/` が無いと `integrity.test.ts` が失敗する
+接続は 1 本だけで、WAL、`synchronous=NORMAL`、`temp_store=MEMORY`、64MB キャッシュ、
+`foreign_keys=ON`。終了時 (`RunEvent::Exit`) に `PRAGMA wal_checkpoint(TRUNCATE)` をして閉じる。
+スキーマは `user_version` で管理し、アプリより新しい DB には触らない。タグを書き換えたら
+`invalidate_tags` でキャッシュを捨てる。DB 関数は `*_db(db: &mut DbState, ...)` に分けて
+メモリ内 SQLite でテストする。
 
-## `media://` と Windows のドライブパス
+## レンダラーの既存の注意 (移行後も有効)
 
-URL は `lib/media.ts` の `mediaUrl` が組み立てる。`encodeURI` では `#` と `?` が残って
-フラグメント / クエリ扱いになるため、パスを `/` で分けてセグメント単位で
-`encodeURIComponent` し、ドライブのコロンだけ戻す。
-`main-app.ts` 側でホスト名 (`C:`) を復元し、先頭の `/` を落として `normalize` する。
-パスの組み立てを変えるときはこの両方を確認する。
+- `useEffect` のコールバックを `async` にしない。自己実行の非同期関数か依存を明示した
+  コールバックで書く
+- タグ絞り込みは `{all, any, none}`。`all` はタグごとの `EXISTS`、`any` は `IN`、`none` は
+  `NOT EXISTS` を AND でつなぐ。総件数は `COUNT(*) OVER ()` で一覧と同じクエリから返す
+- 一覧のセルは実 `button` (アクセシブル名はファイル名、複数選択中は `aria-pressed`)
+- CSP は `tauri.conf.json`。`img-src` は `'self' data: blob: http://media.localhost` だけ
+- ライブラリ切替 (`lib:open`) は監視・プロンプト索引を止め、DB を開き直してウィンドウを
+  再読み込みする。停止を忘れると前のライブラリへ書き込む
+- Windows のパス区切りは DB と URL で揃える (`scan::normalize_path`)。
+  Electron 版にあったドライブレターの大文字小文字・NFC の正規化は Rust 側では未対応 (TODO)
+- Prettier の "Delete CR": `.gitattributes` は `* text=auto eol=lf`。CRLF を保存しない
 
-## タグ絞り込みは AND / OR / NOT
+## Electron 版の既存の注意 (移行完了まで残る)
 
-一覧は `getImagesByTagFilter` が `{all, any, none}` を受け取り、`all` はタグごとの `EXISTS`、
-`any` は `IN`、`none` は `NOT EXISTS` で判定して AND でつなぐ。旧来の `getImagesByTags` は
-`all` だけの条件に委譲する。総件数は `COUNT(*) OVER ()` で一覧と同じクエリから返る。
-
-## サムネイルキャッシュ
-
-キャッシュキーはファイルパスと元画像のサイズ・mtime のハッシュ。差し替えた画像に古い
-サムネイルは返さない。1 枚 1 ファイルで、容量 (既定 512 MB) を超えたら最後に使われたのが
-古いものから消す。`<userData>/thumbnails/` を消せば再生成される。
-
-## リリースの publish 先
-
-`electron-builder.yml` の `publish.owner` / `repo` が配布先。リポジトリを移したらここも直す
-(旧 owner のままだと、Release ワークフローは旧リポジトリへ上げようとして publish 段階で失敗する)。
-`--publish always` が作るのはドラフトで、公開するまで `releases/latest` には出ない。アプリの
-更新チェックは latest を引くので、ドラフトのままでは「更新なし」になる。
-
-## Microsoft Store (appx) のパッケージ
-
-`appx` の `identityName` / `publisher` / `publisherDisplayName` は YAML から直接読まれ、
-`${env.X}` のマクロは展開されない。Partner Center の identity は直書きする。証明書を渡さないと
-「Windows Store only build」として未署名の `.appx` を作る (Store が再署名する)。MSIX のバージョンは
-`Major.Minor.Build.Revision` で Major が 0 にできないため、`package.json` が 0.x のままだと
-提出できない。`tests/packaging.test.ts` が identity と `dist:store` を見張っている。
-
-## リリース CI の依存インストール
-
-`node_modules` をキャッシュしてヒット時は `npm ci` を飛ばすため、`postinstall` の
-`electron-builder install-app-deps` も走らない (ネイティブモジュールはキャッシュ側を使う)。
-`npm ci` には `package-lock.json` と `package.json` の同期が必要なので、依存を変えたら lock も
-コミットする。キャッシュのキーは両ファイルのハッシュなので、変えれば入れ直される。
-
-## ライブラリ切替
-
-`lib:open` は DB を閉じる前に `stopBackgroundTasks` で監視・キュー・遅延同期を止め、最後に
-ウィンドウをリロードする。停止を忘れると前のライブラリへ書き込む。別のライブラリへ
-切り替えるときも `lib:open` にパスを渡す。
+- `tests/db*.test.ts` は Node 上で better-sqlite3 を直接ロードする (v13 は Node-API)
+- Electron E2E は `tests/e2e/fixtures.ts` の一時ライブラリと一時 userData で起動する
+- `media://` の許可制・`media-path.ts` のドライブレター正規化などは Electron 側の実装
+  (`src/main`) にある。Rust へ移すときに揃える

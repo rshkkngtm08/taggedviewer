@@ -1,0 +1,353 @@
+//! 既存レンダラーが呼ぶ `window.electron.ipcRenderer.invoke(channel, ...args)` を
+//! 1 本のコマンド `ipc_invoke` で受けて、チャンネルごとに処理する。
+
+use serde_json::{json, Value};
+use tauri::{Emitter, State};
+
+use crate::state::AppState;
+use crate::{db, prompt, scan, watch};
+
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+fn arg<'a>(args: &'a [Value], index: usize) -> Option<&'a Value> {
+    args.get(index).filter(|value| !value.is_null())
+}
+
+fn arg_str(args: &[Value], index: usize) -> Option<String> {
+    arg(args, index).and_then(|value| value.as_str()).map(|s| s.to_string())
+}
+
+fn arg_i64(args: &[Value], index: usize) -> Option<i64> {
+    arg(args, index).and_then(|value| value.as_i64().or_else(|| value.as_f64().map(|f| f as i64)))
+}
+
+fn arg_ids(args: &[Value], index: usize) -> Vec<i64> {
+    arg(args, index)
+        .and_then(|value| value.as_array())
+        .map(|items| items.iter().filter_map(|v| v.as_i64()).collect())
+        .unwrap_or_default()
+}
+
+fn arg_strings(args: &[Value], index: usize) -> Vec<String> {
+    arg(args, index)
+        .and_then(|value| value.as_array())
+        .map(|items| items.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect())
+        .unwrap_or_default()
+}
+
+fn to_value<T: serde::Serialize>(value: T) -> Result<Value, String> {
+    serde_json::to_value(value).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppState>) -> Result<Value, String> {
+    let st: &AppState = state.inner();
+    let args = args.as_slice();
+    match channel.as_str() {
+        // --- アプリ・設定 ---
+        "app:getVersion" => Ok(Value::String(APP_VERSION.to_string())),
+        "app:checkForUpdates" => Ok(json!({ "available": false, "storeManaged": true })),
+        "app:downloadUpdate" => Ok(json!({ "success": false, "error": "PoC does not support updates" })),
+        "app:installUpdate" => Ok(Value::Bool(false)),
+        "settings:get" => {
+            if !db::is_open(st) {
+                return Ok(json!({ "threadCount": 2, "language": "en", "thumbnailQuality": "fast" }));
+            }
+            to_value(db::get_settings(st)?)
+        }
+        "settings:set" => {
+            if !db::is_open(st) {
+                return Ok(json!({ "threadCount": 2, "language": "en", "thumbnailQuality": "fast" }));
+            }
+            let patch = arg(args, 0).cloned().unwrap_or_else(|| json!({}));
+            let watch_enabled = patch.get("watchEnabled").and_then(|v| v.as_bool());
+            let updated = db::update_settings(st, &patch)?;
+            if let Some(enabled) = watch_enabled {
+                if enabled {
+                    watch::start(st.app.clone());
+                } else {
+                    watch::stop(&st.app);
+                }
+            }
+            to_value(updated)
+        }
+        // --- ライブラリ ---
+        "lib:open" => {
+            let dir = match arg_str(args, 0) {
+                Some(dir) => Some(dir),
+                None => rfd::FileDialog::new()
+                    .set_title("ライブラリのフォルダを選択")
+                    .pick_folder()
+                    .map(|p| p.to_string_lossy().to_string()),
+            };
+            let Some(dir) = dir else { return Ok(Value::Null) };
+            watch::stop(&st.app);
+            prompt::cancel(st);
+            let opened = db::open_library(st, &dir)?;
+            scan::spawn_sync(st.app.clone(), true);
+            if db::get_settings(st).map(|s| s.watch_enabled).unwrap_or(false) {
+                watch::start(st.app.clone());
+            }
+            prompt::schedule_prompt_index(st.app.clone());
+            Ok(Value::String(opened))
+        }
+        "lib:current" => Ok(db::current_library(st).map(Value::String).unwrap_or(Value::Null)),
+        "lib:sync" => {
+            if !db::is_open(st) {
+                return Ok(json!({ "added": 0, "removed": 0, "addedPaths": [], "updatedPaths": [] }));
+            }
+            let summary = scan::sync_now(st, None)?;
+            if summary.added > 0 {
+                scan::start_queue(st.app.clone());
+                prompt::schedule_prompt_index(st.app.clone());
+            }
+            let changed: Vec<String> = summary
+                .added_paths
+                .iter()
+                .chain(summary.updated_paths.iter())
+                .cloned()
+                .collect();
+            if !changed.is_empty() {
+                scan::spawn_thumb_prefetch(st.app.clone(), changed);
+            }
+            to_value(summary)
+        }
+        "lib:rescan" => {
+            if !db::is_open(st) {
+                return Ok(json!({ "success": false }));
+            }
+            let _ = scan::sync_now(st, None);
+            db::reset_processed(st)?;
+            scan::start_queue(st.app.clone());
+            prompt::schedule_prompt_index(st.app.clone());
+            Ok(json!({ "success": true }))
+        }
+        "scan:start" => {
+            if db::is_open(st) {
+                scan::spawn_sync(st.app.clone(), true);
+                prompt::schedule_prompt_index(st.app.clone());
+            }
+            Ok(Value::Null)
+        }
+        "scan:resume" => {
+            if db::is_open(st) && db::unprocessed_count(st) > 0 {
+                scan::start_queue(st.app.clone());
+            }
+            Ok(Value::Null)
+        }
+        // --- 一覧・タグ ---
+        "db:getImages" => {
+            if !db::is_open(st) {
+                return Ok(json!({ "images": [], "total": 0 }));
+            }
+            let limit = arg_i64(args, 0).unwrap_or(100);
+            let offset = arg_i64(args, 1).unwrap_or(0);
+            let sort_by = arg_str(args, 2).unwrap_or_else(|| "date".to_string());
+            let order = arg_str(args, 3).unwrap_or_else(|| "desc".to_string());
+            let seed = arg_i64(args, 4);
+            to_value(db::get_images_page(st, limit, offset, &sort_by, &order, seed)?)
+        }
+        "db:getImageCount" => {
+            if !db::is_open(st) {
+                return Ok(json!(0));
+            }
+            Ok(json!(db::get_image_count(st)?))
+        }
+        "db:getTags" => {
+            if !db::is_open(st) {
+                return Ok(json!([]));
+            }
+            to_value(db::get_all_tags(st)?)
+        }
+        "db:getTagsForImage" => {
+            if !db::is_open(st) {
+                return Ok(json!([]));
+            }
+            let image_id = arg_i64(args, 0).ok_or_else(|| "imageId is required".to_string())?;
+            to_value(db::get_tags_for_image(st, image_id)?)
+        }
+        "db:getImagesByTagFilter" => {
+            if !db::is_open(st) {
+                return Ok(json!({ "images": [], "total": 0 }));
+            }
+            let filter: db::TagFilter = arg(args, 0)
+                .cloned()
+                .and_then(|value| serde_json::from_value(value).ok())
+                .unwrap_or_default();
+            let limit = arg_i64(args, 1).unwrap_or(100);
+            let offset = arg_i64(args, 2).unwrap_or(0);
+            let sort_by = arg_str(args, 3).unwrap_or_else(|| "date".to_string());
+            let order = arg_str(args, 4).unwrap_or_else(|| "desc".to_string());
+            let seed = arg_i64(args, 5);
+            to_value(db::get_images_by_tag_filter(st, &filter, limit, offset, &sort_by, &order, seed)?)
+        }
+        "db:toggleFavoriteTag" => {
+            let id = arg_i64(args, 0).ok_or_else(|| "id is required".to_string())?;
+            to_value(db::toggle_tag_flag(st, id, "is_favorite")?)
+        }
+        "db:toggleHiddenTag" => {
+            let id = arg_i64(args, 0).ok_or_else(|| "id is required".to_string())?;
+            to_value(db::toggle_tag_flag(st, id, "is_hidden")?)
+        }
+        "db:renameTag" => {
+            let tag_id = arg_i64(args, 0).ok_or_else(|| "tagId is required".to_string())?;
+            let name = arg_str(args, 1).unwrap_or_default();
+            db::rename_tag(st, tag_id, &name)
+        }
+        "db:mergeTags" => {
+            let source_id = arg_i64(args, 0).ok_or_else(|| "sourceId is required".to_string())?;
+            let target_id = arg_i64(args, 1).ok_or_else(|| "targetId is required".to_string())?;
+            db::merge_tags(st, source_id, target_id)
+        }
+        "db:addTagsToImages" => {
+            let ids = arg_ids(args, 0);
+            let names = arg_strings(args, 1);
+            Ok(json!(db::add_tags_to_images(st, &ids, &names)?))
+        }
+        "db:removeTagsFromImages" => {
+            let ids = arg_ids(args, 0);
+            let names = arg_strings(args, 1);
+            Ok(json!(db::remove_tags_from_images(st, &ids, &names)?))
+        }
+        "db:getTagGroups" => {
+            if !db::is_open(st) {
+                return Ok(json!([]));
+            }
+            to_value(db::get_all_tag_groups(st)?)
+        }
+        "db:createTagGroup" => {
+            let pt = arg(args, 0).cloned().unwrap_or_else(|| json!({}));
+            let name = pt.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let tag_ids: Vec<i64> = pt
+                .get("tagIds")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|v| v.as_i64()).collect())
+                .unwrap_or_default();
+            to_value(db::create_tag_group(st, &name, &tag_ids)?)
+        }
+        "db:updateTagGroup" => {
+            let pt = arg(args, 0).cloned().unwrap_or_else(|| json!({}));
+            let id = pt.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+            let name = pt.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let tag_ids: Vec<i64> = pt
+                .get("tagIds")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|v| v.as_i64()).collect())
+                .unwrap_or_default();
+            to_value(db::update_tag_group(st, id, &name, &tag_ids)?)
+        }
+        "db:deleteTagGroup" => {
+            let pt = arg(args, 0).cloned().unwrap_or_else(|| json!({}));
+            let id = pt.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+            to_value(db::delete_tag_group(st, id)?)
+        }
+        "db:getSmartFolders" => {
+            if !db::is_open(st) {
+                return Ok(json!([]));
+            }
+            to_value(db::get_smart_folders(st)?)
+        }
+        "db:saveSmartFolder" => {
+            let pt = arg(args, 0).cloned().unwrap_or_else(|| json!({}));
+            let name = pt.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let filter: db::TagFilter = pt
+                .get("filter")
+                .cloned()
+                .and_then(|value| serde_json::from_value(value).ok())
+                .unwrap_or_default();
+            to_value(db::save_smart_folder(st, &name, &filter)?)
+        }
+        "db:deleteSmartFolder" => {
+            let id = arg_i64(args, 0).unwrap_or(0);
+            to_value(db::delete_smart_folder(st, id)?)
+        }
+        "db:clear" => {
+            if !db::is_open(st) {
+                return Ok(Value::Bool(false));
+            }
+            db::clear_database(st)?;
+            let _ = st.app.emit("scan:complete", ());
+            Ok(Value::Bool(true))
+        }
+        "db:exportTags" => Ok(json!({ "success": false, "reason": "error" })),
+        "db:importTags" => Ok(json!({ "success": false, "reason": "error" })),
+        // --- 画像操作 ---
+        "images:retag" => {
+            if !db::is_open(st) {
+                return Ok(json!(0));
+            }
+            let ids = arg_ids(args, 0);
+            let count = db::reset_processed_images(st, &ids)?;
+            scan::start_queue(st.app.clone());
+            Ok(json!(count))
+        }
+        "images:fileOperation" => Ok(json!({
+            "copied": 0, "moved": 0, "failed": 0, "canceled": false, "movedFrom": [], "errors": []
+        })),
+        "images:cancelFileOperation" => Ok(Value::Bool(true)),
+        // --- ダイアログ・シェル ---
+        "dialog:openDirectory" => {
+            let picked = rfd::FileDialog::new()
+                .pick_folder()
+                .map(|p| Value::String(p.to_string_lossy().to_string()))
+                .unwrap_or(Value::Null);
+            Ok(picked)
+        }
+        "shell:showItemInFolder" => {
+            if let Some(filepath) = arg_str(args, 0) {
+                let _ = std::process::Command::new("explorer")
+                    .arg(format!("/select,{filepath}"))
+                    .spawn();
+            }
+            Ok(Value::Bool(true))
+        }
+        "shell:openExternal" => Ok(Value::Bool(false)),
+        // --- 先読み・メタデータ・プロンプト (PoC では最小) ---
+        "thumbs:prefetch" => {
+            let paths = arg_strings(args, 0);
+            if db::is_open(st) && !paths.is_empty() {
+                scan::spawn_thumb_prefetch(st.app.clone(), paths);
+            }
+            Ok(json!({ "generated": 0, "skipped": 0, "failed": 0, "stopped": false }))
+        }
+        "image:getMetadata" => Ok(Value::Null),
+        "db:searchImagesByPrompt" => {
+            if !db::is_open(st) {
+                return Ok(json!({ "images": [], "total": 0 }));
+            }
+            let query = arg_str(args, 0).unwrap_or_default();
+            let limit = arg_i64(args, 1).unwrap_or(100);
+            let offset = arg_i64(args, 2).unwrap_or(0);
+            let sort_by = arg_str(args, 3).unwrap_or_else(|| "date".to_string());
+            let order = arg_str(args, 4).unwrap_or_else(|| "desc".to_string());
+            let filter: db::TagFilter = arg(args, 5)
+                .cloned()
+                .and_then(|value| serde_json::from_value(value).ok())
+                .unwrap_or_default();
+            let seed = arg_i64(args, 6);
+            to_value(db::search_images_by_prompt(
+                st, &query, &filter, limit, offset, &sort_by, &order, seed,
+            )?)
+        }
+        "prompt:index" => {
+            if !db::is_open(st) {
+                return Ok(json!({ "indexed": 0, "failed": 0, "stopped": true }));
+            }
+            // 索引は別スレッドで動かし、画面 (Tauri のコマンド処理) を止めずに完了結果だけ返す
+            let epoch = st.prompt_epoch.load(std::sync::atomic::Ordering::SeqCst);
+            let handle = st.app.clone();
+            match tauri::async_runtime::spawn_blocking(move || prompt::run_prompt_index(handle, epoch)).await {
+                Ok(result) => to_value(result),
+                Err(err) => Err(format!("prompt index task failed: {err}")),
+            }
+        }
+        "prompt:getForImage" => {
+            if !db::is_open(st) {
+                return Ok(Value::Null);
+            }
+            let Some(image_id) = arg_i64(args, 0) else { return Ok(Value::Null) };
+            Ok(db::get_prompt_for_image(st, image_id)?.unwrap_or(Value::Null))
+        }
+        other => Err(format!("Unsupported IPC channel in PoC: {other}")),
+    }
+}

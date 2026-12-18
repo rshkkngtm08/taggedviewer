@@ -1,0 +1,323 @@
+# TaggedViewer Tauri 2 (Rust)
+
+Electron から Tauri 2 へ移行できるかを確かめるための縦切り PoC。既存の Electron アプリとは
+独立している (`npm run build` / `test:unit` / `test:e2e` の対象外)。ライブラリ DB の形式は
+既存アプリと同じ (`<ライブラリ>/.taggedviewer/taggedviewer.sqlite`、スキーマバージョン 1)。
+
+## 動く範囲
+
+- ライブラリを開く (`--library <path>`、`TAGGEDVIEWER_POC_LIBRARY`、前回のライブラリ、ダイアログ)
+- 走査・同期 (新規登録、mtime 変更で `processed=0`、消えたファイルの削除)
+- 既存 React レンダラー (`src/renderer/src`) をそのまま表示し、一覧・タグ絞り込み・
+  サイドバー・タググループ・スマートフォルダ・Lightbox・検索 UI を使う
+- `media` カスタムプロトコル (`http://media.localhost/...`) で元画像と 256px JPEG サムネイルを返す
+  (DB に登録済みのパスだけ)
+- サムネイルの fast 経路は Windows の Shell サムネイル API (`IShellItemImageFactory::GetImage`)
+  とアンシャープ (sigma 0.8)。失敗したときは `image` クレートのデコードに落とす
+- WD14 推論 (`ort` 2.0.0-rc.15 + ONNX Runtime 1.31、DirectML → 失敗時は CPU)。既存と同じモデル・
+  同じ前処理 (448x448 にリサイズ、0..255 の RGB、閾値 0.35)、結果を DB に書き込む。
+  fp16 モデルがあれば DirectML では fp16 を使う (約 2 倍速、main 約 480 MB)。CPU に
+  落ちたときは fp32 モデルを使う (結果は fp32 と同じ)
+- 未処理画像のタグ付けキューをバックグラウンドで実行し、`scan:start` / `scan:progress` /
+  `scan:complete` を送る
+- タグのお気に入り / 非表示、タグ追加・削除、未タグに戻す、改名・統合、タググループ、
+  スマートフォルダ、設定の読み書き、ライブラリのクリア
+- プロンプトの索引化と FTS5 全文検索 (既存と同じ PNG の tEXt / iTXt 抽出、A1111 / ComfyUI /
+  NovelAI、`prompt:index` / `prompt:getForImage` / `db:searchImagesByPrompt`、タグ条件・
+  並び順・ページング対応)。ライブラリを開いて 6 秒後に裏で索引化し、`prompt:progress` を送る
+- ファイル監視による自動同期 (`settings.watchEnabled`)。既存と同じくルートとサブフォルダの
+  追加・差し替え (mtime 更新で再タグ付け)・削除を反映し、`scan:complete` を送る。隠しファイルと
+  画像以外は無視。監視中に追加された画像のプロンプトは自動では索引化しない (既存版と同じく
+  `prompt:index` か次回の起動で入る)。イベントのまとめ待ちは 2 秒 (既存の chokidar は
+  安定待ち 1 秒 + flush 2 秒で約 3 秒)
+
+## 未実装 (移行時に必要)
+
+- サムネイルは fast 経路 (Shell + アンシャープ) だけ。`thumbnailQuality = high` の分岐は無い
+- Shell サムネイルは Windows のみ (非 Windows は `image` クレートのデコード)
+- 画像メタデータ (`image:getMetadata`)
+- ファイルのコピー / 移動、タグのエクスポート / インポート
+- 自動アップデート、コード署名、MSIX (Windows ストア) のパッケージ作成
+- エラー処理・リトライ・競合の扱いは最小限 (PoC 用)
+
+## Node の扱い
+
+実行ファイルに Node は入らない。ビルド時にだけ Node (既存の Vite / React / Tailwind) を使い、
+Tauri CLI は `cargo install tauri-cli` の Rust バイナリを使う。フロントのビルドも Rust だけで
+完結させたい場合は `ui/` を別の方法でビルドする必要がある (PoC では未対応)。
+
+## 構成
+
+- `ui/`: Vite の設定、エントリ、`shim.ts`、`media.ts`
+  - `shim.ts`: 既存レンダラーが使う `window.electron.ipcRenderer` を Tauri の
+    `invoke('ipc_invoke', { channel, args })` と `event.listen` に橋渡しする
+  - `media.ts`: `media://...` の代わりに `http://media.localhost/...` を返す
+  - Vite のプラグインが既存レンダラーの `lib/media` の import だけを `ui/media.ts` に差し替える
+- `tools/make_fp16.py`: fp32 モデルを fp16 に変換するスクリプト (`onnxconverter_common`)
+- `src-tauri/`: Rust 側
+  - `src/db.rs`: rusqlite (bundled) の接続、スキーマ作成、一覧・タグ・設定・同期・結果書き込み
+  - `src/infer.rs`: モデルの探索・セッション生成・前処理・推論
+  - `src/thumb.rs`: サムネイル生成とキャッシュ (`<userData>/thumbnails`)
+  - `src/wic.rs`: Windows の Shell サムネイル取得とアンシャープ (Windows のみビルド)
+  - `src/media.rs`: `media` プロトコル
+  - `src/scan.rs`: ディレクトリ走査、同期、タグ付けキュー、サムネイル先読み
+  - `src/prompt.rs`: PNG からのプロンプト抽出、索引化ループ (`prompt:progress`)
+  - `src/watch.rs`: ファイル監視 (notify-debouncer-full) と差分の DB 反映
+  - `src/ipc.rs`: 既存 IPC チャンネルの対応表 (1 本の `ipc_invoke` で受ける)
+  - `src/main.rs`: Tauri の起動、単一インスタンス、プロトコル登録、Electron 版データの移行、
+    起動時のライブラリを開く処理、終了時の DB クローズ
+
+## 開発ビルド
+
+開発中は `cargo tauri dev` を使う (デバッグビルド、Rust の変更は再ビルドして起動し直す)。
+フロントは Vite のビルド結果 (`ui/dist`) を読むだけで、開発サーバーは使わない。
+
+```bash
+# 1. フロントをビルドする (ui/ や src/renderer/ を変えたときだけ)
+./node_modules/.bin/vite build --config poc/tauri/ui/vite.config.ts
+
+# 2. 起動 (Rust を変えたら自動で再ビルドされる)
+cd poc/tauri/src-tauri && cargo tauri dev -- -- --library <ライブラリ>
+```
+
+- アプリへの引数は `-- --` の後ろに書く (`tauri dev -- [runnerArgs] -- [appArgs]`)。
+  `--library` を省くと前回のライブラリかダイアログを使う。
+  環境変数は `TAGGEDVIEWER_POC_MODELS=... cargo tauri dev -- --` のように前へ付ける。
+- `tauri.conf.json` に `devUrl` が無いので、`cargo tauri dev` は内蔵の静的サーバー (ポート 1430) で
+  `ui/dist` を配信する。
+- 初回の `cargo tauri dev` は `target/debug/DirectML.dll` を ort-sys が用意する。無いと
+  DirectML が使えず CPU に落ちるので、`cargo build` (dev) を一度通すと確実。
+- フロントを書き換えたら `vite build` をやり直して、ウィンドウを再読み込みするか dev を再起動する。
+- モデルを置かない場合はタグ付けキューは動かないが、一覧・サムネイル・監視の確認はできる。
+
+## リリースビルド
+
+前提: Rust (MSVC)、WebView2 Runtime、Node 22 以上 (フロントのビルドのみ)。
+
+```bash
+# 1. フロント (既存の node_modules の Vite を使う)
+./node_modules/.bin/vite build --config poc/tauri/ui/vite.config.ts
+
+# 2. Tauri CLI (初回のみ)
+cargo install tauri-cli --version 2.13.1 --locked
+
+# 3. 一度 Rust をビルドして ort-sys が DirectML.dll を取得する
+cd poc/tauri/src-tauri && cargo build --release && cd ../../../..
+
+# 4. DirectML.dll をバンドル用にコピーする (gitignore 済み)
+cp -L poc/tauri/src-tauri/target/release/DirectML.dll poc/tauri/src-tauri/resources/DirectML.dll
+
+# 5. リリースビルド + NSIS インストーラ
+cd poc/tauri/src-tauri && cargo tauri build
+```
+
+`target/release/bundle/nsis/TaggedViewer_2.0.0_x64-setup.exe` ができる。
+インストーラが要らないときは `cd poc/tauri/src-tauri && cargo build --release` だけでよい
+(`target/release/taggedviewer.exe`)。
+
+実行 (モデルは既存の `out/test-user-data/models` か `test_models` を環境変数で指定):
+
+```bash
+TAGGEDVIEWER_POC_MODELS=F:/codes/freebuff/taggedviewer/test_models \
+  poc/tauri/src-tauri/target/release/taggedviewer.exe --library <ライブラリ>
+```
+
+モデルは `TAGGEDVIEWER_POC_MODELS` → `<userData>/models` → カレントディレクトリ配下の
+`out/test-user-data/models` / `test_models` の順に探す。ファイル名は fp32 が
+`wd-v1-4-convnext-tagger-v2.onnx` か `model.onnx`、fp16 が
+`wd-v1-4-convnext-tagger-v2.fp16.onnx` / `wd-v1-4-convnext-tagger-v2-fp16.onnx` /
+`model.fp16.onnx` / `model-fp16.onnx`、タグが `selected_tags.csv` か `tags.csv`。
+
+同じ場所に fp16 と fp32 の両方を置くのがおすすめ。DirectML が使えるときは fp16、
+CPU に落ちたとき (または `TAGGEDVIEWER_POC_PROVIDER=cpu`) は fp32 を選ぶ。fp16 だけでも
+動く (CPU では fp16 を読み込み時に fp32 に戻すので遅くなる)。fp16 ファイルは
+`uv run --with onnx --with onnxconverter-common python poc/tauri/tools/make_fp16.py <fp32.onnx> <出か所>/model-fp16.onnx`
+で作れる。元の配布元に fp16 は無いため、実配布では変換済みモデルの置き場所
+(GitHub Releases か自前の HF リポジトリなど) が必要。配布物のサイズは変わらず、
+初回ダウンロードが 370 MB → 185 MB になる。
+
+データの置き場所: `%APPDATA%\com.antigravity.taggedviewer` (`poc-state.json` と `thumbnails/`)。
+初回起動時に Electron 版の `%APPDATA%\taggedviewer` (または `TaggedViewer`) から
+`global-settings.json` と `models/` を一度だけコピーする (サムネイルは移さない)。
+移行後は `.migrated-from-electron` が残り、2 回目はコピーしない。
+
+セキュリティ: ウィンドウの CSP を `default-src 'self'` ベースにし、画像は `http://media.localhost` と
+`data:` / `blob:` だけを許可する。リリースの exe に検証用ポートは入れない。E2E では
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223` を付けて起動する。
+単一インスタンス (`tauri-plugin-single-instance`) と、終了時の WAL チェックポイントを持つ。
+開発時と `TAGGEDVIEWER_DEBUG=1` のときだけ stderr に詳細ログを出す。
+
+計測用の環境変数 (通常は設定しない):
+
+- `TAGGEDVIEWER_POC_PROVIDER=cpu`: DirectML を試さず CPU だけで動かす
+- `TAGGEDVIEWER_POC_ORT_CONFIG=key=value,key=value`: ORT のセッション設定を足す
+  (例: `session.use_env_allocators=0`)
+- `TAGGEDVIEWER_POC_DEVICE_INIT=1`: `with_device_allocated_initializers` を付ける
+
+各段階のメモリ (workingSet / peak / private) は stderr に `[Mem]` で出る。
+
+## テスト
+
+- 単体テスト (`prompt.rs` / `db.rs`):
+
+```bash
+cd poc/tauri/src-tauri && cargo test
+```
+
+  メモリ内の SQLite を使い、実データやファイルを触らずに次を確かめる。
+  - PNG の tEXt / iTXt の読み取り (壊れたファイル、IEND で終了、IDAT の扱い等)
+  - プロンプト抽出 (A1111 の parameters、ComfyUI の prompt JSON、NovelAI の Comment、長さの切り詰め)
+  - FTS クエリの変換、索引の保存と再試行、全文検索 (AND・カンマ区切り・negative / model / raw)、
+    タグ条件との併用、ページング、`getForImage` の項目
+  - 監視の差分反映 (追加・mtime 更新で processed=0・変化なしの再処理なし・削除で FTS とタグも消える・
+    フォルダ削除時の配下検索)
+  - サムネイルの縦横比 (Shell のサムネイルが元の比率を保つ、正方形への切り抜きが中央で歪まない)
+
+- E2E テスト (`tests/e2e.cjs`):
+
+```bash
+# 先に cargo build --release で exe を作っておく
+node poc/tauri/tests/e2e.cjs
+```
+
+  OS の一時フォルダにテスト用ライブラリを作り、モデルを置かずに exe を起動して IPC で確認する
+  (モデルが無いのでタグ付けはしない)。PNG は A1111 tEXt / iTXt、ComfyUI、NovelAI、テキスト無し、
+  それに JPEG の 6 枚。プロンプト索引・抽出・検索 11 クエリ・タグ条件・ページングと、監視の追加・
+  差し替え・削除・サブフォルダ追加・フォルダ削除・無視 (隠し/非画像)・`watchEnabled=false` を
+  確かめる。エラーが 1 つでもあれば終了コード 1。CDP の 9223 番ポートを使うので、実行中は
+  他の PoC を閉じる。終了後に一時フォルダは削除される。
+
+結果 (2026-12-18、このマシン): `cargo test` 13 件すべて成功、E2E 35 項目すべて成功。
+
+## 実測 (2026-12-18、Windows 11 / このマシン)
+
+条件: `temp/poc-lib` (PNG 5 枚、1.0〜3.1 MB)、`test_models` の fp32 モデル、ORT 1.31 DirectML。
+Electron 1.0.1 の値は既存の `docs/performance.md` (7,433 枚、ORT 1.23.2、DirectML) と
+`dist/` の成果物から。
+
+| 項目 | Electron 1.0.1 | Tauri PoC |
+| :--- | ---: | ---: |
+| インストーラ | 131,327,799 bytes (126 MB) | 17,410,544 bytes (16.6 MiB) |
+| 展開後 (exe + DLL) | 397 MB | 53.3 MB (exe 34.7 MB + DirectML.dll 18.5 MB) |
+| 起動 → ウィンドウ (ハンドル取得) | 384 ms (実データ) | 31〜105 ms |
+| 起動 → 最初のサムネイル | 809 ms (実データ、キャッシュ空) | 575 / 617 / 715 ms (中央値 617 ms) |
+| 5 枚のサムネイルが揃うまで | 1,074 ms (24 枚) | 624〜763 ms |
+| サムネイル 1 枚 (生成時) | 7.3 ms (WIC + アンシャープ) | 8〜10 ms (Shell + アンシャープ、初回 47〜57 ms) |
+| 推論 1 枚 (DirectML、前処理込み) | 401〜430 ms | 90〜130 ms (推論 65〜81 ms + デコード 17〜48 ms) |
+| モデル生成 (初回のみ) | 6.7 秒 (CPU/Python の参考値) | 1.6〜5.7 秒 |
+| メモリ (プロセスツリーのワーキングセット) | 未計測 (CPU ワーカー単体の RSS は 441.7→582.6 MB、ピーク 821.9 MB) | アイドル 435 MB (main 60 + WebView2 約 375) / 推論後 1,050〜1,082 MB (main 657〜661 + WebView2 約 390〜410) |
+
+- サイズは DirectML.dll を同梱し、モデルは同梱しない (既存と同じく初回に取得する前提)。
+  WebView2 Runtime は OS 側 (Windows 11 は標準)。配布物 (インストーラ) のサイズは
+  モデルを同梱しないので fp16 でも変わらない。
+- fp16 モデルを採用すると、初回ダウンロードのモデルサイズが 370 MB → 185 MB (約半分) に
+  なる。元の配布元 (`SmilingWolf/wd-v1-4-convnext-tagger-v2`) に fp16 は無いので、
+  実配布では変換済みモデルの置き場所 (GitHub Releases か自前の HF リポジトリなど) を
+  用意する必要がある。
+- 起動と推論は速い。推論の差は ORT のバージョン差 (1.23.2 → 1.31) と Rust 側の扱いの差を
+  含むため、PoC ではどちらが効いているかは切り分けていない。
+- サムネイルは Shell サムネイル API + アンシャープを移植した。1 枚 8〜10 ms (初回のみ
+  COM・Shell の準備で 47〜57 ms) で、Electron の 7.3 ms とほぼ同等。
+- メモリは PoC の main プロセスが推論後に 60 → 661 MB まで増える。内訳は下の
+  「main プロセスのメモリ内訳と fp16」を参照。
+- Electron 版のアプリ全体のメモリはこの環境で取り直せなかった (隔離した userData で同じ
+  5 枚を処理させたが、ワーカーが 60 秒たってもタグ付けを完了しなかった)。表の Electron の
+  値は CPU ワーカー単体の RSS で、アプリ全体ではない。
+- WebView2 の合計は 6 プロセスで約 390〜410 MB。移行するならメモリは要調整。
+- 起動時間は画像枚数とキャッシュ条件が Electron の実測と違うため、同程度の参考値。
+- 上の表は fp32 + DirectML の値。fp16 モデルも置くと既定では fp16 + DirectML になる
+  (推論 31〜41 ms、main 481〜501 MB。下の比較表を参照)。
+
+### main プロセスのメモリ内訳と fp16 (2026-12-18)
+
+条件: 同上 (PNG 5 枚、ORT 1.31)。main プロセスの working set / private bytes (コミット) を
+各段階で記録 (`GetProcessMemoryInfo`、`[Mem]` ログ)。fp16 モデルは既存の手順
+(`temp/quant/quantize.py` と同じ `onnxconverter_common` の `keep_io_types=True`) で作成した
+185.1 MB のファイルを使った。
+
+fp32 + DirectML の段階ごとの値 (MB):
+
+| 段階 | working set | private bytes |
+| :--- | ---: | ---: |
+| 起動直後 (キュー開始) | 29〜33 | 7〜8 |
+| セッション生成前 | 42〜46 | 16〜17 |
+| セッション生成後 (推論前) | 652〜656 | 1,018〜1,024 |
+| 5 枚推論後 | 657〜661 (ピーク 675〜679) | 1,285〜1,291 |
+
+- 増えるのはセッション生成 (モデル読み込み) の時点。推論 5 枚で増えるのは working set が
+  +5〜10 MB だけで、private bytes は +265 MB 増えるが常駐にはほぼ乗らない。
+- ORT の `session.use_env_allocators=0`、`session.enable_mem_pattern=0`、両方、
+  `with_device_allocated_initializers` はどれも値を変えなかった。
+
+モデルと実行先ごとの比較 (main プロセス、MB):
+
+| 構成 | セッション生成後 WS (private) | 5 枚推論後 WS (ピーク) | 推論 1 枚 | タグ一致 (Jaccard) |
+| :--- | ---: | ---: | ---: | ---: |
+| fp32 + DirectML (現行) | 652〜656 (1,018〜1,024) | 657〜661 (675〜679) | 65〜81 ms | 基準 |
+| fp16 + DirectML | 475〜496 (665〜670) | 481〜501 (502〜523) | 31〜41 ms | 0.750〜1.000 (平均 0.910、68 枚) |
+| fp32 + CPU | 428〜432 (400〜401) | 653〜657 (808〜812) | 277〜321 ms | 1.000 |
+| fp16 + CPU | 435〜439 (407〜409) | 676〜688 (815〜820) | 285〜347 ms | 1.000 |
+
+- CPU のセッション生成後 428 MB がモデル (370 MB) + ORT 本体。DirectML は同じ時点で
+  さらに +224 MB WS / +620 MB private を足す (デバイス側の重みの複製と作業領域)。
+  CPU では推論時に working set が +225 MB 増える (arena) が、DirectML はモデル読み込み時に
+  確保するため、最終の working set はどちらも約 660 MB になる。
+- fp16 + CPU は出力が fp32 と完全一致 (1.000) だが、読み込み時に fp32 へ戻るため
+  メモリも速度も変わらない (既存の `docs/performance.md` と同じ結果)。
+- fp16 + DirectML は fp16 のまま GPU で計算するため、main の working set が約 660 → 482 MB
+  (−175 MB、ピーク 675 → 503 MB)、private bytes が約 1,290 → 801 MB (−485 MB)、
+  推論が 65〜81 → 31〜41 ms (約 2 倍速) になる。モデル読み込みは 1.8〜2.4 秒。
+  ただしタグは fp32 と完全には一致しない (下の「fp16 + DirectML のタグ差分」を参照)。
+- fp16 + DirectML にすると、WebView2 (約 390〜410 MB) を含む合計は約 870〜910 MB
+  (fp32 は約 1,050〜1,080 MB)。
+
+### fp16 + DirectML のタグ差分 (68 枚、2026-12-18)
+
+fp32 + DirectML のタグ (しきい値 0.35) と比べた。評価セットは 68 枚:
+
+- 既存の `testimage` 5 枚
+- 既存 5 枚の変換 15 枚 (左右反転 / 中央 80% の切り抜き / 明るさ・コントラスト・彩度の変更)
+- Openverse の CC0 画像 48 枚 (アニメ・イラスト・風景などの検索語、最大 1024 px の JPEG)
+
+| グループ | 枚数 | 平均 Jaccard | 中央値 | 最小 | 完全一致 | fp32 の平均タグ数 | fp16 の平均タグ数 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 既存 5 枚 | 5 | 0.926 | 0.931 | 0.875 | 1 (20.0%) | 25.8 | 27.4 |
+| 変換 15 枚 | 15 | 0.911 | 0.923 | 0.815 | 2 (13.3%) | 26.6 | 28.2 |
+| CC0 48 枚 | 48 | 0.908 | 0.915 | 0.750 | 9 (18.8%) | 17.6 | 18.3 |
+| **全体** | **68** | **0.910** | **0.922** | **0.750** | **12 (17.6%)** | **20.2** | **21.1** |
+
+- 内訳: 完全一致 12 枚、0.95 以上 (不一致) 8 枚、0.8〜0.95 45 枚、0.8 未満 3 枚。56/68 枚で
+  タグが変わった。追加 97 個 / 削除 31 個で、fp16 のほうがタグを足す傾向がある。
+- 一番差が大きい例: CC0 の `cc0-027` (0.750、6 → 8 個、`english_text` と
+  `science_fiction` が追加)、`cc0-017` (0.760、19 → 25 個、6 個追加)、
+  `cc0-030` (0.778、`science_fiction` 追加・`standing` 削除)。
+- 再現性と実行先の切り分け (同じ 68 枚): fp16 + DirectML の 2 回実行どうしは 1.000、
+  fp32 の DirectML と CPU は 1.000、fp32 + DirectML と fp16 + CPU も 1.000。
+  fp16 + DirectML と fp16 + CPU の差は 0.910。差は fp16 の計算を GPU (DirectML) で
+  行ったときだけに出る。
+
+### プロンプト検索とファイル監視の確認 (2026-12-18)
+
+既存の Electron 1.0.1 と同じライブラリ DB のコピーを使い、同じ IPC を呼んで結果を比べた。
+
+- プロンプト検索: テスト用 PNG 7 枚 (A1111 の tEXt / iTXt、ComfyUI、NovelAI、テキスト無しの PNG、
+  JPG、既存の `testimage` にプロンプトが入っていた 1 枚)。PoC と Electron で次がすべて一致:
+  - `prompt:index` の結果 (indexed=7、failed=0)
+  - `prompt:getForImage` の prompt / negative / model / seed
+  - `db:searchImagesByPrompt` 12 クエリ (AND、カンマ区切り、モデル名、ヒット無し、記号のみ等)
+    の件数とファイル
+  - タグ条件 (`all`) との併用、limit / offset のページング
+- ファイル監視: `settings:set { watchEnabled: true }` のあと、ファイルを追加・差し替え・削除して
+  `db:getImages` と検索結果を比べた。PoC と Electron で同じ結果:
+  - 追加: 約 2.1 秒 (PoC) / 約 3.2 秒 (Electron) で件数に反映、タグ付けキューが動く
+  - 差し替え: mtime が変わり `processed=0` に戻って再タグ付け
+  - 削除: DB から消え、プロンプト検索からも消える (サブフォルダごとの削除も同じ)
+  - サブフォルダへの追加も反映
+  - 隠しファイル・テキスト・隠しフォルダは無視 (`scan:complete` も増えない)
+  - `watchEnabled: false` にすると反映されない
+- `prompt:index` は `ipc_invoke` を非同期コマンドにして別スレッドで索引を実行し、
+  完了結果だけを返す。3000 枚 (プロンプト付き PNG のハードリンク) で 17.4 秒かかる
+  索引中に `db:getImageCount` を 1318 回呼び、平均 2.4 ms、p95 3.3 ms、最大 9.1 ms だった。
+  進捗は `prompt:progress` が 87 回送られ、最後に `{ current: 0, total: 0 }` で終わる。
+- この環境では Electron のタグ付けワーカーが完了しなかったため、タグ付け完了後の値の比較は
+  PoC だけで行った (Electron の DB 反映と監視動作は上記のとおり一致)。

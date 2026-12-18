@@ -1,0 +1,37 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TaggedViewer",
+  "version": "2.0.0",
+  "identifier": "com.antigravity.taggedviewer",
+  "build": {
+    "frontendDist": "../ui/dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "TaggedViewer",
+        "width": 900,
+        "height": 670
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: http://media.localhost; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "resources": {
+      "resources/DirectML.dll": "DirectML.dll"
+    },
+    "windows": {
+      "nsis": {
+        "languages": ["Japanese", "English"],
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

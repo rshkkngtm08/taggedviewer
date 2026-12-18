@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## 未リリース (Tauri 2 移行中)
+
+### 変更
+
+- デスクトップシェルを Electron から Tauri 2 (Rust) へ置き換える作業を `feat/tauri-migration`
+  で開始した。Rust 実装は `poc/tauri/` にあり、既存のライブラリ DB (スキーマ v1) と React UI を
+  そのまま使う。実装済みの範囲とリリースまでの計画は `TODO.md` の「Rust/Tauri化」
+- アプリの名前・版・識別子を `TaggedViewer` / `2.0.0` / `com.antigravity.taggedviewer` にした。
+  データ置き場所は `%APPDATA%\com.antigravity.taggedviewer` になり、初回起動時に Electron 版の
+  前回ライブラリ (`global-settings.json`) とモデル (`models/`) を一度だけ引き継ぐ
+- ウィンドウの CSP を `default-src 'self'` ベースにし、検証用のリモートデバッグポートを
+  リリースの exe から外した (E2E は環境変数で付ける)
+- 単一インスタンス化と、終了時の WAL チェックポイントを追加した。詳細ログは開発時と
+  `TAGGEDVIEWER_DEBUG=1` のときだけ出す
+
+### 修正
+
+- サムネイルが縦横比を無視して 256x256 に引き伸ばされ、画像が潰れていたのを直した。
+  Shell のサムネイルは縦横比を保ったまま使い、デコード経路は中央で正方形に切り抜く
+- ドキュメント (`README.md`・`docs/architecture.md`・`docs/pitfalls.md`・`AGENTS.md`) を
+  Tauri 版の構成に合わせた
+
 ## 2026-12-10
 
 ### 配布

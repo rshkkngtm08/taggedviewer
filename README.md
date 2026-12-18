@@ -1,45 +1,47 @@
 # 🖼️ TaggedViewer
 
-> **ローカルAIの力で、大量の画像・AIイラストを一瞬で自動タグ付け＆スマート整理。**  
-> 完全ローカル完結型・超高速な Electron ベースのスマート画像ビューア。
+> **ローカル AI の力で、大量の画像・AI イラストを一瞬で自動タグ付け＆スマート整理。**
+> 完全ローカル完結型のスマート画像ビューア。
 
 ---
 
 ## 🌟 TaggedViewer とは？
 
-**「ローカルフォルダに溜まったAI画像やイラスト、探すのに苦労していませんか？」**
+**「ローカルフォルダに溜まった AI 画像やイラスト、探すのに苦労していませんか？」**
 
-`TaggedViewer` は、Hugging Face の **WD14 Tagger (ONNX Runtime)** を内蔵し、外部サーバーに画像を一切送信することなく、完全ローカルで高速に画像を全自動解析・タグ付けする次世代の画像管理アプリケーションです。
+`TaggedViewer` は、Hugging Face の **WD14 Tagger (ONNX Runtime)** を内蔵し、外部サーバーに画像を一切送信することなく、完全ローカルで高速に画像を全自動解析・タグ付けするデスクトップアプリです。
+シェルは **Tauri 2 (Rust)**、UI は React で作ります (v2 系から Electron を Rust 実装へ置き換え中)。
 
 ---
 
-## ✨ 5つの主な特徴
+## ✨ 主な特徴
 
 ### 1. 🤖 完全ローカル AI 自動タグ付け (WD14 Tagger)
 
 - **プライバシー完全重視**: 外部 API やクラウドを使わず、PC ローカル上で ONNX Runtime (WD14 Tagger / ConvNeXt) を実行。
-- **並列処理数の調整**: ご使用の PC スペックに合わせて、推論ワーカーへ同時に投入する処理数を調整（省電力〜高速スキャン）。
+- **DirectML 対応**: GPU があれば DirectML (fp16 モデル優先)、無ければ CPU にフォールバックする。
 
 ### 2. 📝 AI 生成プロンプトの自動抽出 (PNG Info)
 
-- WebUI や ComfyUI などで生成された PNG 画像から、プロンプト、ネガティブプロンプト、Seed 値などのメタデータを瞬時に読み取って表示。
+- WebUI や ComfyUI、NovelAI などで生成された PNG 画像から、プロンプト、ネガティブプロンプト、モデル名、Seed 値などのメタデータを瞬時に読み取って表示する。
 
 ### 3. 🔍 超高速タグ検索 ＆ タググループ
 
 - アニメ特徴・ポーズ・背景など、お好みのタグをまとめた**「カスタムタググループ」**を作成可能。
 - お気に入りタグのピン留め、非表示タグのフィルタリング、高速な AND / OR / NOT 検索に対応。
-- WebUI / ComfyUI の**生成プロンプトも全文検索**できます（A1111・ComfyUI・NovelAI のメタデータ）。
+- WebUI / ComfyUI の**生成プロンプトも全文検索**できます (FTS5、A1111・ComfyUI・NovelAI のメタデータ)。タグ条件との併用も可能。
 - **複数選択で一括タグ付け・タグ削除**、未タグに戻して付け直しもまとめて実行。
 
 ### 4. 🎬 ダイナミック Lightbox ＆ スライドショー
 
 - **ノイズレス UI**: 閲覧を邪魔しない洗練されたダイナミック操作パネル。
-- **スライドショー機能**: 表示順（通常/ランダム）や切替間隔を指定して、コレクションを快適に観賞。
+- **スライドショー機能**: 表示順 (通常/ランダム) や切替間隔を指定して、コレクションを快適に観賞。
 
 ### 5. ⚡ ローカルファースト ＆ エクスプローラー連携
 
 - 低遅延なデータベース設計により、数万枚スケールのコレクションもサクサク快適に動作。
 - アプリ内から即座に OS のエクスプローラーでファイル位置を開くことが可能。
+- ファイル監視による自動同期 (追加・差し替え・削除・サブフォルダ)。
 
 ---
 
@@ -47,57 +49,55 @@
 
 ### 動作環境
 
-- **OS**: Windows 10/11
-- **Node.js**: 22 以降 (better-sqlite3 13 が Node 22 以上を要求する。CI も 22)
+- **OS**: Windows 10/11 (WebView2 Runtime が必要。Windows 11 は標準で入っている)
+- **ビルド時**: Rust (MSVC)、Node.js 22 以上 (フロントのビルドのみ)、Tauri CLI (`cargo install tauri-cli --version 2.13.1 --locked`)
 
-### 配布版 (Windows)
-
-[GitHub Releases](https://github.com/rshkkngtm08/taggedviewer/releases/latest) から
-`TaggedViewer-Setup-<version>.exe` を取得してインストールする。パッケージ版は起動時に
-新しい版を確認し、あればウィンドウ上部に通知を出す (ダウンロードと再起動もそこから)。
-
-### 開発モードの起動
+### 開発ビルド
 
 ```bash
-# リポジトリのクローン
-git clone https://github.com/rshkkngtm08/taggedviewer.git
-cd taggedviewer
-
 # 依存関係のインストール
 npm install
 
-# 開発サーバー & Electron の起動
-npm run dev
+# フロント (既存 React レンダラー) をビルド
+./node_modules/.bin/vite build --config poc/tauri/ui/vite.config.ts
+
+# Tauri 開発モードで起動 (Rust の変更は自動で再ビルド)
+cd poc/tauri/src-tauri && cargo tauri dev -- -- --library <ライブラリ>
 ```
 
-### 本番ビルド (Windows Executable)
+詳細 (モデルの置き場所・環境変数・実測) は [poc/tauri/README.md](poc/tauri/README.md)。
+
+### リリースビルド (Windows インストーラ)
 
 ```bash
-npm run dist
+cd poc/tauri/src-tauri && cargo build --release
+cp -L target/release/DirectML.dll resources/DirectML.dll
+cargo tauri build
 ```
 
-`dist/` ディレクトリに実行可能ファイル (.exe) が出力されます。
+`target/release/bundle/nsis/TaggedViewer_2.0.0_x64-setup.exe` ができる。
 
-### Microsoft Store 版のパッケージ
+### 起動
 
 ```bash
-npm run dist:store
+TAGGEDVIEWER_POC_MODELS=F:/codes/freebuff/taggedviewer/test_models \
+  poc/tauri/src-tauri/target/release/taggedviewer.exe --library <ライブラリ>
 ```
 
-`dist/` に署名なしの `.appx` が出力されます (Microsoft Store が提出時に再署名します)。
-インストールと更新は Store が行い、アプリ内の自動更新は動きません。
+モデルは `TAGGEDVIEWER_POC_MODELS` → `<userData>/models` → カレントディレクトリ配下の `out/test-user-data/models` / `test_models` の順に探す。
 
 ---
 
 ## 🛠️ 技術スタック
 
-| レイヤー                  | 使用技術 / ライブラリ                            |
-| :------------------------ | :----------------------------------------------- |
-| **Frontend**              | React, Tailwind CSS, Lucide Icons, react-i18next |
-| **Desktop Shell**         | Electron, Vite, electron-vite                    |
-| **AI / Machine Learning** | ONNX Runtime (WD14 Tagger / ConvNeXt Model)      |
-| **Database / Metadata**   | SQLite (better-sqlite3)                          |
-| **Image Processing**      | OS のサムネイル (WIC / QuickLook)、sharp (高品質設定) |
+| レイヤー                  | 使用技術 / ライブラリ                                      |
+| :------------------------ | :--------------------------------------------------------- |
+| **Frontend**              | React, Tailwind CSS, Lucide Icons, react-i18next           |
+| **Desktop Shell**         | Tauri 2 (Rust)、WebView2、Vite                             |
+| **AI / Machine Learning** | ONNX Runtime 1.31 (`ort` crate、DirectML / CPU)、WD14 ConvNeXt |
+| **Database / Metadata**   | SQLite (`rusqlite` bundled、FTS5)                          |
+| **Image Processing**      | Windows Shell サムネイル API + アンシャープ、`image` クレート |
+| **ファイル監視**          | `notify-debouncer-full`                                    |
 
 ---
 
@@ -105,7 +105,7 @@ npm run dist:store
 
 - 使い方マニュアル (GitHub Pages): https://rshkkngtm08.github.io/taggedviewer/
 - 構成・DB・IPC: [docs/architecture.md](docs/architecture.md)
-- 起動高速化の仕様: [docs/performance.md](docs/performance.md)
+- Tauri PoC のビルド・開発・実測: [poc/tauri/README.md](poc/tauri/README.md)
 - 開発時の落とし穴: [docs/pitfalls.md](docs/pitfalls.md)
 - 変更履歴: [CHANGELOG.md](CHANGELOG.md)
 - 未完了の作業: [TODO.md](TODO.md)
@@ -113,28 +113,17 @@ npm run dist:store
 
 ---
 
-## 🧪 テスト ＆ Lint
+## 🧪 テスト
 
 ```bash
-# ESLint & Prettier チェック
-npm run lint
+# Rust 単体テスト (プロンプト抽出・FTS・監視差分・サムネイル)
+cd poc/tauri/src-tauri && cargo test
 
-# 単体テスト (Vitest)
+# E2E テスト (先に cargo build --release で exe を作る)
+node poc/tauri/tests/e2e.cjs
+
+# 共有レンダラーのテスト (Electron 版の既存テスト)
 npm run test:unit
-
-# E2Eテスト (Playwright)
-npm run test:e2e
-
-# パフォーマンス計測 (合成ライブラリ、実データは使わない)
-npm run bench:db
-npm run bench:thumb
-npm run bench:launch
-npm run bench:scroll
-npm run bench:tags
-
-# 実在のライブラリで測る (パスは読み取りのみ / アプリ計測は DB を作る)
-BENCH_LIBRARY=<パス> npm run bench:real
-BENCH_LIBRARY=<パス> npm run bench:real:launch
 ```
 
 ---

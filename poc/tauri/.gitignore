@@ -1,0 +1,6 @@
+# Tauri のビルド生成物
+src-tauri/target/
+src-tauri/gen/
+ui/dist/
+# ort-sys がダウンロードした DirectML.dll をバンドル用にコピーしたもの
+src-tauri/resources/DirectML.dll
