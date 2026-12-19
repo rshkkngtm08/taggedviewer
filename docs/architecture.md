@@ -1,8 +1,8 @@
 # アーキテクチャ
 
 TaggedViewer の現行構成をまとめる。実装の一次情報はコード。
-Tauri 2 (Rust) 版へ移行中で、現在の実体は `poc/tauri/` にある。Electron 版のコードは
-`src/main` に残っているが、v2 系の本体は Rust 側になる。
+v2 系は Tauri 2 (Rust) 版で、移行中のため実体は `poc/tauri/` にある。Electron 版 (v1 系) の
+コードは `src/main` に残っているが、v2 の本体は Rust 側になる。
 
 ## プロセス構成
 
@@ -21,7 +21,8 @@ Tauri の 1 プロセス (Rust) と WebView2 のレンダラーで動く。重�
   `window.electron.ipcRenderer` (invoke / send / on / removeAllListeners) を
   `invoke('ipc_invoke', { channel, args })` と `event.listen` に橋渡しする
 - 推論は `infer.rs` (`ort` crate、DirectML → CPU フォールバック)。fp16 モデルがあれば
-  DirectML で fp16、CPU フォールバックは fp32 を使う
+  DirectML で fp16、CPU フォールバックは fp32 を使う。初回取得は GitHub Releases の
+  事前リリース `models-wd14-v1` の fp16 を先に試し、失敗時は Hugging Face の fp32 に落とす
 - サムネイル生成は `thumb.rs`。fast 経路は Windows の Shell サムネイル API
   (`IShellItemImageFactory::GetImage`、`SIIGBF_RESIZETOFIT`) とアンシャープ (`wic.rs`)、
   失敗時は `image` クレートのデコードに落ちる
@@ -52,11 +53,11 @@ Tauri の 1 プロセス (Rust) と WebView2 のレンダラーで動く。重�
 | :----------------------------------------------- | :---------------------------------------------- |
 | `<ライブラリ>/.taggedviewer/taggedviewer.sqlite` | 画像・タグ・設定・タググループ (ライブラリごと) |
 | `<userData>/poc-state.json`                      | 最後に開いたライブラリ                          |
-| `<userData>/models/`                             | WD14 のモデル (`model.onnx` / fp16) と `selected_tags.csv` |
+| `<userData>/models/`                             | WD14 のモデル (`wd-v1-4-convnext-tagger-v2.onnx` / `.fp16.onnx`) と `selected_tags.csv` |
 | `<userData>/thumbnails/`                         | サムネイルキャッシュ                            |
+| `<userData>/.migrated-from-electron`             | Electron 版からの引き継ぎを済ませた印         |
 
-`<userData>` は Tauri の `app_data_dir` (`%APPDATA%\com.antigravity.taggedviewer.poc` など。
-リリース時に identifier を本番用へ変える)。
+`<userData>` は `%APPDATA%\com.antigravity.taggedviewer` (identifier の本番値)。
 
 ## データベース
 
@@ -102,11 +103,15 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 
 - 引数は JSON 配列。`args[0]` から順に読む
 - 応答は JSON。失敗は文字列のエラー
-- 未対応のチャンネルはエラーを返す。自動更新は `tauri-plugin-updater` を Rust 側から呼び、
-  GitHub Releases の `latest.json` を使う (MSIX 版と `TAGGEDVIEWER_OFFLINE=1` では無効)
+- 知らないチャンネルはエラーを返す。処理本体は `dispatch(st, channel, args)` に分け、
+  テスト用の状態 (`AppState::new_for_test`、`app = None`) で DB 系ハンドラを直接呼べる。
+  画面・イベント・別スレッド起動が要る箇所だけ `st.app` が `Some` のときに動く
+- 自動更新は `tauri-plugin-updater` を Rust 側から呼び、GitHub Releases の `latest.json` を使う
+  (MSIX 版と `TAGGEDVIEWER_OFFLINE=1` では無効)
 
 | 分類         | チャンネル (Rust が処理するもの)                                                                                      |
 | :----------- | :-------------------------------------------------------------------------------------------------------------------- |
+| アプリ・更新 | `app:getVersion`, `app:checkForUpdates`, `app:downloadUpdate`, `app:installUpdate`                                     |
 | ライブラリ   | `lib:open`, `lib:current`, `lib:sync`, `lib:rescan`, `scan:start`, `scan:resume`                                       |
 | 一覧・タグ   | `db:getImages`, `db:getImageCount`, `db:getTags`, `db:getTagsForImage`, `db:getImagesByTagFilter`, `db:toggleFavoriteTag`, `db:toggleHiddenTag`, `db:renameTag`, `db:mergeTags`, `db:addTagsToImages`, `db:removeTagsFromImages`, `db:clear` |
 | タググループ | `db:getTagGroups`, `db:createTagGroup`, `db:updateTagGroup`, `db:deleteTagGroup`, `db:getSmartFolders`, `db:saveSmartFolder`, `db:deleteSmartFolder` |
@@ -114,6 +119,22 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 | プロンプト   | `prompt:index`, `prompt:getForImage`, `db:searchImagesByPrompt`                                                        |
 | 画像・バックアップ | `images:retag`, `images:fileOperation` (コピー / 移動、4 並列), `images:cancelFileOperation`, `db:exportTags`, `db:importTags` |
 | メイン → UI  | `scan:start`, `scan:progress`, `scan:complete`, `prompt:progress`, `files:progress`                                    |
+
+## 配布と更新
+
+- **NSIS 版**: `cargo tauri build --bundles nsis` で `TaggedViewer_2.0.0_x64-setup.exe` と
+  署名 `.sig` を作る (未署名のため SmartScreen の警告あり)。自動更新は GitHub Releases の
+  `latest.json` と署名付き NSIS を使う。公開鍵は `tauri.conf.json` の `plugins.updater.pubkey`
+- **Microsoft Store (MSIX) 版**: `poc/tauri/tools/package-msix.ps1` が Windows SDK の
+  `makeappx` / `makepri` で未署名 MSIX を作る (`windows/msix/AppxManifest.xml`、identity は
+  Partner Center の値、capability は `runFullTrust`)。Store が再署名して配信し、アプリ内の
+  自動更新は `WindowsApps` 配下では無効になる
+- 初回のモデル取得は GitHub Releases の事前リリース `models-wd14-v1` の fp16 を先に試し、
+  失敗時は Hugging Face の fp32 へフォールバックする (`infer.rs` の `DEFAULT_FP16_MODEL_URL` /
+  `DEFAULT_MODEL_URL`)。**fp16 のリリースは必ず事前リリースにする** (最新にすると updater の
+  `latest.json` が取れなくなる)
+- リリース CI は `.github/workflows/release.yml` (タグ `v*` または手動)。署名鍵は secret
+  `TAURI_SIGNING_PRIVATE_KEY` (パスワードなし)
 
 ## 主なデータフロー
 
@@ -137,9 +158,11 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
    `scan:resume` で再試行する)。進捗は `scan:progress` (`phase: 'tagging'`)、開始時に
    `scan:start`、終了時に `scan:complete`
 4. `infer::tag_image` が 448x448 にリサイズして推論し、スコア 0.35 超のタグを返す。モデルが
-   `models/` に無ければ初回に Hugging Face からダウンロードする (`.part` → サイズ確認 →
-   rename。`TAGGEDVIEWER_OFFLINE=1` で無効化、`TAGGEDVIEWER_MODEL_URL` / `TAGGEDVIEWER_TAGS_URL`
-   で差し替え可)。モデルの読み込みとダウンロードは 1 回だけ
+   `models/` に無ければ初回にダウンロードする。GitHub Releases の事前リリース `models-wd14-v1` の
+   fp16 モデルを先に試し、失敗時は Hugging Face の fp32 モデルへフォールバックする。
+   `selected_tags.csv` は Hugging Face から取得する (`.part` → サイズ確認 → rename。
+   `TAGGEDVIEWER_OFFLINE=1` で無効化、`TAGGEDVIEWER_FP16_MODEL_URL` / `TAGGEDVIEWER_MODEL_URL` /
+   `TAGGEDVIEWER_TAGS_URL` で差し替え可)。モデルの読み込みとダウンロードは 1 回だけ
 
 ### プロンプトの索引化
 
@@ -176,16 +199,21 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 
 ## テストと CI
 
-- Rust 単体テスト (`cd poc/tauri/src-tauri && cargo test`、25 件): プロンプトの PNG チャンク読み取りと
+- Rust 単体テスト (`cd poc/tauri/src-tauri && cargo test`、40 件): プロンプトの PNG チャンク読み取りと
   抽出、FTS の索引・検索・再試行、監視差分の DB 反映、サムネイルの縦横比とキャッシュ削除、
-  画像メタデータ、タグバックアップの入出力、ファイル操作、モデルダウンロードの `.part`、
-  Electron 版 userData の移行。メモリ内 SQLite とリポジトリの `testimage/sfw.png` を使い、
-  実データは触らない
-- E2E (`node poc/tauri/tests/e2e.cjs`、41 項目): OS の一時フォルダにライブラリと userData を作り、
-  オフライン・モデル無しで exe を起動して CDP (9223) で IPC を確認する。プロンプト索引・検索・
-  タグ条件・ページング、版・メタデータ・コピー・サムネイル (比率と高画質)、監視 (追加・
-  差し替え・削除・サブフォルダ・無視・無効化) を確かめる
+  画像メタデータ、タグバックアップの入出力、ファイル操作、モデルダウンロードの `.part`・候補順、
+  推論のセッション候補 (DirectML → CPU)、`media` プロトコル、Explorer 引数、外部 URL 検証、
+  IPC ハンドラ (`dispatch`。設定・ライブラリ切替・タグ操作・グループ・スマートフォルダ・
+  再タグ付け・クリア・エラー系)、Electron 版 userData の移行。メモリ内 SQLite とリポジトリの
+  `testimage/sfw.png` を使い、実データは触らない
+- E2E (`node poc/tauri/tests/e2e.cjs`、通常 44 項目・実モデル 46 項目): OS の一時フォルダに
+  ライブラリと userData を作り、通常はオフライン・モデル無しで exe を起動して CDP (9223) で
+  IPC を確認する。プロンプト索引・検索・タグ条件・ページング、版・メタデータ・コピー・
+  サムネイル (比率と高画質)、監視 (追加・差し替え・削除・サブフォルダ・無視・無効化)、
+  設定の永続化 (再起動後)、単一インスタンスを確かめる。`E2E_REAL_MODEL=1` では `test_models/` の
+  実モデルで全画像のタグ付けと監視の再タグ付けまで確認する
 - レンダラーと共有する既存テスト (`npm run test:unit` / `npm run test:e2e`) は Electron 版の
   コードに対するテストとして残っている
-- CI (`.github/workflows/ci.yml`) は現在も Electron 版の lint / build / vitest / Playwright を
-  回している。Tauri 版の Rust テスト・E2E は未登録 (TODO.md の「Rust/Tauri化」を参照)
+- Tauri 版の CI は `.github/workflows/tauri.yml` (Windows で cargo test / clippy / release build /
+  E2E) と `.github/workflows/release.yml` (タグ・手動で NSIS 署名ビルド・MSIX 作成・Release 公開)。
+  どちらも GitHub 上では未実行。Electron 版の `.github/workflows/ci.yml` は移行完了まで残る

@@ -50,7 +50,9 @@ identifier を変えると置き場所が変わるので、移行コードもあ
 レンダラーは Electron の preload と同じ `window.electron.ipcRenderer.invoke(channel, ...args)` を
 呼ぶ。`poc/tauri/ui/shim.ts` が `invoke('ipc_invoke', { channel, args })` に変換し、Rust の
 `ipc.rs` が `args[0]` から読む。チャンネルを増やすときは `ipc-channels.ts` (許可リスト)・
-`lib/ipc.ts`・`ipc.rs` の 3 つを揃える。`send('ondragstart')` は shim では今のところ無視される。
+`lib/ipc.ts`・`ipc.rs` の 3 つを揃える。`ondragstart` は shim が `start_file_drag` コマンドへ
+繋ぐ。DB 系のハンドラは `AppState::new_for_test` (app = None) で `dispatch` を直接呼ぶ単体テストを
+書く。画面・イベント・別スレッド起動は `st.app` が `Some` のときだけ動く。
 
 ## Tauri: 本番ログ
 
@@ -75,8 +77,8 @@ identifier を変えると置き場所が変わるので、移行コードもあ
 - CSP は `tauri.conf.json`。`img-src` は `'self' data: blob: http://media.localhost` だけ
 - ライブラリ切替 (`lib:open`) は監視・プロンプト索引を止め、DB を開き直してウィンドウを
   再読み込みする。停止を忘れると前のライブラリへ書き込む
-- Windows のパス区切りは DB と URL で揃える (`scan::normalize_path`)。
-  Electron 版にあったドライブレターの大文字小文字・NFC の正規化は Rust 側では未対応 (TODO)
+- Windows のパス区切りは DB と URL で揃える (`scan::normalize_path`)。`media` のパス変換は
+  ドライブレターを大文字に揃える (`media.rs` のテストで固定)
 - Prettier の "Delete CR": `.gitattributes` は `* text=auto eol=lf`。CRLF を保存しない
 
 ## Electron 版の既存の注意 (移行完了まで残る)
@@ -84,4 +86,4 @@ identifier を変えると置き場所が変わるので、移行コードもあ
 - `tests/db*.test.ts` は Node 上で better-sqlite3 を直接ロードする (v13 は Node-API)
 - Electron E2E は `tests/e2e/fixtures.ts` の一時ライブラリと一時 userData で起動する
 - `media://` の許可制・`media-path.ts` のドライブレター正規化などは Electron 側の実装
-  (`src/main`) にある。Rust へ移すときに揃える
+  (`src/main`) にある。Rust 側でも同じ規則を実装済み (`media.rs`)

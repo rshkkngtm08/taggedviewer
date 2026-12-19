@@ -10,7 +10,7 @@
 **「ローカルフォルダに溜まった AI 画像やイラスト、探すのに苦労していませんか？」**
 
 `TaggedViewer` は、Hugging Face の **WD14 Tagger (ONNX Runtime)** を内蔵し、外部サーバーに画像を一切送信することなく、完全ローカルで高速に画像を全自動解析・タグ付けするデスクトップアプリです。
-シェルは **Tauri 2 (Rust)**、UI は React で作ります (v2 系から Electron を Rust 実装へ置き換え中)。
+シェルは **Tauri 2 (Rust)**、UI は React で作ります (v2 系で Electron から Tauri 2 へ移行中)。
 
 ---
 
@@ -70,12 +70,19 @@ cd poc/tauri/src-tauri && cargo tauri dev -- -- --library <ライブラリ>
 ### リリースビルド (Windows インストーラ)
 
 ```bash
+./node_modules/.bin/vite build --config poc/tauri/ui/vite.config.ts
 cd poc/tauri/src-tauri && cargo build --release
 cp -L target/release/DirectML.dll resources/DirectML.dll
-cargo tauri build
+# 自動更新用の署名鍵 (リポジトリ外の temp/taggedviewer-updater.key など)
+TAURI_SIGNING_PRIVATE_KEY="$PWD/../../../temp/taggedviewer-updater.key" \
+  cargo tauri build --bundles nsis
+# Microsoft Store 提出用の MSIX (Windows SDK 必要)
+pwsh -NoProfile -File ../../../poc/tauri/tools/package-msix.ps1
 ```
 
-`target/release/bundle/nsis/TaggedViewer_2.0.0_x64-setup.exe` ができる。
+`target/release/bundle/nsis/TaggedViewer_2.0.0_x64-setup.exe` (署名 `.sig` 付き) と
+`target/release/bundle/msix/TaggedViewer_2.0.0.0_x64.msix` ができる。
+署名鍵が無いときは `createUpdaterArtifacts` を切るか、鍵を用意してからビルドする。
 
 ### 起動
 
@@ -85,6 +92,7 @@ TAGGEDVIEWER_POC_MODELS=F:/codes/freebuff/taggedviewer/test_models \
 ```
 
 モデルは `TAGGEDVIEWER_POC_MODELS` → `<userData>/models` → カレントディレクトリ配下の `out/test-user-data/models` / `test_models` の順に探す。
+初回は GitHub Releases の fp16 モデル (約 185 MB) を先に取得し、失敗時は Hugging Face の fp32 モデル (約 370 MB) へフォールバックする。`selected_tags.csv` は Hugging Face から取得する。
 
 ---
 
@@ -105,10 +113,11 @@ TAGGEDVIEWER_POC_MODELS=F:/codes/freebuff/taggedviewer/test_models \
 
 - 使い方マニュアル (GitHub Pages): https://rshkkngtm08.github.io/taggedviewer/
 - 構成・DB・IPC: [docs/architecture.md](docs/architecture.md)
-- Tauri PoC のビルド・開発・実測: [poc/tauri/README.md](poc/tauri/README.md)
+- Tauri 版のビルド・開発・テスト・実測: [poc/tauri/README.md](poc/tauri/README.md)
 - 開発時の落とし穴: [docs/pitfalls.md](docs/pitfalls.md)
 - 変更履歴: [CHANGELOG.md](CHANGELOG.md)
 - 未完了の作業: [TODO.md](TODO.md)
+- リリース前のオーナー作業: [OWNER_TASKS.md](OWNER_TASKS.md)
 - 紹介ページ用の素材: [docs/showcase.md](docs/showcase.md)
 
 ---
@@ -121,6 +130,8 @@ cd poc/tauri/src-tauri && cargo test
 
 # E2E テスト (先に cargo build --release で exe を作る)
 node poc/tauri/tests/e2e.cjs
+# 実モデル (test_models/ にモデルと tags.csv があるとき)
+E2E_REAL_MODEL=1 node poc/tauri/tests/e2e.cjs
 
 # 共有レンダラーのテスト (Electron 版の既存テスト)
 npm run test:unit
@@ -134,7 +145,7 @@ MIT License。全文は [LICENSE](LICENSE) にあります。
 
 ## 🔒 プライバシーポリシー
 
-画像もタグも外部へ送信しません。通信はモデルのダウンロード (Hugging Face) と更新の確認
-(GitHub、Microsoft Store 版では行わない) だけです。詳細は
+画像もタグも外部へ送信しません。通信はモデルのダウンロード (GitHub Releases と Hugging Face) と
+更新の確認 (GitHub、Microsoft Store 版では行わない) だけです。詳細は
 [プライバシーポリシー](https://github.com/rshkkngtm08/taggedviewer/blob/main/docs/privacy-policy.md)
 にあります。

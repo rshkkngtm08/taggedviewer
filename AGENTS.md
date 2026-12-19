@@ -20,6 +20,7 @@
 - 構成・DB・IPC の全体像: `docs/architecture.md`
 - Tauri 版のビルド・開発・テスト・実測: `poc/tauri/README.md`
 - 未完了の作業 (移行計画): `TODO.md` の「Rust/Tauri化」
+- あなたの判断・実機作業: `OWNER_TASKS.md` (残りは Store 提出・リリース CI・実機確認)
 - 開発時の落とし穴: `docs/pitfalls.md`
 - 紹介ページ用の素材: `docs/showcase.md`
 
@@ -41,7 +42,9 @@ npm run test:unit   # lint + typecheck + vitest
 - 時間のかかるコマンドは親ルール「長時間コマンドの待ち方」に従う (BACKGROUND + ログ)
 - `cargo tauri dev -- -- --library <ライブラリ>` で開発起動 (フロントはビルド済み `ui/dist` を読む)
 - E2E は OS の一時フォルダにライブラリと userData を作り、モデル無しで exe を起動する。
-  実ユーザーのライブラリ・設定は変更しない
+  実ユーザーのライブラリ・設定は変更しない。実モデルは `E2E_REAL_MODEL=1` のときだけ使い、
+  全画像のタグ付けまで確認する (要 `test_models/` のモデルと `tags.csv`)
+- MSIX は `pwsh -NoProfile -File poc/tauri/tools/package-msix.ps1` で作る (Windows SDK 必要)
 - Electron 版のビルド (`npm run build` / `npm run dist`) と CI は移行完了まで残っている
 
 ## コード規約
@@ -69,9 +72,10 @@ npm run test:unit   # lint + typecheck + vitest
 - **ブランチとマージ**: `main` はいつでもタグを打てる状態に保つ。今回の移行は
   `feat/tauri-migration` で行う。マージは squash で 1 変更 1 コミットに寄せる
 - **IPC**: チャンネルは Electron 版と同じ (`src/preload/ipc-channels.ts`)。レンダラーは
-  `src/renderer/src/lib/ipc.ts` 経由で呼び、Rust 側は `ipc.rs` の `ipc_invoke` 1 本で受ける。
-  未実装のチャンネルはエラーかスタブを返す (README の未実装一覧)。増やすときは
-  `ipc-channels.ts` と `lib/ipc.ts`、`ipc.rs`、E2E を揃える
+  `src/renderer/src/lib/ipc.ts` 経由で呼び、Rust 側は `ipc.rs` の `ipc_invoke` → `dispatch` で
+  受ける。知らないチャンネルはエラーを返す。増やすときは `ipc-channels.ts` と `lib/ipc.ts`、
+  `ipc.rs`、E2E を揃える。DB 系のハンドラは `AppState::new_for_test` (app = None) で
+  `dispatch` を直接呼ぶ単体テストを書く
 - **DB**: スキーマは `src/main/db/schema.ts` のバージョン 1 と同じ。既存ライブラリを壊さない
   (`CREATE IF NOT EXISTS`、`user_version` が新しい DB には触らない)。スキーマ変更は
   Electron 版の `MIGRATIONS` と Rust の `init_schema` の両方を連番で揃える
@@ -83,21 +87,25 @@ npm run test:unit   # lint + typecheck + vitest
 
 ## 現在の状況と引き継ぎ
 
-最終更新: 2026-12-18
+最終更新: 2026-12-19
 
 - ブランチ `feat/tauri-migration` で Electron 版を Tauri 2 (Rust) に置き換え中。動く範囲は
   ライブラリを開く・走査/同期・並列タグ付け・モデル DL・サムネイル (256px の枠に収める・high・
   512MB LRU)・タグ/グループ/スマートフォルダ・プロンプト FTS 検索・ファイル監視・メタデータ・
   タグ入出力・コピー/移動・Explorer ドラッグ・外部リンク・自動更新・単一インスタンス・
   終了時 DB クローズ・Electron 版データの移行
-- 未実装 (リリース前に必要): fp16 モデルの配布先、コード署名、MSIX (Store)、NSIS の表示名・
-  出力名、実機確認。順番と詳細は `TODO.md` の「Rust/Tauri化」
+- リリース前の残り: MSIX の Store 提出、リリース CI の実行 (タグ/マージはオーナー判断)、
+  実機受け入れ試験。コード署名は費用をかけない方針で見送り (NSIS 版は SmartScreen 警告あり)。
+  fp16 モデルは GitHub Releases の事前リリース `models-wd14-v1` に置き、初回取得で fp16 を先に
+  試して失敗時は fp32 にフォールバックする。手順と詳細は `OWNER_TASKS.md` と `TODO.md`
+- リリース判断後にやる: `poc/tauri` の本体構成への移動、Electron 実装の撤去、`main` へのマージ
 - 構図: `poc/tauri/` に Rust とフロントのビルド設定、`src/renderer/src` は共有。
   Electron 版の `src/main` は移行完了まで残す
 - テスト: `cargo test` 40 件、`cargo clippy --all-targets -- -D warnings`、E2E
   (`node poc/tauri/tests/e2e.cjs`) 44 項目。実モデルは `E2E_REAL_MODEL=1` で 2 項目追加。
   MSIX は `pwsh -NoProfile -File poc/tauri/tools/package-msix.ps1`。CI は `.github/workflows/tauri.yml`
-- 実測 (PoC 時点): インストーラ 16.5 MiB、起動→最初のサムネイル 617 ms、fp16 推論 31〜41 ms/枚。
-  詳細は `poc/tauri/README.md`
+- 実測: 現行の NSIS インストーラ (署名付き) は 17.8 MiB (18,688,928 bytes)。PoC 時点の計測は
+  インストーラ 16.5 MiB、起動→最初のサムネイル 617 ms、fp16 推論 31〜41 ms/枚。
+  詳細は `poc/tauri/README.md`。並列化後の性能・メモリ再計測は実機確認と合わせて実施
 - 触るときの注意: ライブラリ DB はユーザーデータ。`db:clear` / `lib:rescan` の範囲を確認する。
   開発用の `--remote-debugging-port` はリリースの exe に入れない (E2E は環境変数で付ける)

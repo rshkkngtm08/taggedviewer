@@ -73,7 +73,7 @@ export const TaggedViewerShowcase: React.FC = () => {
           </span>
         </h1>
         <p className="text-lg md:text-xl text-slate-400 max-w-3xl mx-auto mb-10 leading-relaxed">
-          TaggedViewer は、WD14 Tagger (ONNX Runtime) を内蔵した Electron
+          TaggedViewer は、WD14 Tagger (ONNX Runtime) を内蔵した Tauri 2 (Rust)
           ベースの次世代画像管理ソフト。クラウド不要でプライバシーを守りながら、数万枚のコレクションを高速自動タグ付け・検索できます。
         </p>
 

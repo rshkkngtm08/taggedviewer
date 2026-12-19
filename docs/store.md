@@ -5,6 +5,8 @@
 - 2026-12-10 時点で Store に公開済みなのは **1.0.0.0** のみ
 - **1.0.1.0** を申請中。中身は効率化 (サムネイル先読み・生成の一本化) と配布サイズ削減
   (`.appx` 639 → 180 MB)。手順と経緯は `CHANGELOG.md` の 2026-12-08 / 2026-12-10 の節
+- 2026-12-19: Tauri 2 版 **2.0.0.0** の MSIX をローカルで生成・内容確認済み (22.4 MB)。
+  Store への提出は未実施 (`OWNER_TASKS.md`)。1.0.1.0 の審査状況は Partner Center で要確認
 
 ## パッケージの作り方
 
@@ -59,12 +61,20 @@ npm run dist:store   # build + electron-builder --win appx --publish never
 > app data folder. On first use it downloads the tagger model (about 370 MB) from Hugging Face
 > over HTTPS with normal user-level network access.
 
-## 提出時の注意
+## 提出時の注意 (Electron 版 1.0.x)
 
 - 既存の提出の版番号を上げて `.appx` を差し替える。新しい capability を足したときにだけ
   再承認が要る (今回は 1.0.0.0 で承認済みの内容から変えていない)
 - プライバシーポリシーは `docs/privacy-policy.md`。公開 URL は GitHub の blob を使っている
 - ストア版は自動更新を使わない (`src/main/distribution.ts` の `process.windowsStore` 判定)
+
+## 提出時の注意 (Tauri 2 版 2.0.0.0)
+
+- `TaggedViewer_2.0.0.0_x64.msix` (未署名) を Partner Center にアップロードする。署名は Store が行う
+- 自動更新は実行ファイルが `WindowsApps` 配下にあるとき無効になる (`ipc.rs` の `is_store_managed`)
+- 初回起動時のデータ置き場所 (`%APPDATA%\com.antigravity.taggedviewer`)、Electron 版からの
+  引き継ぎ、タグ付け (モデル取得)、Explorer ドラッグは実機で確認する (`OWNER_TASKS.md`)
+- プライバシーポリシーは共通 (`docs/privacy-policy.md`、最終更新 2026-12-19)
 
 ## Tauri 2 版 (2.0.0) の MSIX
 
@@ -82,7 +92,10 @@ pwsh -NoProfile -File poc/tauri/tools/package-msix.ps1
   版は Cargo.toml の semver を 4 桁にして `2.0.0.0` にする。capability は `runFullTrust` のみ
 - 未署名のまま Partner Center にアップロードする (Store が再署名する)
 - リリース CI でも同じスクリプトを実行し、成果物を artifact に上げる。タグ実行時は Release にも添付する
-- ローカルで生成確認済み (22.4 MB、展開して AppxManifest.xml・assets・resources.pri・exe・DLL を確認)
+- ローカルで生成確認済み (22.4 MB、展開して AppxManifest.xml・assets・resources.pri・exe・DLL・
+  THIRD_PARTY_NOTICES.md を確認)。実インストールと Store 提出前の認定テストは未実施
+- `makeappx` によるパッケージには `AppxBlockMap.xml` が入り、`resources.pri` は `makepri` で
+  言語リソース (en-us / ja-jp) 入りで作る
 
 ### runFullTrust の申請理由 (Tauri 2 版 2.0.0.0 用、600 文字まで)
 

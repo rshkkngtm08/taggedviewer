@@ -520,8 +520,11 @@ npm run bench:scroll  # ビルド + グリッドをホイールでスクロー�
   GPU がある環境の fp16 の速度は別途測る必要がある。fp32 の中央値も実行間で 1,439 ms と
   3,215 ms に振れた (他の作業の負荷)。比較は同じ実行の中の比で見ること
 
-採用するなら fp16 (185 MB)。ただし `SmilingWolf/wd-v1-4-convnext-tagger-v2` には fp16 が
-無いので、変換したファイルを自前で置く場所 (GitHub Releases か自前の HF リポジトリ) が要る。
+採用するなら fp16 (185 MB)。`SmilingWolf/wd-v1-4-convnext-tagger-v2` には fp16 が無いため、
+変換したファイルを自前の GitHub Releases (事前リリース `models-wd14-v1`) に置いた (2026-12-19)。
+アプリの初回取得は fp16 を先に試し、失敗時は Hugging Face の fp32 にフォールバックする。
+DirectML では fp16 のまま GPU で計算するので、直接の効果は速度とメモリにある
+(`poc/tauri/README.md` の実測を参照)。
 
 #### 実行時のメモリ (2026-12-09)
 
@@ -542,12 +545,15 @@ fp16 は「ファイルが小さいだけ」で、読み込み後に fp32 へ戻
 PoC 時点の値と計測条件 (`temp/poc-lib` 6 枚、`test_models` の fp32 / fp16、ORT 1.31) は
 `poc/tauri/README.md` の「実測」にまとめている。主な値は次のとおり。
 
-- インストーラ 16.5 MiB、展開後 53.3 MiB (exe + DirectML.dll。モデルは同梱しない)
+- インストーラ 16.5 MiB (PoC 時点。現行の署名付き NSIS は 17.8 MiB = 18,688,928 bytes)、
+  展開後 53.3 MiB (exe + DirectML.dll。モデルは同梱しない)。MSIX は 22.4 MB
 - 起動→最初のサムネイル 617 ms
 - 推論 1 枚 (DirectML): fp32 65〜81 ms、fp16 31〜41 ms
 - メモリ (6 枚、fp32 + DirectML) ピーク 652〜656 MB。fp16 では 475〜496 MB
+- 初回のモデル取得は fp16 (約 185 MB、GitHub Releases) を先に試し、失敗時は fp32 (約 370 MB、
+  Hugging Face) にフォールバックする。`selected_tags.csv` は Hugging Face から取得する
 
-並列化 (`threadCount`) 後の性能とメモリの実測はまだ取っていない (TODO)。
+並列化 (`threadCount`) 後の性能とメモリの実測はまだ取っていない (実機確認と合わせて実施、TODO)。
 
 ## 触るときの注意
 

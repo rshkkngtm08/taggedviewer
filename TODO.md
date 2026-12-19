@@ -10,7 +10,7 @@ a11y) も終えた。残りは配布と実ライブラリでの計測。着手�
 ## Rust/Tauri化 (feat/tauri-migration)
 
 Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースするための作業。実体は
-`poc/tauri/`。上から順に進める。各項目の詳細は `poc/tauri/README.md` の未実装一覧と
+`poc/tauri/`。上から順に進める。各項目の詳細は `poc/tauri/README.md` の「残りの作業・制約」と
 `docs/architecture.md`。あなたの判断・実機操作が要る項目は `OWNER_TASKS.md` にまとめた。
 
 ### 1. 仕様・ドキュメント・構成
@@ -61,13 +61,14 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 - [x] Explorer へのドラッグ (`ondragstart`。`drag` crate の OLE ドラッグ。実機での取り出しは未確認)
 - [x] 外部リンクを開く (`shell:openExternal`。http/https だけ許可、`window.api.openExternal` も接続)
 - [x] 自動更新 (Tauri updater、署名鍵、GitHub Releases、Store 版では無効)
-      (公開鍵は `tauri.conf.json`。秘密鍵は `temp/taggedviewer-updater.key` に生成済み、
-      CI の secret へ登録が必要。更新の実配信は未確認)
+      (公開鍵は `tauri.conf.json`、秘密鍵は CI の `TAURI_SIGNING_PRIVATE_KEY` に登録済み。
+      更新の実配信は未確認)
 
 ### 4. 配布
 
-- [ ] NSIS インストーラの表示名・出力名・アイコン・インストール先を本番用にする
-      (Electron 版からのアップグレード経路を含む)
+- [x] NSIS インストーラの表示名・出力名・アイコン・インストール先を本番用にする
+      (`TaggedViewer_2.0.0_x64-setup.exe`、currentUser、日本語/英語)
+- [ ] Electron 版からのアップグレード経路を実機で確認 (`OWNER_TASKS.md`)
 - [x] コード署名は見送り (2026-12-19、費用をかけない方針。NSIS 版は SmartScreen の警告あり)
 - [x] Microsoft Store (MSIX) パッケージの作成スクリプト (`poc/tauri/tools/package-msix.ps1`・
       `windows/msix/AppxManifest.xml`・リリース CI 連携)。ローカルで 22.4 MB を生成し内容を確認
@@ -102,13 +103,12 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 ## 配布 (F)
 
 - [x] **コード署名**: 見送り (2026-12-19 決定)。未署名の NSIS 版は SmartScreen の警告が出る
-- [ ] **ポータブル版**: `userData` を exe の隣に置けるようにする
+- [ ] **ポータブル版** (将来の検討): `userData` を exe の隣に置けるようにする
 - [ ] **Microsoft Store 版**: 1.0.1.0 を提出済み (2026-12-10)。Tauri 版 2.0.0.0 の
       `.msix` を作成済みなので、承認状況を確認して提出する。手順は `OWNER_TASKS.md`、
       経緯と申請理由は `docs/store.md`
-- [ ] **自動アップデートの実機確認**: 検知 → `app:downloadUpdate` → `app:installUpdate`
-      (`quitAndInstall`) を Windows のインストーラで確認する。v0.4.0 のインストールと起動は
-      確認済み。更新通知の検知・適用は未確認 (新しい版を公開して確かめる)
+- [ ] **自動アップデートの実機確認** (Tauri 版): 検知 → `app:downloadUpdate` →
+      `app:installUpdate` を NSIS 版で確認する (新しい版を公開して確かめる。`OWNER_TASKS.md`)
 
 ## 配布サイズ
 

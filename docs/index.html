@@ -58,7 +58,7 @@
     <div class="layout">
       <nav class="drawer" id="drawer" aria-label="目次">
         <div class="drawer__top">
-          <p class="drawer__version">v1.0.1 ・ 2026-12-08</p>
+          <p class="drawer__version">v2.0.0 ・ 2026-12-19</p>
         </div>
         <div class="drawer__scroll">
           <p class="drawer__label">はじめに</p>
@@ -231,7 +231,7 @@
                 </h3>
                 <ul>
                   <li>Windows 10 / 11 にインストールして、画像ビューアとして使えます。</li>
-                  <li>GitHub Releases のインストーラー、または Microsoft Store から入れられます。</li>
+                  <li>GitHub Releases のインストーラー (v2 系は <code>TaggedViewer_&lt;version&gt;_x64-setup.exe</code>)、または Microsoft Store から入れられます。</li>
                   <li>一度モデルを取得すれば、ネットにつながっていなくてもタグ付けできます。</li>
                 </ul>
               </div>
@@ -241,7 +241,7 @@
                   どうなるか
                 </h3>
                 <ul>
-                  <li>初回起動時に AI モデルの取得が始まります。サイズが大きいため、完了まで少し待ちます。</li>
+                  <li>初回起動時に AI モデルの取得が始まります (約 185 MB。取得できないときは約 370 MB のモデルを使います)。サイズが大きいため、完了まで少し待ちます。</li>
                   <li>取得が終わるまでタグ付けは始まりません。取得後、自動でタグ付けが始まり、進捗が画面の下部に出ます。</li>
                   <li>画像・タグ・ファイルパスが外部へ送信されることはありません。</li>
                 </ul>
@@ -256,7 +256,8 @@
                     <a href="https://github.com/rshkkngtm08/taggedviewer/releases/latest"
                       >GitHub Releases</a
                     >
-                    から最新の <code>TaggedViewer-Setup-&lt;version&gt;.exe</code> を取得します。Microsoft
+                    から最新の <code>TaggedViewer_&lt;version&gt;_x64-setup.exe</code> を取得します
+                    (v1 系は <code>TaggedViewer-Setup-&lt;version&gt;.exe</code>)。Microsoft
                     Store 版は Store のページからインストールします。
                   </p>
                 </div>
@@ -264,7 +265,7 @@
               <li>
                 <div>
                   <strong>インストーラーを実行する</strong>
-                  <p>画面の案内に従ってインストールし、TaggedViewer を起動します。</p>
+                  <p>画面の案内に従ってインストールし、TaggedViewer を起動します。GitHub Releases 版はコード署名をしていないため、Windows の警告 (SmartScreen) が出ることがあります。その場合は「詳細情報」から実行してください。</p>
                 </div>
               </li>
               <li>
@@ -1518,7 +1519,7 @@
                   <li>画像・タグ・ファイルパスは外部へ送信されません。解析はすべて PC の中で行います。</li>
                   <li>通信は、初回のモデル取得とアップデートの確認だけです。Microsoft Store 版は更新確認も行いません。</li>
                   <li>タグ・お気に入り・グループ・設定は、ライブラリの <code>.taggedviewer</code> に保存されます。</li>
-                  <li>サムネイルは別のキャッシュ領域に作られ、元の画像は変更されません。</li>
+                  <li>サムネイルとモデルは <code>%APPDATA%\com.antigravity.taggedviewer</code> に保存され、元の画像は変更されません。</li>
                 </ul>
               </div>
             </div>
@@ -1534,9 +1535,9 @@
           </section>
 
           <footer class="footer">
-            <p>TaggedViewer 使い方マニュアル ・ v1.0.1 ・ 2026-12-08</p>
+            <p>TaggedViewer 使い方マニュアル ・ v2.0.0 ・ 2026-12-19</p>
             <p>
-              このページはアプリ v1.0.1 の画面をもとにしています。バージョンによっては、文言や配置が変わることがあります。画面写真はサンプル画像を使っています。
+              このページはアプリ v1.0.1 時点の画面写真をもとにしています。v2.0.0 でも画面と操作は共通です。バージョンによっては、文言や配置が変わることがあります。画面写真はサンプル画像を使っています。
             </p>
             <p>
               <a href="https://github.com/rshkkngtm08/taggedviewer">GitHub</a> ・

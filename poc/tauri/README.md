@@ -1,8 +1,9 @@
 # TaggedViewer Tauri 2 (Rust)
 
-Electron から Tauri 2 へ移行できるかを確かめるための縦切り PoC。既存の Electron アプリとは
-独立している (`npm run build` / `test:unit` / `test:e2e` の対象外)。ライブラリ DB の形式は
-既存アプリと同じ (`<ライブラリ>/.taggedviewer/taggedviewer.sqlite`、スキーマバージョン 1)。
+v2 系で Electron 版から置き換える Tauri 2 (Rust) 実装。移行中のため実体は `poc/tauri/` に置く。
+既存の Electron アプリとは独立している (`npm run build` / `test:unit` / `test:e2e` の対象外)。
+ライブラリ DB の形式は既存アプリと同じ (`<ライブラリ>/.taggedviewer/taggedviewer.sqlite`、
+スキーマバージョン 1) で、初回起動時に Electron 版の設定とモデルを引き継ぐ。
 
 ## 動く範囲
 
@@ -24,10 +25,13 @@ Electron から Tauri 2 へ移行できるかを確かめるための縦切り P
   落ちたときは fp32 モデルを使う (結果は fp32 と同じ)
 - 未処理画像のタグ付けキューを `threadCount` 本のスレッドでバックグラウンド実行し、
   `scan:start` / `scan:progress` / `scan:complete` を送る
-- モデルが `models/` に無ければ初回に Hugging Face からダウンロードする
-  (`wd-v1-4-convnext-tagger-v2.onnx` と `selected_tags.csv`。`.part` に書いてサイズを確認してから
-  rename。`TAGGEDVIEWER_OFFLINE=1` で無効化、`TAGGEDVIEWER_MODEL_URL` / `TAGGEDVIEWER_TAGS_URL`
-  で差し替え可)
+- モデルが `models/` に無ければ初回にダウンロードする。GitHub Releases の事前リリース
+  `models-wd14-v1` の fp16 モデル (`wd-v1-4-convnext-tagger-v2.fp16.onnx`、約 185 MB) を先に試し、
+  失敗したら Hugging Face の fp32 モデル (`wd-v1-4-convnext-tagger-v2.onnx`、約 370 MB) に
+  フォールバックする。`selected_tags.csv` は Hugging Face から取得する。`.part` に書いて
+  サイズを確認してから rename。`TAGGEDVIEWER_OFFLINE=1` で無効化、
+  `TAGGEDVIEWER_FP16_MODEL_URL` / `TAGGEDVIEWER_MODEL_URL` (fp32) / `TAGGEDVIEWER_TAGS_URL`
+  で差し替え可。モデルの読み込みとダウンロードは 1 回だけ
 - タグのお気に入り / 非表示、タグ追加・削除、未タグに戻す、改名・統合、タググループ、
   スマートフォルダ、設定の読み書き、ライブラリのクリア
 - 画像情報 (`image:getMetadata`)、タグのエクスポート / インポート、画像のコピー / 移動
@@ -41,20 +45,24 @@ Electron から Tauri 2 へ移行できるかを確かめるための縦切り P
   `prompt:index` か次回の起動で入る)。イベントのまとめ待ちは 2 秒 (既存の chokidar は
   安定待ち 1 秒 + flush 2 秒で約 3 秒)
 
-## 未実装 (移行時に必要)
+## 残りの作業・制約 (2026-12-19)
 
 - Shell サムネイルは Windows のみ (非 Windows は `image` クレートのデコード)
-- DirectML 用 fp16 モデルの配布先とダウンロード (今は fp32 モデルを取得する)
-- コード署名、MSIX (Windows ストア) のパッケージ作成、NSIS の表示名・出力名の調整
-- 自動更新は GitHub Releases の `latest.json` と署名付き NSIS を前提に動く。署名の秘密鍵は
-  CI の secret (`TAURI_SIGNING_PRIVATE_KEY`) に置き、公開鍵は `tauri.conf.json` の
-  `plugins.updater.pubkey` に置く。Microsoft Store 版 (`WindowsApps` 配下) では無効
+- コード署名は費用をかけない方針で見送り。NSIS 版は SmartScreen の警告が出る
+- Microsoft Store (MSIX) パッケージは `tools/package-msix.ps1` で作成できる。提出は未実施
+  (手順は `OWNER_TASKS.md`、マニフェストは `src-tauri/windows/msix/AppxManifest.xml`)
+- 自動更新は GitHub Releases の `latest.json` と署名付き NSIS を前提に動く。秘密鍵は
+  `temp/taggedviewer-updater.key` から CI の secret (`TAURI_SIGNING_PRIVATE_KEY`) に登録済み、
+  公開鍵は `tauri.conf.json` の `plugins.updater.pubkey` に置く。Microsoft Store 版
+  (`WindowsApps` 配下) では無効
+- 実機での受け入れ試験、自動更新の実配信、並列化後の性能・メモリ再計測は未実施
+- `poc/tauri` の本体構成への移動、Electron 実装の撤去、`main` へのマージはリリース判断後
 
 ## Node の扱い
 
 実行ファイルに Node は入らない。ビルド時にだけ Node (既存の Vite / React / Tailwind) を使い、
 Tauri CLI は `cargo install tauri-cli` の Rust バイナリを使う。フロントのビルドも Rust だけで
-完結させたい場合は `ui/` を別の方法でビルドする必要がある (PoC では未対応)。
+完結させたい場合は `ui/` を別の方法でビルドする必要がある (未対応)。
 
 ## 構成
 
@@ -64,6 +72,9 @@ Tauri CLI は `cargo install tauri-cli` の Rust バイナリを使う。フロ�
   - `media.ts`: `media://...` の代わりに `http://media.localhost/...` を返す
   - Vite のプラグインが既存レンダラーの `lib/media` の import だけを `ui/media.ts` に差し替える
 - `tools/make_fp16.py`: fp32 モデルを fp16 に変換するスクリプト (`onnxconverter_common`)
+- `tools/package-msix.ps1`: release ビルドから Store 提出用の未署名 MSIX を作るスクリプト
+  (Windows SDK の `makeappx` / `makepri`)
+- `src-tauri/windows/msix/AppxManifest.xml`: MSIX のマニフェスト (identity は Partner Center の値)
 - `src-tauri/`: Rust 側
   - `src/db.rs`: rusqlite (bundled) の接続、スキーマ作成、一覧・タグ・設定・同期・結果書き込み
   - `src/infer.rs`: モデルの探索・セッション生成・前処理・推論
@@ -73,7 +84,9 @@ Tauri CLI は `cargo install tauri-cli` の Rust バイナリを使う。フロ�
   - `src/scan.rs`: ディレクトリ走査、同期、タグ付けキュー、サムネイル先読み
   - `src/prompt.rs`: PNG からのプロンプト抽出、索引化ループ (`prompt:progress`)
   - `src/watch.rs`: ファイル監視 (notify-debouncer-full) と差分の DB 反映
-  - `src/ipc.rs`: 既存 IPC チャンネルの対応表 (1 本の `ipc_invoke` で受ける)
+  - `src/ipc.rs`: 既存 IPC チャンネルの対応表 (`ipc_invoke` → `dispatch`。`AppState.app` は
+  `Option<AppHandle>` で、単体テストでは `AppState::new_for_test` (app = None) で DB 系ハンドラを
+  直接呼ぶ)
   - `src/main.rs`: Tauri の起動、単一インスタンス、プロトコル登録、Electron 版データの移行、
     起動時のライブラリを開く処理、終了時の DB クローズ
 
@@ -117,11 +130,17 @@ cd poc/tauri/src-tauri && cargo build --release && cd ../../../..
 # 4. DirectML.dll をバンドル用にコピーする (gitignore 済み)
 cp -L poc/tauri/src-tauri/target/release/DirectML.dll poc/tauri/src-tauri/resources/DirectML.dll
 
-# 5. リリースビルド + NSIS インストーラ
-cd poc/tauri/src-tauri && cargo tauri build
+# 5. リリースビルド + NSIS インストーラ (自動更新の署名鍵を渡す)
+cd poc/tauri/src-tauri
+TAURI_SIGNING_PRIVATE_KEY="$PWD/../../../temp/taggedviewer-updater.key" \
+  cargo tauri build --bundles nsis
+# 6. Microsoft Store 提出用の未署名 MSIX (Windows SDK の makeappx / makepri を使う)
+pwsh -NoProfile -File ../../../poc/tauri/tools/package-msix.ps1
 ```
 
-`target/release/bundle/nsis/TaggedViewer_2.0.0_x64-setup.exe` ができる。
+`target/release/bundle/nsis/TaggedViewer_2.0.0_x64-setup.exe` (と `.sig`) ができる。
+MSIX は `target/release/bundle/msix/TaggedViewer_2.0.0.0_x64.msix` にできる
+(Store が再署名するため未署名でよい。NSIS 版は未署名のため SmartScreen の警告が出る)。
 インストーラが要らないときは `cd poc/tauri/src-tauri && cargo build --release` だけでよい
 (`target/release/taggedviewer.exe`)。
 
@@ -142,9 +161,10 @@ TAGGEDVIEWER_POC_MODELS=F:/codes/freebuff/taggedviewer/test_models \
 CPU に落ちたとき (または `TAGGEDVIEWER_POC_PROVIDER=cpu`) は fp32 を選ぶ。fp16 だけでも
 動く (CPU では fp16 を読み込み時に fp32 に戻すので遅くなる)。fp16 ファイルは
 `uv run --with onnx --with onnxconverter-common python poc/tauri/tools/make_fp16.py <fp32.onnx> <出か所>/model-fp16.onnx`
-で作れる。元の配布元に fp16 は無いため、実配布では変換済みモデルの置き場所
-(GitHub Releases か自前の HF リポジトリなど) が必要。配布物のサイズは変わらず、
-初回ダウンロードが 370 MB → 185 MB になる。
+で作れる。元の配布元に fp16 は無いため、変換済みモデルを GitHub Releases の事前リリース
+`models-wd14-v1` に置いている (URL は `DEFAULT_FP16_MODEL_URL`)。**このリリースは必ず
+事前リリースにする** (最新リリースにすると自動更新の `latest.json` が取れなくなる)。
+初回ダウンロードは既定で fp16 の約 185 MB を先に試し、失敗時は fp32 の約 370 MB になる。
 
 データの置き場所: `%APPDATA%\com.antigravity.taggedviewer` (`poc-state.json` と `thumbnails/`)。
 初回起動時に Electron 版の `%APPDATA%\taggedviewer` (または `TaggedViewer`) から
@@ -184,24 +204,35 @@ cd poc/tauri/src-tauri && cargo test
   - サムネイルの枠収め (長辺を 256 に揃え、縦横比を保って切り抜かない) と
     キャッシュの上限による削除・キャッシュキーの画質差
   - 画像メタデータ (寸法・形式・サイズ・PNG テキスト)、タグバックアップの入出力、
-    コピー / 移動 (連番・中止・移動元の記録)、モデルダウンロードの `.part` とサイズ確認
+    コピー / 移動 (連番・中止・移動元の記録)、モデルダウンロードの `.part` とサイズ確認、
+    fp16 → fp32 の候補順、セッション候補 (DirectML → CPU、CPU 固定)、userData の移行
+  - `media` プロトコルのパス変換と 403 / 404、Explorer 引数、外部 URL 検証
+  - IPC (`dispatch`) : 設定の取得・保存、ライブラリの切替、タグの取得・フラグ・改名・統合・
+    一括追加削除、タググループ、スマートフォルダ、再タグ付け、キュー再開、クリア、エラー系
+    (`AppState::new_for_test` で app なしの状態を使う)
 
 - E2E テスト (`tests/e2e.cjs`):
 
 ```bash
 # 先に cargo build --release で exe を作っておく
 node poc/tauri/tests/e2e.cjs
+# 実モデルでタグ付けまで確認する (先に test_models/ へモデルと tags.csv を置く)
+E2E_REAL_MODEL=1 node poc/tauri/tests/e2e.cjs
 ```
 
   OS の一時フォルダにテスト用ライブラリを作り、モデルを置かずに exe を起動して IPC で確認する
   (モデルが無いのでタグ付けはしない)。PNG は A1111 tEXt / iTXt、ComfyUI、NovelAI、テキスト無し、
   それに JPEG の 6 枚。プロンプト索引・抽出・検索 11 クエリ・タグ条件・ページング、
   アプリの版・メタデータ・コピー・サムネイルの枠収めと高画質、監視の追加・差し替え・削除・
-  サブフォルダ追加・フォルダ削除・無視 (隠し/非画像)・`watchEnabled=false` を確かめる。
-  エラーが 1 つでもあれば終了コード 1。CDP の 9223 番ポートを使うので、実行中は他の PoC を
-  閉じる。終了後に一時フォルダは削除される。
+  サブフォルダ追加・フォルダ削除・無視 (隠し/非画像)・`watchEnabled=false`、設定の永続化
+  (再起動後)、単一インスタンス (2 重起動の終了と先のプロセスの継続) を確かめる。
+  `E2E_REAL_MODEL=1` では `test_models/` の実モデルを使い、全画像のタグ付けと
+  監視で差し替えた画像の再タグ付けまで確認する (通常 44 項目、実モデル 46 項目)。
+  エラーが 1 つでもあれば終了コード 1。CDP の 9223 番ポートを使うので、実行中は他の
+  taggedviewer.exe を閉じる。終了後に一時フォルダは削除される。
 
-結果 (2026-12-18、このマシン): `cargo test` 25 件すべて成功、E2E 41 項目すべて成功。
+結果 (2026-12-19、このマシン): `cargo test` 40 件すべて成功、`cargo clippy --all-targets -- -D warnings`
+成功、E2E は通常 44 項目・実モデル 46 項目すべて成功。
 
 ## 実測 (2026-12-18、Windows 11 / このマシン)
 
