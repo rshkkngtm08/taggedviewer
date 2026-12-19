@@ -20,7 +20,7 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
       依存・electron-builder 設定) を段階的に撤去する
 - [x] `AGENTS.md` (検証コマンド・構成・「現在の状況と引き継ぎ」) を Tauri 版に更新
 - [x] `docs/pitfalls.md` / `docs/performance.md` / `docs/store.md` / `docs/privacy-policy.md` /
-      使い方マニュアルを Tauri 版に更新
+      使い方マニュアルを Tauri 版に更新 (2026-12-19 に画面写真を v2.0.0 で撮り直し)
 - [x] `CHANGELOG.md` に Tauri 版の変更を追記
 
 ### 2. セキュリティ・アプリの素性
@@ -68,7 +68,7 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 
 - [x] NSIS インストーラの表示名・出力名・アイコン・インストール先を本番用にする
       (`TaggedViewer_2.0.0_x64-setup.exe`、currentUser、日本語/英語)
-- [ ] Electron 版からのアップグレード経路を実機で確認 (`OWNER_TASKS.md`)
+- [x] Electron 版からのアップグレード経路を実機で確認 (2026-12-19 実機確認 OK)
 - [x] コード署名は見送り (2026-12-19、費用をかけない方針。NSIS 版は SmartScreen の警告あり)
 - [x] Microsoft Store (MSIX) パッケージの作成スクリプト (`poc/tauri/tools/package-msix.ps1`・
       `windows/msix/AppxManifest.xml`・リリース CI 連携)。ローカルで 22.4 MB を生成し内容を確認
@@ -96,7 +96,8 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 
 ### 6. 実機確認
 
-- [ ] 新規インストール・旧版からのアップグレード・タグ付け・プロンプト検索・監視を実機で確認
+- [x] 新規インストール・旧版からのアップグレード・タグ付け・プロンプト検索・監視を実機で確認
+      (2026-12-19 OK。サムネイル・Explorer ドラッグ・単一インスタンスも確認)
 - [ ] 自動更新の検知 → ダウンロード → 適用を確認
 - [ ] 性能とメモリを再計測 (並列化後) し、`docs/performance.md` へ
 
