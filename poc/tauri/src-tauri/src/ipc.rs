@@ -61,7 +61,10 @@ async fn check_for_updates(st: &AppState) -> Value {
     if offline() {
         return json!({ "available": false });
     }
-    let updater = match st.app.updater() {
+    let Some(app) = st.app.as_ref() else {
+        return json!({ "available": false, "error": "app handle unavailable" });
+    };
+    let updater = match app.updater() {
         Ok(updater) => updater,
         Err(err) => return json!({ "available": false, "error": err.to_string() }),
     };
@@ -85,7 +88,10 @@ async fn download_update(st: &AppState) -> Value {
     if offline() {
         return json!({ "success": false, "error": "Offline" });
     }
-    let updater = match st.app.updater() {
+    let Some(app) = st.app.as_ref() else {
+        return json!({ "success": false, "error": "app handle unavailable" });
+    };
+    let updater = match app.updater() {
         Ok(updater) => updater,
         Err(err) => return json!({ "success": false, "error": err.to_string() }),
     };
@@ -96,7 +102,7 @@ async fn download_update(st: &AppState) -> Value {
     };
     let version = update.version.clone();
     let release_notes = update.body.clone();
-    let app = st.app.clone();
+    let app = app.clone();
     let mut downloaded: u64 = 0;
     let result = update
         .download_and_install(
@@ -112,7 +118,7 @@ async fn download_update(st: &AppState) -> Value {
         .await;
     match result {
         Ok(()) => {
-            let _ = st.app.emit(
+            let _ = app.emit(
                 "app:update-downloaded",
                 json!({ "version": version, "releaseNotes": release_notes }),
             );
@@ -154,9 +160,13 @@ fn to_value<T: serde::Serialize>(value: T) -> Result<Value, String> {
 
 #[tauri::command]
 pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppState>) -> Result<Value, String> {
-    let st: &AppState = state.inner();
-    let args = args.as_slice();
-    match channel.as_str() {
+    dispatch(state.inner(), &channel, &args).await
+}
+
+/** チャンネルごとの処理本体。画面やイベントが要る箇所だけ `st.app` を使うので、
+ *  単体テストでは `app = None` の AppState で DB 系のハンドラをそのまま呼べる */
+async fn dispatch(st: &AppState, channel: &str, args: &[Value]) -> Result<Value, String> {
+    match channel {
         // --- アプリ・設定 ---
         "app:getVersion" => Ok(Value::String(APP_VERSION.to_string())),
         "app:checkForUpdates" => Ok(check_for_updates(st).await),
@@ -166,7 +176,9 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
                 return Ok(Value::Bool(false));
             }
             // downloadUpdate で適用済みの更新を有効にするため再起動する
-            st.app.restart();
+            if let Some(app) = st.app.as_ref() {
+                app.restart();
+            }
             #[allow(unreachable_code)]
             Ok(Value::Bool(true))
         }
@@ -183,11 +195,11 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
             let patch = arg(args, 0).cloned().unwrap_or_else(|| json!({}));
             let watch_enabled = patch.get("watchEnabled").and_then(|v| v.as_bool());
             let updated = db::update_settings(st, &patch)?;
-            if let Some(enabled) = watch_enabled {
+            if let (Some(enabled), Some(app)) = (watch_enabled, st.app.as_ref()) {
                 if enabled {
-                    watch::start(st.app.clone());
+                    watch::start(app.clone());
                 } else {
-                    watch::stop(&st.app);
+                    watch::stop(app);
                 }
             }
             to_value(updated)
@@ -202,14 +214,18 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
                     .map(|p| p.to_string_lossy().to_string()),
             };
             let Some(dir) = dir else { return Ok(Value::Null) };
-            watch::stop(&st.app);
+            if let Some(app) = st.app.as_ref() {
+                watch::stop(app);
+            }
             prompt::cancel(st);
             let opened = db::open_library(st, &dir)?;
-            scan::spawn_sync(st.app.clone(), true);
-            if db::get_settings(st).map(|s| s.watch_enabled).unwrap_or(false) {
-                watch::start(st.app.clone());
+            if let Some(app) = st.app.as_ref() {
+                scan::spawn_sync(app.clone(), true);
+                if db::get_settings(st).map(|s| s.watch_enabled).unwrap_or(false) {
+                    watch::start(app.clone());
+                }
+                prompt::schedule_prompt_index(app.clone());
             }
-            prompt::schedule_prompt_index(st.app.clone());
             Ok(Value::String(opened))
         }
         "lib:current" => Ok(db::current_library(st).map(Value::String).unwrap_or(Value::Null)),
@@ -218,18 +234,20 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
                 return Ok(json!({ "added": 0, "removed": 0, "addedPaths": [], "updatedPaths": [] }));
             }
             let summary = scan::sync_now(st, None)?;
-            if summary.added > 0 {
-                scan::start_queue(st.app.clone());
-                prompt::schedule_prompt_index(st.app.clone());
-            }
-            let changed: Vec<String> = summary
-                .added_paths
-                .iter()
-                .chain(summary.updated_paths.iter())
-                .cloned()
-                .collect();
-            if !changed.is_empty() {
-                scan::spawn_thumb_prefetch(st.app.clone(), changed);
+            if let Some(app) = st.app.as_ref() {
+                if summary.added > 0 {
+                    scan::start_queue(app.clone());
+                    prompt::schedule_prompt_index(app.clone());
+                }
+                let changed: Vec<String> = summary
+                    .added_paths
+                    .iter()
+                    .chain(summary.updated_paths.iter())
+                    .cloned()
+                    .collect();
+                if !changed.is_empty() {
+                    scan::spawn_thumb_prefetch(app.clone(), changed);
+                }
             }
             to_value(summary)
         }
@@ -239,20 +257,26 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
             }
             let _ = scan::sync_now(st, None);
             db::reset_processed(st)?;
-            scan::start_queue(st.app.clone());
-            prompt::schedule_prompt_index(st.app.clone());
+            if let Some(app) = st.app.as_ref() {
+                scan::start_queue(app.clone());
+                prompt::schedule_prompt_index(app.clone());
+            }
             Ok(json!({ "success": true }))
         }
         "scan:start" => {
             if db::is_open(st) {
-                scan::spawn_sync(st.app.clone(), true);
-                prompt::schedule_prompt_index(st.app.clone());
+                if let Some(app) = st.app.as_ref() {
+                    scan::spawn_sync(app.clone(), true);
+                    prompt::schedule_prompt_index(app.clone());
+                }
             }
             Ok(Value::Null)
         }
         "scan:resume" => {
             if db::is_open(st) && db::unprocessed_count(st) > 0 {
-                scan::start_queue(st.app.clone());
+                if let Some(app) = st.app.as_ref() {
+                    scan::start_queue(app.clone());
+                }
             }
             Ok(Value::Null)
         }
@@ -387,7 +411,9 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
                 return Ok(Value::Bool(false));
             }
             db::clear_database(st)?;
-            let _ = st.app.emit("scan:complete", ());
+            if let Some(app) = st.app.as_ref() {
+                let _ = app.emit("scan:complete", ());
+            }
             Ok(Value::Bool(true))
         }
         "db:exportTags" => {
@@ -464,7 +490,9 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
             }
             let ids = arg_ids(args, 0);
             let count = db::reset_processed_images(st, &ids)?;
-            scan::start_queue(st.app.clone());
+            if let Some(app) = st.app.as_ref() {
+                scan::start_queue(app.clone());
+            }
             Ok(json!(count))
         }
         "images:fileOperation" => {
@@ -487,7 +515,9 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
                 return to_value(empty);
             }
             st.file_op_canceled.store(false, std::sync::atomic::Ordering::SeqCst);
-            let app = st.app.clone();
+            let Some(app) = st.app.clone() else {
+                return Err("app handle unavailable".to_string());
+            };
             let result = tauri::async_runtime::spawn_blocking(move || {
                 let state_guard = app.state::<AppState>();
                 let state: &AppState = state_guard.inner();
@@ -540,7 +570,9 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
         "thumbs:prefetch" => {
             let paths = arg_strings(args, 0);
             if db::is_open(st) && !paths.is_empty() {
-                scan::spawn_thumb_prefetch(st.app.clone(), paths);
+                if let Some(app) = st.app.as_ref() {
+                    scan::spawn_thumb_prefetch(app.clone(), paths);
+                }
             }
             Ok(json!({ "generated": 0, "skipped": 0, "failed": 0, "stopped": false }))
         }
@@ -575,7 +607,9 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
             }
             // 索引は別スレッドで動かし、画面 (Tauri のコマンド処理) を止めずに完了結果だけ返す
             let epoch = st.prompt_epoch.load(std::sync::atomic::Ordering::SeqCst);
-            let handle = st.app.clone();
+            let Some(handle) = st.app.clone() else {
+                return Err("app handle unavailable".to_string());
+            };
             match tauri::async_runtime::spawn_blocking(move || prompt::run_prompt_index(handle, epoch)).await {
                 Ok(result) => to_value(result),
                 Err(err) => Err(format!("prompt index task failed: {err}")),
@@ -595,6 +629,253 @@ pub async fn ipc_invoke(channel: String, args: Vec<Value>, state: State<'_, AppS
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn test_root() -> PathBuf {
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("taggedviewer-ipc-test-{}-{unique}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    fn call(st: &AppState, channel: &str, args: &[Value]) -> Result<Value, String> {
+        tauri::async_runtime::block_on(dispatch(st, channel, args))
+    }
+
+    fn open_lib(st: &AppState, dir: &std::path::Path) -> Value {
+        call(st, "lib:open", &[json!(dir.to_string_lossy())]).unwrap()
+    }
+
+    fn exec(st: &AppState, sql: &str) {
+        let guard = st.db.lock().unwrap();
+        guard.as_ref().unwrap().conn.execute_batch(sql).unwrap();
+    }
+
+    fn query_i64(st: &AppState, sql: &str) -> i64 {
+        let guard = st.db.lock().unwrap();
+        guard.as_ref().unwrap().conn.query_row(sql, [], |row| row.get(0)).unwrap()
+    }
+
+    #[test]
+    fn ipc_settings_get_set_and_no_library_defaults() {
+        let root = test_root();
+        let st = AppState::new_for_test(root.join("userdata"));
+        // ライブラリ未オープン時は既定値だけ返す
+        assert_eq!(
+            call(&st, "settings:get", &[]).unwrap(),
+            json!({ "threadCount": 2, "language": "en", "thumbnailQuality": "fast" })
+        );
+        open_lib(&st, &root.join("lib"));
+        let defaults = call(&st, "settings:get", &[]).unwrap();
+        assert_eq!(defaults["threadCount"], 2);
+        assert_eq!(defaults["language"], "en");
+        assert_eq!(defaults["thumbnailQuality"], "fast");
+        assert_eq!(defaults["watchEnabled"], false);
+
+        let updated = call(
+            &st,
+            "settings:set",
+            &[json!({ "threadCount": 6, "language": "ja", "thumbnailQuality": "high", "watchEnabled": true })],
+        )
+        .unwrap();
+        assert_eq!(updated["threadCount"], 6);
+        assert_eq!(updated["language"], "ja");
+        assert_eq!(updated["thumbnailQuality"], "high");
+        assert_eq!(updated["watchEnabled"], true);
+        let reread = call(&st, "settings:get", &[]).unwrap();
+        assert_eq!(reread["threadCount"], 6);
+        assert_eq!(reread["thumbnailQuality"], "high");
+        assert_eq!(reread["watchEnabled"], true);
+        drop(st);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn ipc_library_open_switch_and_current() {
+        let root = test_root();
+        let st = AppState::new_for_test(root.join("userdata"));
+        assert_eq!(call(&st, "lib:current", &[]).unwrap(), Value::Null);
+        assert_eq!(call(&st, "db:getImages", &[]).unwrap(), json!({ "images": [], "total": 0 }));
+
+        let lib_a = root.join("lib-a");
+        let lib_b = root.join("lib-b");
+        assert_eq!(open_lib(&st, &lib_a), json!(lib_a.to_string_lossy()));
+        assert_eq!(call(&st, "lib:current", &[]).unwrap(), json!(lib_a.to_string_lossy()));
+        exec(
+            &st,
+            "INSERT INTO images (filepath, processed) VALUES ('C:/a.png', 1);\n             INSERT INTO tags (name) VALUES ('alpha');\n             INSERT INTO image_tags (image_id, tag_id, score) VALUES (1, 1, 1.0);",
+        );
+        assert_eq!(call(&st, "db:getImageCount", &[]).unwrap(), json!(1));
+
+        // 別ライブラリへ切り替えると、そのライブラリの DB になる
+        open_lib(&st, &lib_b);
+        assert_eq!(call(&st, "lib:current", &[]).unwrap(), json!(lib_b.to_string_lossy()));
+        assert_eq!(call(&st, "db:getImageCount", &[]).unwrap(), json!(0));
+        assert_eq!(call(&st, "db:getTags", &[]).unwrap(), json!([]));
+
+        // 元へ戻すと前の内容が残っている
+        open_lib(&st, &lib_a);
+        assert_eq!(call(&st, "db:getImageCount", &[]).unwrap(), json!(1));
+        let tags = call(&st, "db:getTags", &[]).unwrap();
+        assert_eq!(tags[0]["name"], "alpha");
+        drop(st);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn ipc_tags_get_toggle_rename_merge_add_and_remove() {
+        let root = test_root();
+        let st = AppState::new_for_test(root.join("userdata"));
+        open_lib(&st, &root.join("lib"));
+        exec(
+            &st,
+            "INSERT INTO images (filepath, processed) VALUES ('C:/a.png', 1), ('C:/b.png', 1);\n             INSERT INTO tags (name) VALUES ('alpha'), ('beta');\n             INSERT INTO image_tags (image_id, tag_id, score) VALUES (1, 1, 1.0), (2, 1, 1.0);",
+        );
+
+        let page = call(&st, "db:getImages", &[json!(10), json!(0), json!("name"), json!("asc")]).unwrap();
+        assert_eq!(page["total"], 2);
+        assert_eq!(page["images"].as_array().unwrap().len(), 2);
+
+        let for_image = call(&st, "db:getTagsForImage", &[json!(1)]).unwrap();
+        assert_eq!(for_image.as_array().unwrap().len(), 1);
+        assert_eq!(for_image[0]["name"], "alpha");
+        assert_eq!(for_image[0]["count"], 2);
+
+        let fav = call(&st, "db:toggleFavoriteTag", &[json!(1)]).unwrap();
+        assert_eq!(fav["is_favorite"], true);
+        let hidden = call(&st, "db:toggleHiddenTag", &[json!(1)]).unwrap();
+        assert_eq!(hidden["is_hidden"], true);
+        assert_eq!(call(&st, "db:toggleFavoriteTag", &[]).unwrap_err(), "id is required");
+        assert_eq!(call(&st, "db:toggleHiddenTag", &[]).unwrap_err(), "id is required");
+
+        // 改名
+        assert_eq!(call(&st, "db:renameTag", &[json!(1), json!("alpha2")]).unwrap(), json!({ "success": true }));
+        assert_eq!(
+            call(&st, "db:renameTag", &[json!(1), json!("beta")]).unwrap(),
+            json!({ "success": false, "reason": "duplicate" })
+        );
+        assert_eq!(
+            call(&st, "db:renameTag", &[json!(1), json!("  ")]).unwrap(),
+            json!({ "success": false, "reason": "invalid" })
+        );
+        assert_eq!(
+            call(&st, "db:renameTag", &[json!(999), json!("x")]).unwrap(),
+            json!({ "success": false, "reason": "missing" })
+        );
+        assert_eq!(call(&st, "db:renameTag", &[]).unwrap_err(), "tagId is required");
+
+        // 統合 (同じ ID は何もしない)
+        assert_eq!(
+            call(&st, "db:mergeTags", &[json!(1), json!(1)]).unwrap(),
+            json!({ "merged": false, "moved": 0 })
+        );
+        assert_eq!(
+            call(&st, "db:mergeTags", &[json!(1), json!(2)]).unwrap(),
+            json!({ "merged": true, "moved": 2 })
+        );
+        let after_merge = call(&st, "db:getTagsForImage", &[json!(1)]).unwrap();
+        assert_eq!(after_merge.as_array().unwrap().len(), 1);
+        assert_eq!(after_merge[0]["name"], "beta");
+        assert_eq!(call(&st, "db:mergeTags", &[json!(1)]).unwrap_err(), "targetId is required");
+
+        // 一括追加・削除
+        assert_eq!(
+            call(&st, "db:addTagsToImages", &[json!([1, 2]), json!(["gamma", "delta"])]).unwrap(),
+            json!(4)
+        );
+        let added = call(&st, "db:getTagsForImage", &[json!(1)]).unwrap();
+        assert_eq!(added.as_array().unwrap().len(), 3);
+        assert_eq!(
+            call(&st, "db:removeTagsFromImages", &[json!([1]), json!(["gamma"])]).unwrap(),
+            json!(1)
+        );
+        let removed = call(&st, "db:getTagsForImage", &[json!(1)]).unwrap();
+        assert_eq!(removed.as_array().unwrap().len(), 2);
+        assert_eq!(
+            call(&st, "db:getImagesByTagFilter", &[json!({ "all": ["delta"], "any": [], "none": [] })]).unwrap()["total"],
+            2
+        );
+        assert_eq!(call(&st, "db:getTagsForImage", &[]).unwrap_err(), "imageId is required");
+        drop(st);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn ipc_tag_groups_and_smart_folders() {
+        let root = test_root();
+        let st = AppState::new_for_test(root.join("userdata"));
+        open_lib(&st, &root.join("lib"));
+        exec(&st, "INSERT INTO tags (name) VALUES ('alpha'), ('beta');");
+
+        assert_eq!(call(&st, "db:getTagGroups", &[]).unwrap(), json!([]));
+        let created = call(&st, "db:createTagGroup", &[json!({ "name": "g1", "tagIds": [1] })]).unwrap();
+        assert_eq!(created.as_array().unwrap().len(), 1);
+        assert_eq!(created[0]["name"], "g1");
+        assert_eq!(created[0]["tags"].as_array().unwrap().len(), 1);
+        let group_id = created[0]["id"].as_i64().unwrap();
+        let updated = call(
+            &st,
+            "db:updateTagGroup",
+            &[json!({ "id": group_id, "name": "g2", "tagIds": [1, 2] })],
+        )
+        .unwrap();
+        assert_eq!(updated[0]["name"], "g2");
+        assert_eq!(updated[0]["tags"].as_array().unwrap().len(), 2);
+        let deleted = call(&st, "db:deleteTagGroup", &[json!({ "id": group_id })]).unwrap();
+        assert_eq!(deleted, json!([]));
+
+        assert_eq!(call(&st, "db:getSmartFolders", &[]).unwrap(), json!([]));
+        let saved = call(
+            &st,
+            "db:saveSmartFolder",
+            &[json!({ "name": "sf1", "filter": { "all": ["alpha"], "any": [], "none": ["beta"] } })],
+        )
+        .unwrap();
+        assert_eq!(saved.as_array().unwrap().len(), 1);
+        assert_eq!(saved[0]["name"], "sf1");
+        assert_eq!(saved[0]["filter"]["all"], json!(["alpha"]));
+        assert_eq!(saved[0]["filter"]["none"], json!(["beta"]));
+        let folder_id = saved[0]["id"].as_i64().unwrap();
+        assert!(call(&st, "db:saveSmartFolder", &[json!({ "name": "   " })]).is_err());
+        let after_delete = call(&st, "db:deleteSmartFolder", &[json!(folder_id)]).unwrap();
+        assert_eq!(after_delete, json!([]));
+        drop(st);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn ipc_retag_clear_and_errors() {
+        let root = test_root();
+        let st = AppState::new_for_test(root.join("userdata"));
+        // 未オープン時の返り値
+        assert_eq!(call(&st, "db:clear", &[]).unwrap(), json!(false));
+        assert_eq!(call(&st, "images:retag", &[json!([1])]).unwrap(), json!(0));
+        assert_eq!(call(&st, "scan:resume", &[]).unwrap(), Value::Null);
+        assert!(call(&st, "lib:sync", &[]).unwrap()["added"] == 0);
+
+        open_lib(&st, &root.join("lib"));
+        exec(
+            &st,
+            "INSERT INTO images (filepath, processed) VALUES ('C:/a.png', 1), ('C:/b.png', 0);\n             INSERT INTO tags (name) VALUES ('alpha');\n             INSERT INTO smart_folders (name, filter) VALUES ('sf', '{}');",
+        );
+        // images:retag は指定画像を未処理に戻す
+        assert_eq!(call(&st, "images:retag", &[json!([1])]).unwrap(), json!(1));
+        assert_eq!(query_i64(&st, "SELECT processed FROM images WHERE id = 1"), 0);
+        assert_eq!(call(&st, "scan:resume", &[]).unwrap(), Value::Null);
+
+        assert_eq!(call(&st, "db:clear", &[]).unwrap(), json!(true));
+        assert_eq!(call(&st, "db:getImageCount", &[]).unwrap(), json!(0));
+        assert_eq!(call(&st, "db:getTags", &[]).unwrap(), json!([]));
+        assert_eq!(call(&st, "db:getSmartFolders", &[]).unwrap(), json!([]));
+
+        let err = call(&st, "no:suchChannel", &[]).unwrap_err();
+        assert!(err.contains("Unsupported IPC channel"));
+        drop(st);
+        let _ = fs::remove_dir_all(root);
+    }
 
     #[test]
     fn only_http_and_https_urls_are_opened_externally() {

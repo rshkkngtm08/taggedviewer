@@ -423,7 +423,17 @@ async function main() {
       changeWait >= 0 && changedRow.file_modified_at !== mtimeBefore,
       { changeWait, mtimeBefore, changedRow }
     )
-    check('監視: 差し替えると再処理待ち (processed=false) になる', changedRow.processed === false, changedRow.processed)
+    if (REAL_MODEL) {
+      // 実モデルでは監視の同期からそのまま再タグ付けまで進む
+      const retagWait = await waitFor(async () => {
+        const row = await find('w-added.png')
+        return row && row.processed === true
+      }, 60000)
+      const retagged = await find('w-added.png')
+      check('監視: 差し替えると再処理され、タグ付けまで終わる', retagWait >= 0 && !!retagged && retagged.processed === true, retagWait)
+    } else {
+      check('監視: 差し替えると再処理待ち (processed=false) になる', changedRow.processed === false, changedRow.processed)
+    }
 
     // 削除
     fs.rmSync(path.join(lib, 'w-added.png'))

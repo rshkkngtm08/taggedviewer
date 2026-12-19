@@ -16,7 +16,8 @@ pub struct DbState {
 }
 
 pub struct AppState {
-    pub app: AppHandle,
+    /** Tauri のハンドル。単体テストでは None (画面・イベント・別スレッド起動を行わない) */
+    pub app: Option<AppHandle>,
     pub user_data: PathBuf,
     pub models_dir: PathBuf,
     pub db: Mutex<Option<DbState>>,
@@ -38,6 +39,15 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(app: AppHandle, user_data: PathBuf) -> Self {
+        Self::with_app(Some(app), user_data)
+    }
+
+    #[cfg(test)]
+    pub fn new_for_test(user_data: PathBuf) -> Self {
+        Self::with_app(None, user_data)
+    }
+
+    fn with_app(app: Option<AppHandle>, user_data: PathBuf) -> Self {
         Self {
             app,
             models_dir: user_data.join("models"),

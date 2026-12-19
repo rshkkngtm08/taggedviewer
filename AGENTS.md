@@ -91,10 +91,10 @@ npm run test:unit   # lint + typecheck + vitest
   タグ入出力・コピー/移動・Explorer ドラッグ・外部リンク・自動更新・単一インスタンス・
   終了時 DB クローズ・Electron 版データの移行
 - 未実装 (リリース前に必要): fp16 モデルの配布先、コード署名、MSIX (Store)、NSIS の表示名・
-  出力名、実モデル推論の opt-in テスト、実機確認。順番と詳細は `TODO.md` の「Rust/Tauri化」
+  出力名、実機確認。順番と詳細は `TODO.md` の「Rust/Tauri化」
 - 構図: `poc/tauri/` に Rust とフロントのビルド設定、`src/renderer/src` は共有。
   Electron 版の `src/main` は移行完了まで残す
-- テスト: `cargo test` 35 件、`cargo clippy --all-targets -- -D warnings`、E2E
+- テスト: `cargo test` 40 件、`cargo clippy --all-targets -- -D warnings`、E2E
   (`node poc/tauri/tests/e2e.cjs`) 44 項目。実モデルは `E2E_REAL_MODEL=1` で 2 項目追加。
   MSIX は `pwsh -NoProfile -File poc/tauri/tools/package-msix.ps1`。CI は `.github/workflows/tauri.yml`
 - 実測 (PoC 時点): インストーラ 16.5 MiB、起動→最初のサムネイル 617 ms、fp16 推論 31〜41 ms/枚。
