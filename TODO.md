@@ -47,7 +47,9 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 - [x] モデルのダウンロード (初回のみ。`models/` へ `.part` → サイズ確認 → rename。
       fp32 と `selected_tags.csv` を Hugging Face から取得、`TAGGEDVIEWER_OFFLINE=1` で無効化。
       URL は `TAGGEDVIEWER_MODEL_URL` / `TAGGEDVIEWER_TAGS_URL` で差し替え可)
-- [ ] DirectML 用 fp16 モデルの配布先を決めてダウンロード先に組み込む
+- [ ] DirectML 用 fp16 モデルのダウンロードを組み込む (GitHub Releases の事前リリース
+      `models-wd14-v1` から取得し、失敗時は Hugging Face の fp32 へフォールバック。
+      コード実装済み。モデルファイルのアップロード待ち。手順は `OWNER_TASKS.md`)
 - [x] タグ付けの並列化 (`threadCount` 本のスレッド。処理中の画像は二重に拾わない。
       失敗した画像は未処理のまま残し、次の `scan:resume` で再試行)
 - [x] サムネイルの `thumbnailQuality = high` (画像クレートのデコード + 長辺 256 の枠に収める) と
@@ -66,12 +68,15 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 
 - [ ] NSIS インストーラの表示名・出力名・アイコン・インストール先を本番用にする
       (Electron 版からのアップグレード経路を含む)
-- [ ] コード署名 (SmartScreen 警告の解消)
-- [ ] Microsoft Store (MSIX) パッケージの作成と提出
+- [x] コード署名は見送り (2026-12-19、費用をかけない方針。NSIS 版は SmartScreen の警告あり)
+- [x] Microsoft Store (MSIX) パッケージの作成スクリプト (`poc/tauri/tools/package-msix.ps1`・
+      `windows/msix/AppxManifest.xml`・リリース CI 連携)。ローカルで 22.4 MB を生成し内容を確認
+- [ ] Microsoft Store への 2.0.0.0 提出 (`OWNER_TASKS.md` 参照)
 - [x] 同梱する `DirectML.dll` / ONNX Runtime のサードパーティライセンス表記
       (`src-tauri/resources/THIRD_PARTY_NOTICES.md` を同梱)
 - [x] リリース CI (`.github/workflows/release.yml`) を Tauri ビルド・署名・資産差し替えに更新
-      (tauri-action で NSIS と latest.json を公開。GitHub 上では未実行)
+      (tauri-action で NSIS と latest.json を公開し、MSIX を作成・artifact 保存。
+      タグ実行時は Release に添付。GitHub 上では未実行)
 
 ### 5. テスト・CI
 
@@ -85,7 +90,8 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 - [x] E2E の追加 (サムネイルの実寸と比率・`high`、設定の永続化、エラー系、単一インスタンス)
 - [x] CI に Windows の Rust テスト (`cargo test` / clippy) と E2E ジョブを追加
       (`.github/workflows/tauri.yml`。GitHub 上では未実行)
-- [ ] 実モデル推論の opt-in テスト (`RUN_INTEGRITY=1` 相当)
+- [x] 実モデル推論の opt-in テスト (`E2E_REAL_MODEL=1 node poc/tauri/tests/e2e.cjs`。
+      `test_models/` にモデルと `tags.csv` があるとき全画像をタグ付けして確認)
 
 ### 6. 実機確認
 
@@ -95,10 +101,11 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 
 ## 配布 (F)
 
-- [ ] **コード署名**: 未署名だと SmartScreen の警告が出る。証明書の用意
+- [x] **コード署名**: 見送り (2026-12-19 決定)。未署名の NSIS 版は SmartScreen の警告が出る
 - [ ] **ポータブル版**: `userData` を exe の隣に置けるようにする
-- [ ] **Microsoft Store 版**: 1.0.1.0 を提出済み (2026-12-10)。`runFullTrust` の承認待ち。
-      経緯と申請理由は `docs/store.md`。承認後にストア上での起動・タグ付けを確認する
+- [ ] **Microsoft Store 版**: 1.0.1.0 を提出済み (2026-12-10)。Tauri 版 2.0.0.0 の
+      `.msix` を作成済みなので、承認状況を確認して提出する。手順は `OWNER_TASKS.md`、
+      経緯と申請理由は `docs/store.md`
 - [ ] **自動アップデートの実機確認**: 検知 → `app:downloadUpdate` → `app:installUpdate`
       (`quitAndInstall`) を Windows のインストーラで確認する。v0.4.0 のインストールと起動は
       確認済み。更新通知の検知・適用は未確認 (新しい版を公開して確かめる)

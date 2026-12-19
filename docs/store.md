@@ -24,7 +24,7 @@ npm run dist:store   # build + electron-builder --win appx --publish never
 これは「制限付き機能」で、Partner Center の「Restricted capabilities」で理由の入力が要る。
 審査には数日かかることがあり、入力欄は **600 文字まで**。
 
-### 提出した文 (600 文字制限)
+### Electron 版 1.0.x で提出した文 (600 文字制限)
 
 > Users pick folders on their disks or network shares. The app reads the images, builds
 > thumbnails, and keeps its library in its own app data folder. A packaged app can only open
@@ -37,7 +37,7 @@ npm run dist:store   # build + electron-builder --win appx --publish never
 コンテナ外)。AI のネイティブ DLL はコンテナ内で動かない。管理者権限・サービス・ドライバは
 使わない。「Electron だから」とは書かない (機能で説明するほうが通る)。
 
-### 追加質問が来たときのために残す全文
+### Electron 版で追加質問に来たときのために残した全文
 
 > TaggedViewer is a desktop image viewer and tagger for large local image collections. The app
 > lets users pick any folder on their own disks, removable drives or network shares. It then
@@ -68,12 +68,35 @@ npm run dist:store   # build + electron-builder --win appx --publish never
 
 ## Tauri 2 版 (2.0.0) の MSIX
 
-Tauri 版も Microsoft Store (MSIX) の提出予定だが、パッケージ作成は未着手 (TODO)。
-実装済みの前提は次のとおり。
+### パッケージの作り方
+
+```bash
+pwsh -NoProfile -File poc/tauri/tools/package-msix.ps1
+```
+
+- 出力は `poc/tauri/src-tauri/target/release/bundle/msix/TaggedViewer_2.0.0.0_x64.msix`
+- Tauri 2 は MSIX を直接出力しないため、Windows SDK の `makeappx.exe` / `makepri.exe` で
+  release の実行ファイル・`DirectML.dll`・`THIRD_PARTY_NOTICES.md`・タイル画像を包む
+- マニフェストは `poc/tauri/src-tauri/windows/msix/AppxManifest.xml`。identity は Partner Center の値
+  (`rshkkngtm08.TaggedViewer` / `CN=DF5436AB-7C5B-4531-8BCA-E8704617AAB5` / `rshkkngtm08`)、
+  版は Cargo.toml の semver を 4 桁にして `2.0.0.0` にする。capability は `runFullTrust` のみ
+- 未署名のまま Partner Center にアップロードする (Store が再署名する)
+- リリース CI でも同じスクリプトを実行し、成果物を artifact に上げる。タグ実行時は Release にも添付する
+- ローカルで生成確認済み (22.4 MB、展開して AppxManifest.xml・assets・resources.pri・exe・DLL を確認)
+
+### runFullTrust の申請理由 (Tauri 2 版 2.0.0.0 用、600 文字まで)
+
+> Users pick folders on their disks or network shares. The app reads the images, builds
+> thumbnails, and keeps its library in its own app data folder. A packaged app can only open
+> files inside its package, so full trust is needed to read the folders the user picks,
+> including removable drives. The local AI tagger loads native DLLs for CPU and GPU
+> inference, which cannot run inside the app container. The app needs no administrator
+> rights and installs no services or drivers.
+
+### 実装済みの前提
 
 - 実行ファイルが `WindowsApps` 配下にあるときは自動更新を無効にする (`ipc.rs` の
   `is_store_managed`)。更新は Store が配信する
 - バンドルは NSIS (`currentUser`) を既定とし、MSIX は別のバンドルとして作る
-- `DirectML.dll` を同梱するため、`runFullTrust` の申請理由とライセンス表記
-  (`src-tauri/resources/THIRD_PARTY_NOTICES.md`) は Electron 版と同じ考え方を使う
+- `DirectML.dll` を同梱するため、ライセンス表記 (`src-tauri/resources/THIRD_PARTY_NOTICES.md`) を同梱
 - モデルは初回取得、画像は端末内だけで処理する (プライバシーポリシーは共通)

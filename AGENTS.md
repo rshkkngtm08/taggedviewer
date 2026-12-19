@@ -94,8 +94,9 @@ npm run test:unit   # lint + typecheck + vitest
   出力名、実モデル推論の opt-in テスト、実機確認。順番と詳細は `TODO.md` の「Rust/Tauri化」
 - 構図: `poc/tauri/` に Rust とフロントのビルド設定、`src/renderer/src` は共有。
   Electron 版の `src/main` は移行完了まで残す
-- テスト: `cargo test` 34 件、`cargo clippy --all-targets -- -D warnings`、E2E
-  (`node poc/tauri/tests/e2e.cjs`) 44 項目。CI は `.github/workflows/tauri.yml`
+- テスト: `cargo test` 35 件、`cargo clippy --all-targets -- -D warnings`、E2E
+  (`node poc/tauri/tests/e2e.cjs`) 44 項目。実モデルは `E2E_REAL_MODEL=1` で 2 項目追加。
+  MSIX は `pwsh -NoProfile -File poc/tauri/tools/package-msix.ps1`。CI は `.github/workflows/tauri.yml`
 - 実測 (PoC 時点): インストーラ 16.5 MiB、起動→最初のサムネイル 617 ms、fp16 推論 31〜41 ms/枚。
   詳細は `poc/tauri/README.md`
 - 触るときの注意: ライブラリ DB はユーザーデータ。`db:clear` / `lib:rescan` の範囲を確認する。

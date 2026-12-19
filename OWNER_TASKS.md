@@ -1,150 +1,127 @@
 # オーナー作業 (あなたの確認・判断待ち)
 
-TaggedViewer Tauri 2 移行 (v2.0.0) のうち、あなたの判断・用意・実機操作が要る項目をまとめる。
-各項目は「決めること」「用意・作業」「完了の合図」の順。終わったらチャットで伝えれば、
-こちらで残りの実装・設定・検証を引き継ぐ。
+TaggedViewer Tauri 2 移行 (v2.0.0) で、あなたの判断・用意・実機操作が要る項目。
+2026-12-19 の回答を反映した最新版。終わったらチャットで伝えれば、こちらで残りを引き継ぐ。
 
-更新: 2026-12-18
+## 決定済み (作業不要)
 
-## 1. fp16 モデルの配布先を決める
+- **コード署名はしない**: 費用をかけない方針で確定。NSIS 版は SmartScreen の警告が出る。
+  Store 版は Microsoft が署名するため警告は出ない。
+- **`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` は登録しない**: 秘密鍵にパスワードを付けていないため。
+  登録場所は Repository secrets で合っている (空の値は保存できない仕様)。リリースワークフローから
+  パスワードの参照は削除済み。
+- **構成の移行 (`poc/tauri` → 本体、Electron 撤去) と `main` マージ**: Tauri 移行のリリース判断が
+  出てから。今は何もしない。
+- **実機確認**: 後日まとめて実施。こちらで自動 E2E は完走済み。
 
-現状は初回に fp32 モデル (`wd-v1-4-convnext-tagger-v2.onnx`、約 370 MB) と
-`selected_tags.csv` を Hugging Face の `SmilingWolf/wd-v1-4-convnext-tagger-v2` から取得する。
-DirectML 用の fp16 版 (`poc/tauri/tools/make_fp16.py` で作成可、約 185 MB) を置くと推論が約 2 倍速くなる。
+## 1. fp16 モデルを GitHub Releases に置く (あなたの作業)
 
-**決めること**
-- fp16 モデルの公開場所: (A) 自分の Hugging Face リポジトリ、(B) GitHub Releases の資産、
-  (C) その他の HTTPS URL のどれにするか。
-- 配布名 (例: `wd-v1-4-convnext-tagger-v2.fp16.onnx`)。
+方針: リポジトリへのコミットではなく、**GitHub Releases の資産**に置く (1 ファイル 100 MB 制限を
+回避でき、2 GB まで可)。コードは次の URL から取得するよう実装済み。失敗時は Hugging Face の
+fp32 に自動でフォールバックする。
 
-**用意・作業**
-- 手元の fp16 モデルを選んだ場所にアップロードし、直接ダウンロードできる HTTPS URL を控える。
-- ライセンス (WD14 Tagger / ConvNeXt v2 の配布元条件) を確認し、必要なら出典を添える。
-- モデルはアプリに同梱しない方針 (初回取得) のままでよいか確認する。
+```
+https://github.com/rshkkngtm08/taggedviewer/releases/download/models-wd14-v1/wd-v1-4-convnext-tagger-v2.fp16.onnx
+```
 
-**完了の合図**
-- チャットで「fp16 の URL はこれ」と伝える。
-- こちらで `DEFAULT_MODEL_FP16_URL` の追加、初回 DL (fp32 が無く fp16 だけでも起動できるようにするか、
-  fp16 を先に取得して失敗時 fp32 にするか)、単体テスト・E2E・`THIRD_PARTY_NOTICES.md` を更新する。
+**手順 (どちらか)**
+- Web UI: GitHub の Releases → Draft a new release。
+  - Tag: `models-wd14-v1` (Create new tag on publish)
+  - Title: 例 `WD14 fp16 model`
+  - ファイル `temp/quant/model-fp16.onnx` を、名前を `wd-v1-4-convnext-tagger-v2.fp16.onnx` に
+    変えて添付する。
+  - **「Set as a pre-release」を必ず ON にする。** ON にしないとこのリリースが「最新」になり、
+    自動更新の `latest.json` が取れなくなる。
+- CLI (`gh` がログイン済みのとき):
+  ```bash
+  cp temp/quant/model-fp16.onnx temp/wd-v1-4-convnext-tagger-v2.fp16.onnx
+  gh release create models-wd14-v1 temp/wd-v1-4-convnext-tagger-v2.fp16.onnx \
+    --prerelease --title "WD14 fp16 model" --notes "WD14 ConvNeXt v2 fp16 model for TaggedViewer"
+  ```
 
-## 2. 自動更新の署名鍵を保管・確認する
+**完了の合図**: 「fp16 を置いた」と伝える。こちらで実 URL からの取得を確認する。
 
-生成済みの鍵は `temp/taggedviewer-updater.key` (秘密鍵、パスワードなし) と
-`temp/taggedviewer-updater.key.pub` (公開鍵)。公開鍵は `poc/tauri/src-tauri/tauri.conf.json` の
-`plugins.updater.pubkey` に設定済み。
+## 2. 自動更新の署名鍵を確認・保管する
 
-**用意・作業**
-- GitHub リポジトリの Settings → Secrets and variables → Actions で次の secret を確認する。
-  - `TAURI_SIGNING_PRIVATE_KEY`: `temp/taggedviewer-updater.key` の中身 (1 行の文字列)。パスは不可。
-  - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: 空。未登録でもワークフローは空文字を渡す。
+- Repository secrets に `TAURI_SIGNING_PRIVATE_KEY` があること (中身は
+  `temp/taggedviewer-updater.key` の 1 行の文字列)。パスワードの secret は不要。
 - 秘密鍵を安全な場所 (パスワード管理ツール・オフラインのバックアップ) に保管する。`temp/` は消える。
-- 鍵を失うと以後の更新を署名できない。鍵を作り直すと既存 v2.0.0 からの自動更新は効かなくなる。
+- 鍵を失うと以後の更新を署名できない。作り直すと既存 v2.0.0 からの自動更新は効かなくなる。
+- 中身はチャットに書かない。
 
-**完了の合図**
-- secret 登録済みであることと、秘密鍵のバックアップ先を確認したら伝える (中身はチャットに書かない)。
+**完了の合図**: バックアップを取ったら伝える。
 
-## 3. コード署名の用意
+## 3. Microsoft Store (MSIX) への提出 (あなたの作業)
 
-未署名の NSIS インストーラは SmartScreen の警告が出る。
+identity は確認済みで、MSIX のマニフェストに反映済み。パッケージ作成スクリプトも用意した。
 
-**決めること**
-- 証明書の種類: (A) 通常のコード署名証明書 (OV/EV、ハードウェアトークンかクラウド HSM)、
-  (B) Azure Trusted Signing などのクラウド署名サービスのどちらにするか。
+| 項目 | 値 |
+| --- | --- |
+| Package/Identity/Name | `rshkkngtm08.TaggedViewer` |
+| Package/Identity/Publisher | `CN=DF5436AB-7C5B-4531-8BCA-E8704617AAB5` |
+| PublisherDisplayName | `rshkkngtm08` |
+| Package Family Name | `rshkkngtm08.TaggedViewer_61fw4ptx2gzge` |
+| Store ID | `9PKW2KP1R839` |
+| パッケージの版 | `2.0.0.0` |
 
 **用意・作業**
-- 証明書またはクラウド署名の契約を用意する (個人・法人で要件が違う。購入前に要件を確認)。
-- 選んだ方式に必要な値をそろえる:
-  - 通常証明書: Tauri の Windows 署名設定 (`certificateThumbprint`、必要なら
-    `digestAlgorithm` / `timestampUrl`) と、CI 用の PFX かトークン操作の手段。
-  - クラウド署名: サービス側の設定と CI 用の資格情報。
-- NSIS の署名は Tauri の `bundle.windows` 設定で行う。証明書のパスワードや秘密値は Git に置かず
-  GitHub の secret に入れる。
+- パッケージを作る (リポジトリ直下、release ビルド後。Windows SDK の makeappx/makepri を使用):
+  ```bash
+  pwsh -NoProfile -File poc/tauri/tools/package-msix.ps1
+  ```
+  出力: `poc/tauri/src-tauri/target/release/bundle/msix/TaggedViewer_2.0.0.0_x64.msix`
+  (未署名。Store が再署名する)。リリース CI でも作成し、タグ実行時は Release に添付する。
+- Partner Center で 1.0.1.0 の状況を確認する。2.0.0.0 の新しい提出を作り、上の `.msix` を
+  アップロードする (既存の提出の版を上げて差し替えでもよい)。
+- `runFullTrust` の申請理由は `docs/store.md` の Tauri 版の文面を使う (Electron の
+  「worker process」の記述を Tauri 向けに直したもの)。
+- 提出はあなたのアカウント操作が必要。こちらはパッケージ作成と設定まで。
 
-**完了の合図**
-- 方式と、用意できた資格情報の名前 (secret 名) をチャットで伝える。
-- こちらで `tauri.conf.json`・`release.yml` に署名設定を入れ、署名付きビルドと SmartScreen を確認する。
+**完了の合図**: 提出したら伝える。審査で質問が来たら文面をこちらで用意する。
 
-## 4. Microsoft Store (MSIX) の確認と判断
+## 4. 実機確認 (リリース候補ができたら実施)
 
-- Partner Center で `1.0.1.0` の審査状況 (runFullTrust の承認待ちか) を確認する。
-- Tauri 2 版を Store に出すか、当面 GitHub Releases の NSIS だけにするかを決める。
-- 出す場合、Partner Center の値を確認する (既存の設定は `electron-builder.yml` の `appx`):
-  - identityName: `rshkkngtm08.TaggedViewer`
-  - publisher: `CN=DF5436AB-7C5B-4531-8BCA-E8704617AAB5`
-  - publisherDisplayName: `rshkkngtm08`
-  - displayName: `TaggedViewer`
-  - 版: 4 桁。2.0.0 系は `2.0.0.0` にする (Store の版は前回より大きくする)。
-- 新しい提出で必要な capability (`runFullTrust`) と審査理由は `docs/store.md` の文面を流用する。
-- MSIX パッケージの作成方法 (Tauri の MSIX 出力か別ツールか) はこちらで調べる。あなたには
-  Partner Center のアカウント操作と提出の最終確認をお願いする。
-
-**完了の合図**
-- 「Store に出す / 出さない」と、Partner Center の版・identity に変更がないか伝える。
-
-## 5. 実機での確認
-
-ビルド済みインストーラ (最新):
+ビルド済みインストーラ:
 `poc/tauri/src-tauri/target/release/bundle/nsis/TaggedViewer_2.0.0_x64-setup.exe`
-(要再ビルド時: `cd poc/tauri/src-tauri && cargo tauri build --bundles nsis`)
 
 **用意・作業**
 - 一時的なテスト用フォルダと画像を用意する (実データのバックアップを取ってから触る)。
-- **新規インストール**: インストーラを実行し、インストール先・スタートメニュー・デスクトップ
-  ショートカット・アンインストールを確認する。
+- **新規インストール**: インストール先・スタートメニュー・デスクトップショートカット・
+  アンインストールを確認する。
 - **Electron 版からの引き継ぎ**: Electron 版を使っていた環境で Tauri 版を入れ、
   `%APPDATA%\com.antigravity.taggedviewer` に前回ライブラリとモデルが移ること、元の
   `%APPDATA%\TaggedViewer` は消えないことを確認する。
 - **基本操作**: ライブラリを開く、タグ付け (モデル初回 DL)、プロンプト検索、監視 (追加・削除・
-  差し替え)、サムネイル (fast / high)、サムネイルの縦横比 (長い辺が 256、切り抜きなし) を確認する。
-- **Explorer へのドラッグ**: 一覧の画像を Explorer へドラッグしてコピーできるか確認する。
+  差し替え)、サムネイル (fast / high)、サムネイルの縦横比 (長い辺が 256、切り抜きなし)。
+- **Explorer へのドラッグ**: 一覧の画像を Explorer へドラッグしてコピーできるか。
 - **自動更新**: 2.0.0 を入れた状態で 2.0.1 を公開するか、テスト用の新しい版を GitHub Releases に
-  出して、更新の検知 → ダウンロード → 再起動 → 版が上がることを確認する。手順は
-  リリースタグ (`v2.0.1` など) を push する前に相談。
-- **性能とメモリ**: 実ライブラリ (数千枚程度) で起動・最初のサムネイル・タグ付け速度・メモリを
-  記録し、`poc/tauri/README.md` の計測と同じ条件で伝える (数値は `docs/performance.md` に移す)。
+  出して、検知 → ダウンロード → 再起動 → 版が上がることを確認する (タグを push する前に相談)。
+- **性能とメモリ**: 実ライブラリで起動・最初のサムネイル・タグ付け速度・メモリを記録する。
 
-**完了の合図**
-- 結果 (OK / NG と再現手順) をチャットで伝える。NG はこちらで修正する。
+**完了の合図**: 結果 (OK / NG と再現手順) をチャットで伝える。NG はこちらで修正する。
 
-## 6. リリース CI と公開の判断
+## 5. リリース CI の実行と公開 (あなたの承認が必要)
 
 `.github/workflows/release.yml` はタグ `v*` の push か手動実行で、テスト・NSIS ビルド・署名・
-`latest.json` 付き GitHub Release 公開を行う。未実行のため、初回は次の順で確認する。
+`latest.json`・MSIX 作成・Release 公開を行う。
 
-**用意・作業 (あなたの承認が必要)**
 - `feat/tauri-migration` を `main` にマージするか、タグを打つかを決める (こちらから push はしない)。
 - まず Actions の「Release」を `workflow_dispatch` で実行し、成果物と `latest.json` を確認する。
-- 問題なければ `v2.0.0` タグで公開する。公開前に既存リリースの資産名との違いを確認する
-  (Electron 版の資産と Tauri 版の資産は名前が違う)。
-- バージョンを上げるときは `poc/tauri/src-tauri/Cargo.toml` と `tauri.conf.json` の両方を揃える。
-
-**完了の合図**
-- 「Release を実行してよい / タグを打った」と伝える。こちらでログを確認して修正する。
-
-## 7. 構成の移行判断 (poc/tauri → 本体)
-
-現在は `poc/tauri/` が実体で、Electron 版 (`src/main`・electron-builder・関連依存) が残る。
-`TODO.md` の「1. 仕様・ドキュメント・構成」のうち、本体構成への移動と Electron 実装の撤去は
-規模が大きいため未着手。
-
-**決めること**
-- 移す時期: (A) 実機確認とリリース CI が通ってから、(B) 今すぐのどちらにするか。
-- Electron 版のサポート終了時期 (v1 系の更新を続けるか)。
-
-**完了の合図**
-- 方針を伝える。決まればこちらで移動・依存削除・CI 更新を段階的に行う。
+- 問題なければ `v2.0.0` タグで公開する。バージョンを上げるときは
+  `poc/tauri/src-tauri/Cargo.toml` と `tauri.conf.json` を揃える。
 
 ## 参考: こちら側 (エージェント) の残りで、あなたの作業が不要なもの
 
 - IPC ハンドラ全体の単体テスト (設定・タグ操作・グループ・スマートフォルダなど)。
-- 実モデル推論の opt-in テスト (モデルを置いた環境で `RUN_INTEGRITY=1` 相当を実行)。
-- 上記 1〜7 の結果を受けた実装・設定・検証。
+- 上記の結果を受けた実装・設定・検証。
 
-## 確認コマンド (必要なら)
+## 確認コマンド
 
 ```bash
 cd poc/tauri/src-tauri && cargo test
 cd poc/tauri/src-tauri && cargo clippy --all-targets -- -D warnings
 node poc/tauri/tests/e2e.cjs
+E2E_REAL_MODEL=1 node poc/tauri/tests/e2e.cjs   # test_models/ にモデルがあるとき
+pwsh -NoProfile -File poc/tauri/tools/package-msix.ps1
 cd poc/tauri/src-tauri && cargo tauri build --bundles nsis
 ```

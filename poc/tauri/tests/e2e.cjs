@@ -14,6 +14,8 @@ const ROOT = path.resolve(__dirname, '../../..')
 const EXE = path.join(ROOT, 'poc/tauri/src-tauri/target/release/taggedviewer.exe')
 const E2E_USER_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'taggedviewer-poc-e2e-userdata-'))
 const CDP_URL = 'http://127.0.0.1:9223'
+// E2E_REAL_MODEL=1 のときだけ、実際の WD14 モデル (test_models) でタグ付けまで通す
+const REAL_MODEL = process.env.E2E_REAL_MODEL === '1'
 
 let chromium
 try {
@@ -185,8 +187,9 @@ async function main() {
 
   const appEnv = {
     ...process.env,
-    TAGGEDVIEWER_POC_MODELS: models,
-    TAGGEDVIEWER_OFFLINE: '1',
+    TAGGEDVIEWER_POC_MODELS: REAL_MODEL ? path.join(ROOT, 'test_models') : models,
+    ...(REAL_MODEL ? {} : { TAGGEDVIEWER_OFFLINE: '1' }),
+    ...(process.env.E2E_FORCE_CPU === '1' ? { TAGGEDVIEWER_POC_PROVIDER: 'cpu' } : {}),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS ?? ''} --remote-debugging-port=9223`.trim(),
     // 実ユーザーのデータを読まないよう、userData (APPDATA) を一時フォルダに隔離する
     APPDATA: E2E_USER_DATA,
@@ -467,6 +470,29 @@ async function main() {
     fs.copyFileSync(path.join(lib, 'p01-a1111.png'), path.join(lib, 'w-disabled.png'))
     await sleep(4200)
     check('監視: watchEnabled=false では追加が反映されない', !(await find('w-disabled.png')) && (await images()).length === 6)
+
+    // --- 実モデルでのタグ付け (opt-in: E2E_REAL_MODEL=1) ---
+    if (REAL_MODEL) {
+      const beforeTag = await images()
+      await invoke('images:retag', beforeTag.map((i) => i.id))
+      const tagWait = await waitFor(async () => {
+        const rows = await images()
+        return rows.length > 0 && rows.every((i) => i.processed)
+      }, 180000)
+      const afterTag = await images()
+      check(
+        '実モデル: 全画像のタグ付けが完了する',
+        tagWait >= 0 && afterTag.every((i) => i.processed),
+        afterTag.map((i) => [basename(i.filepath), i.processed])
+      )
+      const first = afterTag[0]
+      const tags = await invoke('db:getTagsForImage', first.id)
+      check(
+        '実モデル: 画像にタグが付く',
+        Array.isArray(tags) && tags.length > 0,
+        Array.isArray(tags) ? tags.slice(0, 5).map((t) => t.name) : tags
+      )
+    }
 
     // --- 設定の永続化と単一インスタンス ---
     await invoke('settings:set', { threadCount: 5, thumbnailQuality: 'high' })

@@ -34,6 +34,12 @@
   ものだけを開くようにした
 - 推論の候補順 (DirectML → CPU) とモデル探索、失敗画像の再試行を単体テストで固定し、E2E に
   設定の永続化と単一インスタンスの確認を追加した
+- 初回モデル取得で GitHub Releases (`models-wd14-v1`、事前リリース) の fp16 モデルを先に試し、
+  失敗時は Hugging Face の fp32 にフォールバックするようにした。`TAGGEDVIEWER_FP16_MODEL_URL`
+  で差し替え可
+- Microsoft Store 提出用の未署名 MSIX を作る `poc/tauri/tools/package-msix.ps1` と
+  `windows/msix/AppxManifest.xml` を追加し、リリース CI で作成・保存・タグ時は Release 添付に
+  対応。E2E は `E2E_REAL_MODEL=1` で実モデルのタグ付けまで確認する (46 項目)
 
 ### 修正
 

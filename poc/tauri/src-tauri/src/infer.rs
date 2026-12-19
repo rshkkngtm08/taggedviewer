@@ -211,10 +211,40 @@ fn build_session(
 
 pub const DEFAULT_MODEL_URL: &str =
     "https://huggingface.co/SmilingWolf/wd-v1-4-convnext-tagger-v2/resolve/main/model.onnx";
+/** 自分の GitHub Releases の事前リリース (models-wd14-v1) に置いた fp16 モデル。
+ *  このリリースは必ず事前リリースにする (latest にすると自動更新の latest.json が取れなくなる) */
+pub const DEFAULT_FP16_MODEL_URL: &str =
+    "https://github.com/rshkkngtm08/taggedviewer/releases/download/models-wd14-v1/wd-v1-4-convnext-tagger-v2.fp16.onnx";
 pub const DEFAULT_TAGS_URL: &str =
     "https://huggingface.co/SmilingWolf/wd-v1-4-convnext-tagger-v2/resolve/main/selected_tags.csv";
 pub const MODEL_FILE_NAME: &str = "wd-v1-4-convnext-tagger-v2.onnx";
+pub const FP16_MODEL_FILE_NAME: &str = "wd-v1-4-convnext-tagger-v2.fp16.onnx";
 pub const TAGS_FILE_NAME: &str = "selected_tags.csv";
+
+/** 初回にダウンロードするモデルの候補を順番に返す。既定では fp16 (GitHub Releases) を先に試し、
+ *  失敗したら fp32 (Hugging Face) に落とす。`TAGGEDVIEWER_MODEL_URL` を指定したときは fp32 だけ、
+ *  `TAGGEDVIEWER_FP16_MODEL_URL` を指定したときはそれを先頭にする */
+fn model_download_targets(
+    model_url: Option<String>,
+    fp16_url: Option<String>,
+) -> Vec<(String, &'static str)> {
+    let fp16 = fp16_url.filter(|u| !u.trim().is_empty()).or_else(|| {
+        if model_url.is_none() {
+            Some(DEFAULT_FP16_MODEL_URL.to_string())
+        } else {
+            None
+        }
+    });
+    let mut targets = Vec::new();
+    if let Some(url) = fp16 {
+        targets.push((url, FP16_MODEL_FILE_NAME));
+    }
+    targets.push((
+        model_url.unwrap_or_else(|| DEFAULT_MODEL_URL.to_string()),
+        MODEL_FILE_NAME,
+    ));
+    targets
+}
 
 /** モデルファイルのストリームを `.part` に書いてサイズを確かめてから rename する */
 fn write_atomic_from_reader(
@@ -289,18 +319,39 @@ pub fn ensure_model_files(state: &AppState) -> Result<bool, String> {
     if std::env::var("TAGGEDVIEWER_OFFLINE").map(|v| v == "1").unwrap_or(false) {
         return Ok(false);
     }
-    let model_url = std::env::var("TAGGEDVIEWER_MODEL_URL").unwrap_or_else(|_| DEFAULT_MODEL_URL.to_string());
     let tags_url = std::env::var("TAGGEDVIEWER_TAGS_URL").unwrap_or_else(|_| DEFAULT_TAGS_URL.to_string());
-    let model_dest = state.models_dir.join(MODEL_FILE_NAME);
     let tags_dest = state.models_dir.join(TAGS_FILE_NAME);
     crate::dlog!("[Infer] model missing; downloading into {}", state.models_dir.display());
-    if !model_dest.is_file() {
-        let written = download_to_file(&model_url, &model_dest)?;
-        crate::dlog!("[Infer] model downloaded: {} bytes", written);
+    let targets = model_download_targets(
+        std::env::var("TAGGEDVIEWER_MODEL_URL").ok(),
+        std::env::var("TAGGEDVIEWER_FP16_MODEL_URL").ok(),
+    );
+    let mut last_err = "no model URL".to_string();
+    let mut downloaded = false;
+    for (url, file_name) in targets {
+        let dest = state.models_dir.join(file_name);
+        if dest.is_file() {
+            downloaded = true;
+            break;
+        }
+        match download_to_file(&url, &dest) {
+            Ok(written) => {
+                crate::dlog!("[Infer] model downloaded ({file_name}): {written} bytes");
+                downloaded = true;
+                break;
+            }
+            Err(err) => {
+                crate::dlog!("[Infer] model download failed ({file_name}): {err}");
+                last_err = err;
+            }
+        }
+    }
+    if !downloaded {
+        return Err(last_err);
     }
     if !tags_dest.is_file() {
         let written = download_to_file(&tags_url, &tags_dest)?;
-        crate::dlog!("[Infer] tags downloaded: {} bytes", written);
+        crate::dlog!("[Infer] tags downloaded: {written} bytes");
     }
     Ok(true)
 }
@@ -405,6 +456,32 @@ pub fn tag_image(state: &AppState, path: &str) -> Result<InferOutput, String> {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn model_download_targets_prefer_fp16_and_fall_back_to_fp32() {
+        let defaults = model_download_targets(None, None);
+        assert_eq!(
+            defaults,
+            vec![
+                (DEFAULT_FP16_MODEL_URL.to_string(), FP16_MODEL_FILE_NAME),
+                (DEFAULT_MODEL_URL.to_string(), MODEL_FILE_NAME),
+            ]
+        );
+        // fp32 の URL を差し替えたときは既定の fp16 を勝手に取りに行かない
+        let only_fp32 = model_download_targets(Some("http://127.0.0.1/m.onnx".into()), None);
+        assert_eq!(only_fp32, vec![("http://127.0.0.1/m.onnx".to_string(), MODEL_FILE_NAME)]);
+        // fp16 の URL だけ差し替えると、失敗時の fp32 は既定のまま残る
+        let custom_fp16 = model_download_targets(None, Some("http://127.0.0.1/m16.onnx".into()));
+        assert_eq!(
+            custom_fp16,
+            vec![
+                ("http://127.0.0.1/m16.onnx".to_string(), FP16_MODEL_FILE_NAME),
+                (DEFAULT_MODEL_URL.to_string(), MODEL_FILE_NAME),
+            ]
+        );
+        // 空文字の fp16 URL は指定なしとして扱う
+        assert_eq!(model_download_targets(None, Some("  ".into())), defaults);
+    }
 
     #[test]
     fn write_atomic_renames_complete_download() {

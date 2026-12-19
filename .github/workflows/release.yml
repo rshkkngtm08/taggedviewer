@@ -55,8 +55,8 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # 鍵はパスワードなし。空の secret は登録できないためパスワードは渡さない
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: poc/tauri
           tagName: ${{ github.ref_name }}
@@ -65,3 +65,20 @@ jobs:
           prerelease: false
           includeUpdaterJson: true
           args: --bundles nsis
+
+      - name: Package MSIX for Microsoft Store
+        run: pwsh -NoProfile -File poc/tauri/tools/package-msix.ps1 -ReleaseDir poc/tauri/src-tauri/target/release -OutDir poc/tauri/src-tauri/target/release/bundle/msix
+        shell: pwsh
+
+      - name: Upload MSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: msix
+          path: poc/tauri/src-tauri/target/release/bundle/msix/*.msix
+
+      - name: Attach MSIX to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.ref_name }}" poc/tauri/src-tauri/target/release/bundle/msix/*.msix --clobber
+        shell: bash
