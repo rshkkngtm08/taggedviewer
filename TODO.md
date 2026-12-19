@@ -47,9 +47,9 @@ Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースする
 - [x] モデルのダウンロード (初回のみ。`models/` へ `.part` → サイズ確認 → rename。
       fp32 と `selected_tags.csv` を Hugging Face から取得、`TAGGEDVIEWER_OFFLINE=1` で無効化。
       URL は `TAGGEDVIEWER_MODEL_URL` / `TAGGEDVIEWER_TAGS_URL` で差し替え可)
-- [ ] DirectML 用 fp16 モデルのダウンロードを組み込む (GitHub Releases の事前リリース
+- [x] DirectML 用 fp16 モデルのダウンロード (GitHub Releases の事前リリース
       `models-wd14-v1` から取得し、失敗時は Hugging Face の fp32 へフォールバック。
-      コード実装済み。モデルファイルのアップロード待ち。手順は `OWNER_TASKS.md`)
+      2026-12-19 に公開と URL の 200・サイズ一致を確認)
 - [x] タグ付けの並列化 (`threadCount` 本のスレッド。処理中の画像は二重に拾わない。
       失敗した画像は未処理のまま残し、次の `scan:resume` で再試行)
 - [x] サムネイルの `thumbnailQuality = high` (画像クレートのデコード + 長辺 256 の枠に収める) と

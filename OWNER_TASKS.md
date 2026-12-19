@@ -14,44 +14,16 @@ TaggedViewer Tauri 2 移行 (v2.0.0) で、あなたの判断・用意・実機�
   出てから。今は何もしない。
 - **実機確認**: 後日まとめて実施。こちらで自動 E2E は完走済み。
 
-## 1. fp16 モデルを GitHub Releases に置く (あなたの作業)
+## 完了済み (2026-12-19)
 
-方針: リポジトリへのコミットではなく、**GitHub Releases の資産**に置く (1 ファイル 100 MB 制限を
-回避でき、2 GB まで可)。コードは次の URL から取得するよう実装済み。失敗時は Hugging Face の
-fp32 に自動でフォールバックする。
+- **自動更新の署名鍵**: `TAURI_SIGNING_PRIVATE_KEY` は Repository secrets に登録済み。
+  秘密鍵のバックアップも取得済み。パスワードの secret は不要。
+- **fp16 モデルの公開**: GitHub Releases の事前リリース `models-wd14-v1` に
+  `wd-v1-4-convnext-tagger-v2.fp16.onnx` (194,103,035 bytes) を確認済み。
+  URL は 200 を返し、事前リリースなので `latest` は v1.0.1 のまま。
+  URL: `https://github.com/rshkkngtm08/taggedviewer/releases/download/models-wd14-v1/wd-v1-4-convnext-tagger-v2.fp16.onnx`
 
-```
-https://github.com/rshkkngtm08/taggedviewer/releases/download/models-wd14-v1/wd-v1-4-convnext-tagger-v2.fp16.onnx
-```
-
-**手順 (どちらか)**
-- Web UI: GitHub の Releases → Draft a new release。
-  - Tag: `models-wd14-v1` (Create new tag on publish)
-  - Title: 例 `WD14 fp16 model`
-  - ファイル `temp/quant/model-fp16.onnx` を、名前を `wd-v1-4-convnext-tagger-v2.fp16.onnx` に
-    変えて添付する。
-  - **「Set as a pre-release」を必ず ON にする。** ON にしないとこのリリースが「最新」になり、
-    自動更新の `latest.json` が取れなくなる。
-- CLI (`gh` がログイン済みのとき):
-  ```bash
-  cp temp/quant/model-fp16.onnx temp/wd-v1-4-convnext-tagger-v2.fp16.onnx
-  gh release create models-wd14-v1 temp/wd-v1-4-convnext-tagger-v2.fp16.onnx \
-    --prerelease --title "WD14 fp16 model" --notes "WD14 ConvNeXt v2 fp16 model for TaggedViewer"
-  ```
-
-**完了の合図**: 「fp16 を置いた」と伝える。こちらで実 URL からの取得を確認する。
-
-## 2. 自動更新の署名鍵を確認・保管する
-
-- Repository secrets に `TAURI_SIGNING_PRIVATE_KEY` があること (中身は
-  `temp/taggedviewer-updater.key` の 1 行の文字列)。パスワードの secret は不要。
-- 秘密鍵を安全な場所 (パスワード管理ツール・オフラインのバックアップ) に保管する。`temp/` は消える。
-- 鍵を失うと以後の更新を署名できない。作り直すと既存 v2.0.0 からの自動更新は効かなくなる。
-- 中身はチャットに書かない。
-
-**完了の合図**: バックアップを取ったら伝える。
-
-## 3. Microsoft Store (MSIX) への提出 (あなたの作業)
+## 1. Microsoft Store (MSIX) への提出 (あなたの作業)
 
 identity は確認済みで、MSIX のマニフェストに反映済み。パッケージ作成スクリプトも用意した。
 
@@ -79,7 +51,7 @@ identity は確認済みで、MSIX のマニフェストに反映済み。パッ
 
 **完了の合図**: 提出したら伝える。審査で質問が来たら文面をこちらで用意する。
 
-## 4. 実機確認 (リリース候補ができたら実施)
+## 2. 実機確認 (リリース候補ができたら実施)
 
 ビルド済みインストーラ:
 `poc/tauri/src-tauri/target/release/bundle/nsis/TaggedViewer_2.0.0_x64-setup.exe`
@@ -100,7 +72,7 @@ identity は確認済みで、MSIX のマニフェストに反映済み。パッ
 
 **完了の合図**: 結果 (OK / NG と再現手順) をチャットで伝える。NG はこちらで修正する。
 
-## 5. リリース CI の実行と公開 (あなたの承認が必要)
+## 3. リリース CI の実行と公開 (あなたの承認が必要)
 
 `.github/workflows/release.yml` はタグ `v*` の push か手動実行で、テスト・NSIS ビルド・署名・
 `latest.json`・MSIX 作成・Release 公開を行う。
