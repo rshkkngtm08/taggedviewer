@@ -36,8 +36,11 @@ jobs:
         run: ./node_modules/.bin/vite build --config poc/tauri/ui/vite.config.ts
         shell: bash
 
-      # E2E は実アプリを起動して WebView2 の CDP に接続するため、Runtime が無い環境では入れる
-      - name: Ensure WebView2 Runtime
+      # E2E は実アプリを起動して WebView2 の CDP (9223) に接続する。
+      # 1. Runtime が無い環境では入れる。
+      # 2. WebView2 Runtime 150 以降は管理者権限のホストで WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS を
+      #    無視する。GitHub の Windows ランナーは管理者で動くため、HKLM ポリシーで CDP を許可する。
+      - name: Prepare WebView2 for E2E
         shell: pwsh
         run: |
           $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
@@ -45,6 +48,9 @@ jobs:
             Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile "$env:TEMP\MicrosoftEdgeWebview2Setup.exe"
             Start-Process "$env:TEMP\MicrosoftEdgeWebview2Setup.exe" -ArgumentList '/silent','/install' -Wait
           }
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $policy -Force | Out-Null
+          Set-ItemProperty -Path $policy -Name 'taggedviewer.exe' -Value '--remote-debugging-port=9223' -Type String
 
       - name: Rust tests, clippy, E2E
         run: |
