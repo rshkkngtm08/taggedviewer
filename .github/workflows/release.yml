@@ -83,6 +83,13 @@ jobs:
           projectPath: poc/tauri
           tagName: ${{ github.ref_name }}
           releaseName: 'TaggedViewer ${{ github.ref_name }}'
+          # アプリ内の更新バナーにもこの本文が表示される (プレーンテキストで短く保つ)
+          releaseBody: |
+            Tauri 2 版に作り直しました。
+            - インストーラが 18.7 MB になりました (1.0.1 は 126 MB)
+            - 初回のモデルダウンロードが約 185 MB になりました (以前は約 370 MB)
+            - 画面と機能はこれまでどおりです。既存のライブラリとタグはそのまま使えます
+            - 1.0.1 以前の Electron 版は自動更新されません。この版を手動でインストールしてください
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
