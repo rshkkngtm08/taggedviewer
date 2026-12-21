@@ -35,7 +35,7 @@
     "better-sqlite3": "^13.0.3",
     "chokidar": "^5.0.0",
     "electron-updater": "6.6.2",
-    "onnxruntime-node": "^1.23.2",
+    "onnxruntime-node": "^1.31.1",
     "sharp": "^0.34.5"
   },
   "devDependencies": {
