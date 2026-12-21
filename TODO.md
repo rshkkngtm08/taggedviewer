@@ -7,17 +7,18 @@
 a11y) も終えた。残りは配布と実ライブラリでの計測。着手したら TDD で
 先にテストを書き、`npm run test:unit` (DB 変更時は build + `npm run test:e2e`) を通す。
 
-## Rust/Tauri化 (feat/tauri-migration)
+## Rust/Tauri化
 
-Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースするための作業。実体は
-`poc/tauri/`。上から順に進める。各項目の詳細は `poc/tauri/README.md` の「残りの作業・制約」と
-`docs/architecture.md`。あなたの判断・実機操作が要る項目は `OWNER_TASKS.md` にまとめた。
+Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースするための作業。2026-12-21 に
+v2.0.0 を `main` にマージした。実体は `poc/tauri/`。上から順に進める。各項目の詳細は
+`poc/tauri/README.md` の「残りの作業・制約」と `docs/architecture.md`。あなたの判断・実機操作が
+要る項目は `OWNER_TASKS.md` にまとめた。
 
 ### 1. 仕様・ドキュメント・構成
 
 - [x] SPEC を Rust/Tauri 版に更新 (`README.md`、`docs/architecture.md`)
 - [ ] `poc/tauri` を本体構成 (`src-tauri/`、`ui/`) に移し、Electron 実装 (`src/main`・
-      依存・electron-builder 設定) を段階的に撤去する
+      依存・electron-builder 設定) を段階的に撤去する (次の作業。別ブランチで行う)
 - [x] `AGENTS.md` (検証コマンド・構成・「現在の状況と引き継ぎ」) を Tauri 版に更新
 - [x] `docs/pitfalls.md` / `docs/performance.md` / `docs/store.md` / `docs/privacy-policy.md` /
       使い方マニュアルを Tauri 版に更新 (2026-12-19 に画面写真を v2.0.0 で撮り直し)

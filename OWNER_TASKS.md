@@ -72,9 +72,11 @@ identity は確認済みで、MSIX のマニフェストに反映済み。パッ
 `.github/workflows/release.yml` はタグ `v*` の push か手動実行で、テスト・NSIS ビルド・署名・
 `latest.json`・MSIX 作成・Release 公開を行う。
 
-- `feat/tauri-migration` を `main` にマージするか、タグを打つかを決める (こちらから push はしない)。
-- まず Actions の「Release」を `workflow_dispatch` で実行し、成果物と `latest.json` を確認する。
-- 問題なければ `v2.0.0` タグで公開する。バージョンを上げるときは
+- `feat/tauri-migration` は `main` にマージ済み (2026-12-21、ローカル。push はまだ)。
+  `main` を push してから次に進む。
+- まず Actions の「Release」を `main` で `workflow_dispatch` 実行し、artifact の NSIS と MSIX を
+  確認する (この実行ではタグを作らず Release も作らない。`latest.json` はタグ実行のときだけ)。
+- 問題なければ `main` に `v2.0.0` タグを push して公開する。バージョンを上げるときは
   `poc/tauri/src-tauri/Cargo.toml` と `tauri.conf.json` を揃える。
 
 ## 参考: こちら側 (エージェント) の残りで、あなたの作業が不要なもの

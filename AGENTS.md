@@ -16,7 +16,8 @@
 `.taggedviewer/taggedviewer.sqlite` を持つ。
 
 - シェルは Tauri 2 (Rust)、UI は React (既存の `src/renderer/src`)。
-  `feat/tauri-migration` ブランチで Electron 版から移行中で、Rust 実装は `poc/tauri/` にある
+  Rust 実装は `poc/tauri/` にある (v2.0.0 として `main` にマージ済み。本体構成への移動と
+  Electron 実装の撤去は別ブランチで行う)
 - 構成・DB・IPC の全体像: `docs/architecture.md`
 - Tauri 版のビルド・開発・テスト・実測: `poc/tauri/README.md`
 - 未完了の作業 (移行計画): `TODO.md` の「Rust/Tauri化」
@@ -87,19 +88,21 @@ npm run test:unit   # lint + typecheck + vitest
 
 ## 現在の状況と引き継ぎ
 
-最終更新: 2026-12-19
+最終更新: 2026-12-21
 
-- ブランチ `feat/tauri-migration` で Electron 版を Tauri 2 (Rust) に置き換え中。動く範囲は
+- Electron 版を Tauri 2 (Rust) に置き換えた v2.0.0 を `main` にマージした (2026-12-21)。
+  Rust 実装は `poc/tauri/` にあり、Electron 実装 (`src/main` など) も載っている。動く範囲は
   ライブラリを開く・走査/同期・並列タグ付け・モデル DL・サムネイル (256px の枠に収める・high・
   512MB LRU)・タグ/グループ/スマートフォルダ・プロンプト FTS 検索・ファイル監視・メタデータ・
   タグ入出力・コピー/移動・Explorer ドラッグ・外部リンク・自動更新・単一インスタンス・
   終了時 DB クローズ・Electron 版データの移行
-- リリース前の残り: MSIX の Store 提出、リリース CI の実行 (タグ/マージはオーナー判断)、
+- 次にやる: `poc/tauri` の本体構成への移動と Electron 実装の撤去 (別ブランチ)
+- リリースの残り (オーナー判断): MSIX の Store 提出、リリース CI の実行
+  (`workflow_dispatch` は Release を作らず artifact 保存だけ、タグで公開)、
   自動更新の実機確認と性能再計測。実機受け入れ試験は 2026-12-19 に OK。
   コード署名は費用をかけない方針で見送り (NSIS 版は SmartScreen 警告あり)。
   fp16 モデルは GitHub Releases の事前リリース `models-wd14-v1` に置き、初回取得で fp16 を先に
   試して失敗時は fp32 にフォールバックする。手順と詳細は `OWNER_TASKS.md` と `TODO.md`
-- リリース判断後にやる: `poc/tauri` の本体構成への移動、Electron 実装の撤去、`main` へのマージ
 - 構図: `poc/tauri/` に Rust とフロントのビルド設定、`src/renderer/src` は共有。
   Electron 版の `src/main` は移行完了まで残す
 - テスト: `cargo test` 40 件、`cargo clippy --all-targets -- -D warnings`、E2E
