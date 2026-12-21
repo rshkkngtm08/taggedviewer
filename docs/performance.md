@@ -524,7 +524,7 @@ npm run bench:scroll  # ビルド + グリッドをホイールでスクロー�
 変換したファイルを自前の GitHub Releases (事前リリース `models-wd14-v1`) に置いた (2026-12-19)。
 アプリの初回取得は fp16 を先に試し、失敗時は Hugging Face の fp32 にフォールバックする。
 DirectML では fp16 のまま GPU で計算するので、直接の効果は速度とメモリにある
-(`poc/tauri/README.md` の実測を参照)。
+(`docs/tauri.md` の実測を参照)。
 
 #### 実行時のメモリ (2026-12-09)
 
@@ -543,7 +543,7 @@ fp16 は「ファイルが小さいだけ」で、読み込み後に fp32 へ戻
 ## Tauri (Rust) 版の計測
 
 PoC 時点の値と計測条件 (`temp/poc-lib` 6 枚、`test_models` の fp32 / fp16、ORT 1.31) は
-`poc/tauri/README.md` の「実測」にまとめている。主な値は次のとおり。
+`docs/tauri.md` の「実測」にまとめている。主な値は次のとおり。
 
 - インストーラ 16.5 MiB (PoC 時点。現行の署名付き NSIS は 17.8 MiB = 18,691,266 bytes)、
   展開後 53.3 MiB (exe + DirectML.dll。モデルは同梱しない)。MSIX は 22.4 MB

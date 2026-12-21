@@ -10,7 +10,7 @@
 **「ローカルフォルダに溜まった AI 画像やイラスト、探すのに苦労していませんか？」**
 
 `TaggedViewer` は、Hugging Face の **WD14 Tagger (ONNX Runtime)** を内蔵し、外部サーバーに画像を一切送信することなく、完全ローカルで高速に画像を全自動解析・タグ付けするデスクトップアプリです。
-シェルは **Tauri 2 (Rust)**、UI は React で作ります (v2 系で Electron から Tauri 2 へ移行中)。
+シェルは **Tauri 2 (Rust)**、UI は React で作ります。
 
 ---
 
@@ -58,27 +58,27 @@
 # 依存関係のインストール
 npm install
 
-# フロント (既存 React レンダラー) をビルド
-./node_modules/.bin/vite build --config poc/tauri/ui/vite.config.ts
+# フロント (共有 React レンダラー) をビルド
+npm run build:ui
 
 # Tauri 開発モードで起動 (Rust の変更は自動で再ビルド)
-cd poc/tauri/src-tauri && cargo tauri dev -- -- --library <ライブラリ>
+cd src-tauri && cargo tauri dev -- -- --library <ライブラリ>
 ```
 
-詳細 (モデルの置き場所・環境変数・実測) は [poc/tauri/README.md](poc/tauri/README.md)。
+詳細 (モデルの置き場所・環境変数・実測) は [docs/tauri.md](docs/tauri.md)。
 
 ### リリースビルド (Windows インストーラ)
 
 ```bash
-./node_modules/.bin/vite build --config poc/tauri/ui/vite.config.ts
-cd poc/tauri/src-tauri && cargo build --release
+npm run build:ui
+cd src-tauri && cargo build --release
 # resources はディレクトリごとバンドルされる。DirectML.dll を先にコピーしないとインストーラに入らない
 cp -L target/release/DirectML.dll resources/DirectML.dll
 # 自動更新用の署名鍵 (リポジトリ外の temp/taggedviewer-updater.key など)
-TAURI_SIGNING_PRIVATE_KEY="$PWD/../../../temp/taggedviewer-updater.key" \
+TAURI_SIGNING_PRIVATE_KEY="$PWD/../temp/taggedviewer-updater.key" \
   cargo tauri build --bundles nsis
-# Microsoft Store 提出用の MSIX (Windows SDK 必要)
-pwsh -NoProfile -File ../../../poc/tauri/tools/package-msix.ps1
+# Microsoft Store 提出用の MSIX (Windows SDK 必要。リポジトリ直下から実行)
+cd .. && pwsh -NoProfile -File tools/package-msix.ps1
 ```
 
 `target/release/bundle/nsis/TaggedViewer_2.0.0_x64-setup.exe` (署名 `.sig` 付き) と
@@ -89,7 +89,7 @@ pwsh -NoProfile -File ../../../poc/tauri/tools/package-msix.ps1
 
 ```bash
 TAGGEDVIEWER_POC_MODELS=F:/codes/freebuff/taggedviewer/test_models \
-  poc/tauri/src-tauri/target/release/taggedviewer.exe --library <ライブラリ>
+  src-tauri/target/release/taggedviewer.exe --library <ライブラリ>
 ```
 
 モデルは `TAGGEDVIEWER_POC_MODELS` → `<userData>/models` → カレントディレクトリ配下の `out/test-user-data/models` / `test_models` の順に探す。
@@ -114,7 +114,7 @@ TAGGEDVIEWER_POC_MODELS=F:/codes/freebuff/taggedviewer/test_models \
 
 - 使い方マニュアル (GitHub Pages): https://rshkkngtm08.github.io/taggedviewer/
 - 構成・DB・IPC: [docs/architecture.md](docs/architecture.md)
-- Tauri 版のビルド・開発・テスト・実測: [poc/tauri/README.md](poc/tauri/README.md)
+- ビルド・開発・テスト・実測: [docs/tauri.md](docs/tauri.md)
 - 開発時の落とし穴: [docs/pitfalls.md](docs/pitfalls.md)
 - 変更履歴: [CHANGELOG.md](CHANGELOG.md)
 - 未完了の作業: [TODO.md](TODO.md)
@@ -127,14 +127,14 @@ TAGGEDVIEWER_POC_MODELS=F:/codes/freebuff/taggedviewer/test_models \
 
 ```bash
 # Rust 単体テスト (プロンプト抽出・FTS・監視差分・サムネイル)
-cd poc/tauri/src-tauri && cargo test
+cd src-tauri && cargo test
 
 # E2E テスト (先に cargo build --release で exe を作る)
-node poc/tauri/tests/e2e.cjs
+node tests/e2e.cjs
 # 実モデル (test_models/ にモデルと tags.csv があるとき)
-E2E_REAL_MODEL=1 node poc/tauri/tests/e2e.cjs
+E2E_REAL_MODEL=1 node tests/e2e.cjs
 
-# 共有レンダラーのテスト (Electron 版の既存テスト)
+# 共有レンダラーと IPC チャンネル定義のテスト (lint / typecheck / vitest)
 npm run test:unit
 ```
 

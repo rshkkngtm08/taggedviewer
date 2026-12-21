@@ -27,13 +27,13 @@ jobs:
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: 'poc/tauri/src-tauri -> target'
+          workspaces: 'src-tauri -> target'
 
       - name: Install dependencies
         run: npm ci
 
       - name: Build frontend
-        run: ./node_modules/.bin/vite build --config poc/tauri/ui/vite.config.ts
+        run: ./node_modules/.bin/vite build --config ui/vite.config.ts
         shell: bash
 
       # E2E は実アプリを起動して WebView2 の CDP (9223) に接続する。
@@ -54,20 +54,20 @@ jobs:
 
       - name: Rust tests, clippy, E2E
         run: |
-          cd poc/tauri/src-tauri
+          cd src-tauri
           cargo test
           cargo clippy --all-targets -- -D warnings
           cargo build --release --locked
-          cd ../../..
-          node poc/tauri/tests/e2e.cjs
+          cd ..
+          node tests/e2e.cjs
         shell: bash
 
       # ort-sys が target/release に置いた DirectML.dll をバンドル用にコピーする (gitignore 済み)。
       # resources はディレクトリごとバンドルされるので、ここで無ければ失敗させる
       - name: Copy DirectML.dll for bundle
         run: |
-          cp -L poc/tauri/src-tauri/target/release/DirectML.dll poc/tauri/src-tauri/resources/DirectML.dll
-          test -s poc/tauri/src-tauri/resources/DirectML.dll
+          cp -L src-tauri/target/release/DirectML.dll src-tauri/resources/DirectML.dll
+          test -s src-tauri/resources/DirectML.dll
         shell: bash
 
       # workflow_dispatch ではタグを打たず、Release も作らずにビルドだけ行う
@@ -80,7 +80,7 @@ jobs:
           # 鍵はパスワードなし。空の secret は登録できないためパスワードは渡さない
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         with:
-          projectPath: poc/tauri
+          projectPath: .
           tagName: ${{ github.ref_name }}
           releaseName: 'TaggedViewer ${{ github.ref_name }}'
           # アプリ内の更新バナーにもこの本文が表示される (プレーンテキストで短く保つ)
@@ -102,7 +102,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         with:
-          projectPath: poc/tauri
+          projectPath: .
           args: --bundles nsis
 
       - name: Upload NSIS artifact (manual run)
@@ -111,22 +111,22 @@ jobs:
         with:
           name: nsis
           path: |
-            poc/tauri/src-tauri/target/release/bundle/nsis/*.exe
-            poc/tauri/src-tauri/target/release/bundle/nsis/*.sig
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/nsis/*.sig
 
       - name: Package MSIX for Microsoft Store
-        run: pwsh -NoProfile -File poc/tauri/tools/package-msix.ps1 -ReleaseDir poc/tauri/src-tauri/target/release -OutDir poc/tauri/src-tauri/target/release/bundle/msix
+        run: pwsh -NoProfile -File tools/package-msix.ps1 -ReleaseDir src-tauri/target/release -OutDir src-tauri/target/release/bundle/msix
         shell: pwsh
 
       - name: Upload MSIX artifact
         uses: actions/upload-artifact@v4
         with:
           name: msix
-          path: poc/tauri/src-tauri/target/release/bundle/msix/*.msix
+          path: src-tauri/target/release/bundle/msix/*.msix
 
       - name: Attach MSIX to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ github.ref_name }}" poc/tauri/src-tauri/target/release/bundle/msix/*.msix --clobber
+        run: gh release upload "${{ github.ref_name }}" src-tauri/target/release/bundle/msix/*.msix --clobber
         shell: bash

@@ -3,12 +3,12 @@
 ## Tauri: フロントは開発サーバーを使わない
 
 `tauri.conf.json` に `devUrl` が無いので、`cargo tauri dev` は内蔵の静的サーバー (ポート 1430) で
-ビルド済みの `poc/tauri/ui/dist` を配信する。フロントを変えたら Vite のビルドをやり直して
+ビルド済みの `ui/dist` を配信する。フロントを変えたら Vite のビルドをやり直して
 再読み込みする。アプリへの引数は `cargo tauri dev -- -- --library <path>` のように `-- --` の後ろに書く。
 
 ## Tauri: `media` プロトコルと CSP
 
-画像は `http://media.localhost/<path>?size=thumb` で返す (`poc/tauri/ui/media.ts`)。パスは
+画像は `http://media.localhost/<path>?size=thumb` で返す (`ui/media.ts`)。パスは
 セグメント単位でエンコードし、`#` や `?` を含むファイル名でも壊れないようにする。
 返してよいのは DB の `images` に登録済みのパスだけで、未登録は 403。DOM の CSP
 (`tauri.conf.json` の `app.security.csp`) の `img-src` に `http://media.localhost` を入れ、
@@ -18,7 +18,7 @@
 ## Tauri: 検証用のリモートデバッグポート
 
 リリースの exe に `--remote-debugging-port` を入れると、どのプロセスからでも WebView を
-操作できる。`tauri.conf.json` には書かず、E2E (`poc/tauri/tests/e2e.cjs`) だけが
+操作できる。`tauri.conf.json` には書かず、E2E (`tests/e2e.cjs`) だけが
 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223` を付けて起動する。
 Playwright はこの CDP に接続し、`window.electron.ipcRenderer.invoke` をそのまま呼ぶ。
 
@@ -54,7 +54,7 @@ identifier を変えると置き場所が変わるので、移行コードもあ
 ## Tauri: `shim.ts` の引数と戻り値
 
 レンダラーは Electron の preload と同じ `window.electron.ipcRenderer.invoke(channel, ...args)` を
-呼ぶ。`poc/tauri/ui/shim.ts` が `invoke('ipc_invoke', { channel, args })` に変換し、Rust の
+呼ぶ。`ui/shim.ts` が `invoke('ipc_invoke', { channel, args })` に変換し、Rust の
 `ipc.rs` が `args[0]` から読む。チャンネルを増やすときは `ipc-channels.ts` (許可リスト)・
 `lib/ipc.ts`・`ipc.rs` の 3 つを揃える。`ondragstart` は shim が `start_file_drag` コマンドへ
 繋ぐ。DB 系のハンドラは `AppState::new_for_test` (app = None) で `dispatch` を直接呼ぶ単体テストを
@@ -86,10 +86,3 @@ identifier を変えると置き場所が変わるので、移行コードもあ
 - Windows のパス区切りは DB と URL で揃える (`scan::normalize_path`)。`media` のパス変換は
   ドライブレターを大文字に揃える (`media.rs` のテストで固定)
 - Prettier の "Delete CR": `.gitattributes` は `* text=auto eol=lf`。CRLF を保存しない
-
-## Electron 版の既存の注意 (移行完了まで残る)
-
-- `tests/db*.test.ts` は Node 上で better-sqlite3 を直接ロードする (v13 は Node-API)
-- Electron E2E は `tests/e2e/fixtures.ts` の一時ライブラリと一時 userData で起動する
-- `media://` の許可制・`media-path.ts` のドライブレター正規化などは Electron 側の実装
-  (`src/main`) にある。Rust 側でも同じ規則を実装済み (`media.rs`)

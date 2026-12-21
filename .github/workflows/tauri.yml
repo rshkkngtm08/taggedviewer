@@ -2,7 +2,7 @@ name: Tauri
 
 on:
   push:
-    branches: [main, feat/tauri-migration]
+    branches: [main]
   pull_request:
     branches: [main]
 
@@ -26,26 +26,26 @@ jobs:
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: 'poc/tauri/src-tauri -> target'
+          workspaces: 'src-tauri -> target'
 
       - name: Install dependencies
         run: npm ci
 
       # tauri-build は frontendDist を埋め込むので、先にフロントをビルドしておく
       - name: Build frontend
-        run: ./node_modules/.bin/vite build --config poc/tauri/ui/vite.config.ts
+        run: ./node_modules/.bin/vite build --config ui/vite.config.ts
         shell: bash
 
       - name: Rust tests
-        working-directory: poc/tauri/src-tauri
+        working-directory: src-tauri
         run: cargo test
 
       - name: Clippy
-        working-directory: poc/tauri/src-tauri
+        working-directory: src-tauri
         run: cargo clippy --all-targets -- -D warnings
 
       - name: Build app
-        working-directory: poc/tauri/src-tauri
+        working-directory: src-tauri
         run: cargo build --release --locked
 
       # E2E は実アプリを起動して WebView2 の CDP (9223) に接続する。
@@ -65,4 +65,4 @@ jobs:
           Set-ItemProperty -Path $policy -Name 'taggedviewer.exe' -Value '--remote-debugging-port=9223' -Type String
 
       - name: E2E tests
-        run: node poc/tauri/tests/e2e.cjs
+        run: node tests/e2e.cjs

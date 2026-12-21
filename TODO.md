@@ -5,20 +5,21 @@
 2026-12-05 に、ドキュメントの仕様と現在の実装を突き合わせて監査した。P1 (挙動・データが
 壊れるもの) は同じ日に修正済み。2026-12-06 までに保守性の整理 (スキーマ移行、型、preload、
 a11y) も終えた。残りは配布と実ライブラリでの計測。着手したら TDD で
-先にテストを書き、`npm run test:unit` (DB 変更時は build + `npm run test:e2e`) を通す。
+先にテストを書き、`npm run test:unit` (フロント) と `cargo test` (Rust)・E2E (`node tests/e2e.cjs`) を通す。
 
 ## Rust/Tauri化
 
 Electron 版を Tauri 2 (Rust) に置き換えて v2 としてリリースするための作業。2026-12-21 に
-v2.0.0 を `main` にマージした。実体は `poc/tauri/`。上から順に進める。各項目の詳細は
-`poc/tauri/README.md` の「残りの作業・制約」と `docs/architecture.md`。あなたの判断・実機操作が
+v2.0.0 を公開した。Rust は `src-tauri/`、フロントのビルド設定は `ui/`。上から順に進める。
+各項目の詳細は `docs/tauri.md` の「残りの作業・制約」と `docs/architecture.md`。あなたの判断・実機操作が
 要る項目は `OWNER_TASKS.md` にまとめた。
 
 ### 1. 仕様・ドキュメント・構成
 
 - [x] SPEC を Rust/Tauri 版に更新 (`README.md`、`docs/architecture.md`)
-- [ ] `poc/tauri` を本体構成 (`src-tauri/`、`ui/`) に移し、Electron 実装 (`src/main`・
-      依存・electron-builder 設定) を段階的に撤去する (次の作業。別ブランチで行う)
+- [x] `poc/tauri` を本体構成 (`src-tauri/`、`ui/`) に移し、Electron 実装 (`src/main`・
+      依存・electron-builder 設定) を撤去する (`refactor/tauri-layout` で実施し、
+      2026-12-21 に `main` へマージ)
 - [x] `AGENTS.md` (検証コマンド・構成・「現在の状況と引き継ぎ」) を Tauri 版に更新
 - [x] `docs/pitfalls.md` / `docs/performance.md` / `docs/store.md` / `docs/privacy-policy.md` /
       使い方マニュアルを Tauri 版に更新 (2026-12-19 に画面写真を v2.0.0 で撮り直し)
@@ -71,7 +72,7 @@ v2.0.0 を `main` にマージした。実体は `poc/tauri/`。上から順に�
       (`TaggedViewer_2.0.0_x64-setup.exe`、currentUser、日本語/英語)
 - [x] Electron 版からのアップグレード経路を実機で確認 (2026-12-19 実機確認 OK)
 - [x] コード署名は見送り (2026-12-19、費用をかけない方針。NSIS 版は SmartScreen の警告あり)
-- [x] Microsoft Store (MSIX) パッケージの作成スクリプト (`poc/tauri/tools/package-msix.ps1`・
+- [x] Microsoft Store (MSIX) パッケージの作成スクリプト (`tools/package-msix.ps1`・
       `windows/msix/AppxManifest.xml`・リリース CI 連携)。ローカルで 22.4 MB を生成し内容を確認
 - [ ] Microsoft Store への 2.0.0.0 提出 (`OWNER_TASKS.md` 参照)
 - [x] 同梱する `DirectML.dll` / ONNX Runtime のサードパーティライセンス表記
@@ -80,7 +81,7 @@ v2.0.0 を `main` にマージした。実体は `poc/tauri/`。上から順に�
       (tauri-action で NSIS と latest.json を公開し、MSIX を作成・artifact 保存。
       タグ実行時は Release に添付。2026-12-21 に `main` で `workflow_dispatch` を実行して成功。
       手動実行では Release を作らず、NSIS 18.7 MB (+ `.sig`) と MSIX 22.4 MiB の artifact を確認。
-      タグ実行での公開は未実施)
+      2026-12-21 に `v2.0.0` タグの push で Release と `latest.json`・MSIX を公開済み)
 
 ### 5. テスト・CI
 
@@ -94,7 +95,7 @@ v2.0.0 を `main` にマージした。実体は `poc/tauri/`。上から順に�
 - [x] E2E の追加 (サムネイルの実寸と比率・`high`、設定の永続化、エラー系、単一インスタンス)
 - [x] CI に Windows の Rust テスト (`cargo test` / clippy) と E2E ジョブを追加
       (`.github/workflows/tauri.yml`。2026-12-21 に `main` への push で成功)
-- [x] 実モデル推論の opt-in テスト (`E2E_REAL_MODEL=1 node poc/tauri/tests/e2e.cjs`。
+- [x] 実モデル推論の opt-in テスト (`E2E_REAL_MODEL=1 node tests/e2e.cjs`。
       `test_models/` にモデルと `tags.csv` があるとき全画像をタグ付けして確認)
 
 ### 6. 実機確認
@@ -125,7 +126,7 @@ Windows x64 以外のネイティブバイナリの削除、locales の限定、
 タグ集合が Jaccard 0.50〜0.67 まで崩れる。数値は `docs/performance.md` の
 「WD14 モデルの量子化」にある。小型タガー (MobileNetV3 系) も同じ理由で見送り
 - [ ] **案C: Tauri 2 への移行**: 採用決定 (2026-12-18)。移行とリリースの作業計画は
-      「Rust/Tauri化」の節に移した (縦切り PoC の実測と結果は `poc/tauri/README.md`)
+      「Rust/Tauri化」の節に移した (縦切り PoC の実測と結果は `docs/tauri.md`)
 - [ ] **案D: .NET (WPF / WinUI 3) の検討**: self-contained + ORT で 75〜120 MB 見込み。
       容量面で案C に劣り、UI も XAML で書き直すため優先度は低い
 - [ ] **効果測定の共通条件を決める**: インストーラ / 展開後 / 初回 DL / 起動〜最初の

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## Unreleased
+
+### 変更
+
+- リポジトリ構成を `src-tauri/`・`ui/` に整理し、Electron 実装と依存を撤去した。共有 UI は
+  `src/renderer/src`、IPC チャンネル定義は `src/preload/ipc-channels.ts` に残す
+
 ## 2.0.0 - 2026-12-21
 
 ### 変更

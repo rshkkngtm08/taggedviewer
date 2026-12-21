@@ -1,9 +1,10 @@
 /**
  * レンダラーから呼べる IPC チャンネル。
  *
- * preload はここに無いチャンネルを拒否する。チャンネルを増やすときは main のハンドラ
- * (`src/main/ipc/*`) とレンダラーの型付きクライアント (`src/renderer/src/lib/ipc.ts`) に
- * 足したうえで、この一覧も更新する。ずれると `ipc-channels.test.ts` が落ちる。
+ * Rust 側 (`src-tauri/src/ipc.rs` の `dispatch`) はここに無いチャンネルを拒否する。
+ * チャンネルを増やすときは `ipc.rs` とレンダラーの型付きクライアント
+ * (`src/renderer/src/lib/ipc.ts`) に足したうえで、この一覧も更新する。
+ * ずれると `ipc-channels.test.ts` が落ちる。
  */
 export const INVOKE_CHANNELS = [
   'app:checkForUpdates',

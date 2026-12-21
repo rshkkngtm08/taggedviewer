@@ -81,13 +81,13 @@ npm run dist:store   # build + electron-builder --win appx --publish never
 ### パッケージの作り方
 
 ```bash
-pwsh -NoProfile -File poc/tauri/tools/package-msix.ps1
+pwsh -NoProfile -File tools/package-msix.ps1
 ```
 
-- 出力は `poc/tauri/src-tauri/target/release/bundle/msix/TaggedViewer_2.0.0.0_x64.msix`
+- 出力は `src-tauri/target/release/bundle/msix/TaggedViewer_2.0.0.0_x64.msix`
 - Tauri 2 は MSIX を直接出力しないため、Windows SDK の `makeappx.exe` / `makepri.exe` で
   release の実行ファイル・`DirectML.dll`・`THIRD_PARTY_NOTICES.md`・タイル画像を包む
-- マニフェストは `poc/tauri/src-tauri/windows/msix/AppxManifest.xml`。identity は Partner Center の値
+- マニフェストは `src-tauri/windows/msix/AppxManifest.xml`。identity は Partner Center の値
   (`rshkkngtm08.TaggedViewer` / `CN=DF5436AB-7C5B-4531-8BCA-E8704617AAB5` / `rshkkngtm08`)、
   版は Cargo.toml の semver を 4 桁にして `2.0.0.0` にする。capability は `runFullTrust` のみ
 - 未署名のまま Partner Center にアップロードする (Store が再署名する)

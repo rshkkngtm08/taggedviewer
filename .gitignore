@@ -1,7 +1,10 @@
 node_modules
 out
 dist
-.electron-vite
+src-tauri/target/
+src-tauri/gen/
+# ort-sys がダウンロードした DirectML.dll をバンドル用にコピーしたもの
+src-tauri/resources/DirectML.dll
 .vscode
 .DS_Store
 *.log
@@ -11,8 +14,6 @@ testimage/*
 !testimage/sfw.png
 db.json
 coverage/
-playwright-report/
-test-results/
 lint_errors.txt
 *.sqlite
 *.sqlite-journal

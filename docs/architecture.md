@@ -1,8 +1,8 @@
 # アーキテクチャ
 
 TaggedViewer の現行構成をまとめる。実装の一次情報はコード。
-v2 系は Tauri 2 (Rust) 版で、移行中のため実体は `poc/tauri/` にある。Electron 版 (v1 系) の
-コードは `src/main` に残っているが、v2 の本体は Rust 側になる。
+シェルは Tauri 2 (Rust) 版で、Rust は `src-tauri/`、フロントのビルドは `ui/`、共有 UI は
+`src/renderer/src` にある。Electron 版 (v1 系) の実装は撤去済み。
 
 ## プロセス構成
 
@@ -10,12 +10,12 @@ Tauri の 1 プロセス (Rust) と WebView2 のレンダラーで動く。重�
 
 | 場所                          | 役割                                                                |
 | :---------------------------- | :------------------------------------------------------------------ |
-| Rust メイン (`src/main.rs`)   | ウィンドウ、`media` プロトコル、IPC (`ipc_invoke`)                   |
+| Rust メイン (`src-tauri/src/main.rs`) | ウィンドウ、`media` プロトコル、IPC (`ipc_invoke`)          |
 | スキャン・タグ付け (`scan.rs`)| ディレクトリ走査、DB 同期、タグ付けキュー                           |
 | ファイル監視 (`watch.rs`)     | `notify-debouncer-full` による監視と差分の DB 反映 (2 秒デバウンス)  |
 | プロンプト索引 (`prompt.rs`)  | PNG 抽出、FTS5 索引化、6 秒遅延の自動索引                            |
-| レンダラー (`src/renderer/src`)| 既存の React UI。`poc/tauri/ui/shim.ts` が `window.electron` を橋渡し |
-| Tauri 設定 (`poc/tauri/ui`)   | Vite ビルド。`lib/media` の import だけ `ui/media.ts` に差し替える    |
+| レンダラー (`src/renderer/src`)| 共有の React UI。`ui/shim.ts` が `window.electron` を橋渡し    |
+| Tauri 設定 (`ui`)             | Vite ビルド。`lib/media` の import だけ `ui/media.ts` に差し替える    |
 
 - レンダラーは既存の React コードをそのまま流用する。`shim.ts` が
   `window.electron.ipcRenderer` (invoke / send / on / removeAllListeners) を
@@ -33,7 +33,7 @@ Tauri の 1 プロセス (Rust) と WebView2 のレンダラーで動く。重�
 
 ### 画像の表示
 
-独自プロトコル `media` (`poc/tauri/src-tauri/src/media.rs`) を使う。Windows では
+独自プロトコル `media` (`src-tauri/src/media.rs`) を使う。Windows では
 `http://media.localhost/<path>?size=thumb` の形になる (`ui/media.ts`)。
 
 - 返してよいのは DB に登録済みの画像パスだけ (`db::is_registered`)。未登録は 403
@@ -58,13 +58,14 @@ Tauri の 1 プロセス (Rust) と WebView2 のレンダラーで動く。重�
 | `<userData>/.migrated-from-electron`             | Electron 版からの引き継ぎを済ませた印         |
 
 `<userData>` は `%APPDATA%\com.antigravity.taggedviewer` (identifier の本番値)。
+`poc-state.json` は旧 PoC 時代のファイル名のままで、既存の保存内容を読めるように残している。
 
 ## データベース
 
 `db.rs` が接続を 1 本だけ持つ。接続時に WAL、`synchronous=NORMAL`、`temp_store=MEMORY`、
 64MB キャッシュ、`foreign_keys=ON` を設定する。
 
-- スキーマは `src/main/db/schema.ts` のバージョン 1 と同じ (`BASE_SCHEMA` + `FTS_SQL`)。
+- スキーマはバージョン 1 (`db.rs` の `init_schema`。旧 Electron 版と同じ形)。
   `user_version` が 0 のときだけ作成し、1 にする。アプリより新しい DB には触らない
 - 主要な操作は `*_db(db: &mut DbState, ...)` の内部関数に分けてあり、メモリ内 SQLite で
   単体テストできる (`#[cfg(test)]`)
@@ -98,7 +99,7 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 
 ## IPC
 
-チャンネルは Electron 版と同じ (`src/preload/ipc-channels.ts`、レンダラーは
+チャンネルの一覧は `src/preload/ipc-channels.ts` にあり (テストが Rust の `ipc.rs` と突き合わせる)、レンダラーは
 `src/renderer/src/lib/ipc.ts`)。Rust 側は `ipc.rs` の `ipc_invoke(channel, args)` 1 本で受ける。
 
 - 引数は JSON 配列。`args[0]` から順に読む
@@ -125,7 +126,7 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 - **NSIS 版**: `cargo tauri build --bundles nsis` で `TaggedViewer_2.0.0_x64-setup.exe` と
   署名 `.sig` を作る (未署名のため SmartScreen の警告あり)。自動更新は GitHub Releases の
   `latest.json` と署名付き NSIS を使う。公開鍵は `tauri.conf.json` の `plugins.updater.pubkey`
-- **Microsoft Store (MSIX) 版**: `poc/tauri/tools/package-msix.ps1` が Windows SDK の
+- **Microsoft Store (MSIX) 版**: `tools/package-msix.ps1` が Windows SDK の
   `makeappx` / `makepri` で未署名 MSIX を作る (`windows/msix/AppxManifest.xml`、identity は
   Partner Center の値、capability は `runFullTrust`)。Store が再署名して配信し、アプリ内の
   自動更新は `WindowsApps` 配下では無効になる
@@ -199,23 +200,23 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
 
 ## テストと CI
 
-- Rust 単体テスト (`cd poc/tauri/src-tauri && cargo test`、40 件): プロンプトの PNG チャンク読み取りと
+- Rust 単体テスト (`cd src-tauri && cargo test`、40 件): プロンプトの PNG チャンク読み取りと
   抽出、FTS の索引・検索・再試行、監視差分の DB 反映、サムネイルの縦横比とキャッシュ削除、
   画像メタデータ、タグバックアップの入出力、ファイル操作、モデルダウンロードの `.part`・候補順、
   推論のセッション候補 (DirectML → CPU)、`media` プロトコル、Explorer 引数、外部 URL 検証、
   IPC ハンドラ (`dispatch`。設定・ライブラリ切替・タグ操作・グループ・スマートフォルダ・
   再タグ付け・クリア・エラー系)、Electron 版 userData の移行。メモリ内 SQLite とリポジトリの
   `testimage/sfw.png` を使い、実データは触らない
-- E2E (`node poc/tauri/tests/e2e.cjs`、通常 44 項目・実モデル 46 項目): OS の一時フォルダに
+- E2E (`node tests/e2e.cjs`、通常 44 項目・実モデル 46 項目): OS の一時フォルダに
   ライブラリと userData を作り、通常はオフライン・モデル無しで exe を起動して CDP (9223) で
   IPC を確認する。プロンプト索引・検索・タグ条件・ページング、版・メタデータ・コピー・
   サムネイル (比率と高画質)、監視 (追加・差し替え・削除・サブフォルダ・無視・無効化)、
   設定の永続化 (再起動後)、単一インスタンスを確かめる。`E2E_REAL_MODEL=1` では `test_models/` の
   実モデルで全画像のタグ付けと監視の再タグ付けまで確認する
-- レンダラーと共有する既存テスト (`npm run test:unit` / `npm run test:e2e`) は Electron 版の
-  コードに対するテストとして残っている
-- Tauri 版の CI は `.github/workflows/tauri.yml` (Windows で cargo test / clippy / release build /
-  E2E) と `.github/workflows/release.yml` (タグ・手動で NSIS 署名ビルド・MSIX 作成・Release 公開)。
-  2026-12-21 に GitHub 上で成功 (`tauri.yml` は main への push、`release.yml` は main での
-  手動実行。手動実行では Release を作らず artifact 保存だけ。タグ実行は未実施)。
-  Electron 版の `.github/workflows/ci.yml` は移行完了まで残る
+- フロントのテスト (`npm run test:unit`): lint / typecheck / vitest 134 件 (共有レンダラーの
+  コンポーネント・フック・lib と、IPC チャンネル許可リストと Rust の `ipc.rs` の一致)
+- CI は `.github/workflows/tauri.yml` (Windows で cargo test / clippy / release build / E2E)、
+  `.github/workflows/ci.yml` (lint / typecheck / vitest)、
+  `.github/workflows/release.yml` (タグ・手動で NSIS 署名ビルド・MSIX 作成・Release 公開)。
+  2026-12-21 に `tauri.yml` は main への push で成功、`release.yml` は main での手動実行と
+  `v2.0.0` タグの push で成功し、Release と `latest.json`・MSIX を公開済み

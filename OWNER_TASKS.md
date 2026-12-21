@@ -10,8 +10,8 @@ TaggedViewer Tauri 2 移行 (v2.0.0) で、あなたの判断・用意・実機�
 - **`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` は登録しない**: 秘密鍵にパスワードを付けていないため。
   登録場所は Repository secrets で合っている (空の値は保存できない仕様)。リリースワークフローから
   パスワードの参照は削除済み。
-- **構成の移行 (`poc/tauri` → 本体、Electron 撤去) と `main` マージ**: Tauri 移行のリリース判断が
-  出てから。今は何もしない。
+- **構成の移行 (`poc/tauri` → 本体、Electron 撤去)**: `refactor/tauri-layout` ブランチで
+  実施し、2026-12-21 に `main` へマージして push 済み。
 - **実機確認**: 2026-12-19 に実施し OK との回答。自動更新と性能計測は別途。
 
 ## 完了済み (2026-12-19)
@@ -39,9 +39,9 @@ identity は確認済みで、MSIX のマニフェストに反映済み。パッ
 **用意・作業**
 - パッケージを作る (リポジトリ直下、release ビルド後。Windows SDK の makeappx/makepri を使用):
   ```bash
-  pwsh -NoProfile -File poc/tauri/tools/package-msix.ps1
+  pwsh -NoProfile -File tools/package-msix.ps1
   ```
-  出力: `poc/tauri/src-tauri/target/release/bundle/msix/TaggedViewer_2.0.0.0_x64.msix`
+  出力: `src-tauri/target/release/bundle/msix/TaggedViewer_2.0.0.0_x64.msix`
   (未署名。Store が再署名する)。リリース CI でも作成し、タグ実行時は Release に添付する。
 - Partner Center で 1.0.1.0 の状況を確認する。2.0.0.0 の新しい提出を作り、上の `.msix` を
   アップロードする (既存の提出の版を上げて差し替えでもよい)。
@@ -54,7 +54,7 @@ identity は確認済みで、MSIX のマニフェストに反映済み。パッ
 ## 2. 実機確認 (2026-12-19 に OK)
 
 ビルド済みインストーラ:
-`poc/tauri/src-tauri/target/release/bundle/nsis/TaggedViewer_2.0.0_x64-setup.exe`
+`src-tauri/target/release/bundle/nsis/TaggedViewer_2.0.0_x64-setup.exe`
 
 **確認済み (2026-12-19 OK)**
 - 新規インストール、Electron 版からの引き継ぎ、基本操作 (タグ付け・プロンプト検索・監視・
@@ -80,7 +80,7 @@ identity は確認済みで、MSIX のマニフェストに反映済み。パッ
   Latest。資産は `latest.json`・`TaggedViewer_2.0.0_x64-setup.exe` (18.7 MB)・`.sig`・
   `TaggedViewer_2.0.0.0_x64.msix` (22.4 MiB)。`latest.json` の `notes` に Release 本文が入ることを確認。
 - 残り (オーナー判断): MSIX の審査待ち、自動更新の実機確認 (次の版を出す必要がある)、
-  性能とメモリの再計測。バージョンを上げるときは `poc/tauri/src-tauri/Cargo.toml` と
+  性能とメモリの再計測。バージョンを上げるときは `src-tauri/Cargo.toml` と
   `tauri.conf.json` と `release.yml` の `releaseBody` を揃える。
 
 ## 参考: こちら側 (エージェント) の残りで、あなたの作業が不要なもの
@@ -90,10 +90,11 @@ identity は確認済みで、MSIX のマニフェストに反映済み。パッ
 ## 確認コマンド
 
 ```bash
-cd poc/tauri/src-tauri && cargo test
-cd poc/tauri/src-tauri && cargo clippy --all-targets -- -D warnings
-node poc/tauri/tests/e2e.cjs
-E2E_REAL_MODEL=1 node poc/tauri/tests/e2e.cjs   # test_models/ にモデルがあるとき
-pwsh -NoProfile -File poc/tauri/tools/package-msix.ps1
-cd poc/tauri/src-tauri && cargo tauri build --bundles nsis
+npm run test:unit
+cd src-tauri && cargo test
+cd src-tauri && cargo clippy --all-targets -- -D warnings
+node tests/e2e.cjs
+E2E_REAL_MODEL=1 node tests/e2e.cjs   # test_models/ にモデルがあるとき
+pwsh -NoProfile -File tools/package-msix.ps1
+cd src-tauri && cargo tauri build --bundles nsis
 ```

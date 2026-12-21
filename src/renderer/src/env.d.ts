@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 interface Window {
-  /** preload が公開する許可リスト付きの IPC (`src/preload/index.ts`) */
+  /** Tauri の shim (`ui/shim.ts`) が公開する IPC */
   electron: {
     ipcRenderer: {
       invoke: (channel: string, ...args: unknown[]) => Promise<unknown>
