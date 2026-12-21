@@ -45,17 +45,19 @@ TaggedViewer v2 系の Tauri 2 (Rust) 実装。Rust は `src-tauri/`、フロン
   `prompt:index` か次回の起動で入る)。イベントのまとめ待ちは 2 秒 (既存の chokidar は
   安定待ち 1 秒 + flush 2 秒で約 3 秒)
 
-## 残りの作業・制約 (2026-12-19)
+## 残りの作業・制約 (2026-12-21)
 
 - Shell サムネイルは Windows のみ (非 Windows は `image` クレートのデコード)
 - コード署名は費用をかけない方針で見送り。NSIS 版は SmartScreen の警告が出る
-- Microsoft Store (MSIX) パッケージは `tools/package-msix.ps1` で作成できる。提出は未実施
-  (手順は `OWNER_TASKS.md`、マニフェストは `src-tauri/windows/msix/AppxManifest.xml`)
+- Microsoft Store (MSIX) は `tools/package-msix.ps1` で作り、2026-12-21 に 2.0.0.0 を提出済み。
+  審査の結果待ち (手順は `docs/store.md` と `OWNER_TASKS.md`、マニフェストは
+  `src-tauri/windows/msix/AppxManifest.xml`)
 - 自動更新は GitHub Releases の `latest.json` と署名付き NSIS を前提に動く。秘密鍵は
   `temp/taggedviewer-updater.key` から CI の secret (`TAURI_SIGNING_PRIVATE_KEY`) に登録済み、
   公開鍵は `tauri.conf.json` の `plugins.updater.pubkey` に置く。Microsoft Store 版
   (`WindowsApps` 配下) では無効
-- 実機での受け入れ試験、自動更新の実配信、並列化後の性能・メモリ再計測は未実施
+- 実機での受け入れ試験は 2026-12-19 に OK。自動更新の実機確認 (次の版が必要) と
+  並列化後の性能・メモリ再計測は未実施
 - 本体構成 (`src-tauri/`、`ui/`) への移動と Electron 実装の撤去は 2026-12-21 に完了し、
   `main` へマージ済み
 
@@ -67,6 +69,8 @@ Tauri CLI は `cargo install tauri-cli` の Rust バイナリを使う。フロ�
 
 ## 構成
 
+- `src/renderer/src`: 共有の React UI (ビルドは `ui/` の Vite が行う)
+- `src/preload/ipc-channels.ts`: IPC チャンネルの許可リスト (`ipc-channels.test.ts` が Rust の `ipc.rs` と照合する)
 - `ui/`: Vite の設定、エントリ、`shim.ts`、`media.ts`
   - `shim.ts`: 既存レンダラーが使う `window.electron.ipcRenderer` を Tauri の
     `invoke('ipc_invoke', { channel, args })` と `event.listen` に橋渡しする
@@ -149,7 +153,7 @@ MSIX は `target/release/bundle/msix/TaggedViewer_2.0.0.0_x64.msix` にできる
 実行 (モデルは既存の `out/test-user-data/models` か `test_models` を環境変数で指定):
 
 ```bash
-TAGGEDVIEWER_POC_MODELS=F:/codes/freebuff/taggedviewer/test_models \
+TAGGEDVIEWER_POC_MODELS=test_models \
   src-tauri/target/release/taggedviewer.exe --library <ライブラリ>
 ```
 
@@ -187,6 +191,33 @@ CPU に落ちたとき (または `TAGGEDVIEWER_POC_PROVIDER=cpu`) は fp32 を�
 - `TAGGEDVIEWER_POC_DEVICE_INIT=1`: `with_device_allocated_initializers` を付ける
 
 各段階のメモリ (workingSet / peak / private) は stderr に `[Mem]` で出る。
+
+## リリース手順
+
+バージョンは `src-tauri/Cargo.toml`・`src-tauri/tauri.conf.json`・`package.json`・
+`.github/workflows/release.yml` の `releaseBody` を揃える。
+
+1. ローカルで `npm run test:unit`、`cd src-tauri && cargo test`、`cargo build --release`、
+   `node tests/e2e.cjs` を通す
+2. 上をコミットして `main` に push し、CI と Tauri の成功を確認する
+3. 注釈付きタグ `v<版>` (例: `v2.0.1`) を `main` のコミットに作り、push する
+   (`git tag -a v2.0.1 -m 2.0.1` のあと `git push origin v2.0.1`)。Release ワークフローが
+   NSIS インストーラ・署名 `.sig`・
+   `latest.json`・MSIX を作り、GitHub Release (`TaggedViewer v<版>`) と `latest.json` を公開する
+4. `gh release view v<版>` と `https://github.com/rshkkngtm08/taggedviewer/releases/latest/download/latest.json`
+   で、Release 本文・`version`・`notes`・資産 (NSIS / `.sig` / MSIX / `latest.json`) を確認する
+5. Store 版は Release に添付された MSIX (または `tools/package-msix.ps1` の出力) を
+   Partner Center にアップロードする (`docs/store.md`)
+
+注意:
+
+- Actions の Release を手動実行 (`workflow_dispatch`) した場合はビルドと artifact 保存だけで、
+  タグも Release も作らない。公開はタグ push で行う
+- Release 本文とアプリ内更新バナーの変更点は `release.yml` の `releaseBody` を使う
+- 署名鍵は secret `TAURI_SIGNING_PRIVATE_KEY` (パスワードなし)。コード署名はしない方針で、
+  NSIS 版は SmartScreen の警告が出る
+- 相互に置き換えると自動更新の `latest.json` が取れなくなるので、モデルの fp16 ファイルを置く
+  リリース `models-wd14-v1` は必ず事前リリースのままにする
 
 ## テスト
 
@@ -234,7 +265,8 @@ E2E_REAL_MODEL=1 node tests/e2e.cjs
   taggedviewer.exe を閉じる。終了後に一時フォルダは削除される。
 
 結果 (2026-12-19、このマシン): `cargo test` 40 件すべて成功、`cargo clippy --all-targets -- -D warnings`
-成功、E2E は通常 44 項目・実モデル 46 項目すべて成功。
+成功、E2E は通常 44 項目・実モデル 46 項目すべて成功。2026-12-21 に `main` の CI
+(`.github/workflows/tauri.yml` / `ci.yml`) でも成功した。
 
 ## 実測 (2026-12-18、Windows 11 / このマシン)
 

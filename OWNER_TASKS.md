@@ -81,7 +81,8 @@ identity は確認済みで、MSIX のマニフェストに反映済み。パッ
   `TaggedViewer_2.0.0.0_x64.msix` (22.4 MiB)。`latest.json` の `notes` に Release 本文が入ることを確認。
 - 残り (オーナー判断): MSIX の審査待ち、自動更新の実機確認 (次の版を出す必要がある)、
   性能とメモリの再計測。バージョンを上げるときは `src-tauri/Cargo.toml` と
-  `tauri.conf.json` と `release.yml` の `releaseBody` を揃える。
+  `src-tauri/tauri.conf.json` と `package.json` と `release.yml` の `releaseBody` を揃える
+  (手順は `docs/tauri.md` の「リリース手順」)。
 
 ## 参考: こちら側 (エージェント) の残りで、あなたの作業が不要なもの
 

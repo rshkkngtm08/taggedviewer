@@ -4,6 +4,10 @@
 3 フェーズの改善を実装した。2026-12-02 の監査でさらに DB とフロントの無駄を削った。
 本書は現状の仕様だけを書く。経緯は `CHANGELOG.md`。
 
+2026-12-21 に Electron 実装 (v1 系) を撤去した。それ以前の計測・改善の記述にある
+`src/main/...` や `bench/` は当時のファイルで、現在のコードには無い (履歴として残す)。
+現行 (Tauri 2 版) の計測は「Tauri (Rust) 版の計測」と `docs/tauri.md` を参照。
+
 ## 実装済みの内容
 
 | 課題                                         | 対応                                                            | 場所                                |
@@ -54,7 +58,7 @@
 
 `media://` は元画像の `stat` を 1 回だけ行い、そのサイズと mtime をサムネイルのキーに使う。
 許可パスのキャッシュは DB 接続の切替時に破棄するので、別ライブラリのパスが残らない。
-効果は未計測 (`npm run bench:launch` / `bench:scroll` で比べられる)。
+効果は未計測 (当時の `bench/` は Electron 撤去と一緒に削除した。再計測は Tauri 版で行う)。
 
 ## 現在の挙動
 
@@ -141,32 +145,12 @@ DOM に現れてから、画面内の画像がすべてデコードされるま�
 
 ## 計測
 
-`bench/` に、実データを使わない合成ライブラリの計測を置いた。
+Electron 1.0.x 時代に使っていた `bench/` と npm scripts (`bench:*`) は、Electron 実装の
+撤去 (2026-12-21) と一緒に削除した。現在の計測は Tauri 2 版で行い、単体テスト
+(`cd src-tauri && cargo test`) と `docs/tauri.md` の「実測」を使う。並列化後の性能と
+メモリの再計測は `TODO.md` の未完了項目。
 
-```bash
-npm run bench:db      # DB・スキャン・クエリ (1,000 枚と 10,000 枚)
-BENCH_LIBRARY=<パス> npm run bench:real          # 実在ライブラリの走査とサムネイル
-BENCH_LIBRARY=<パス> npm run bench:real:launch   # 実在ライブラリをアプリで開いて計測
-BENCH_LIBRARY=<パス> npx playwright test --config bench/playwright.bench.config.ts import-warm.spec  # 先読みの A/B (1 画面目とスクロール)
-npm run bench:thumb   # サムネイル生成 (sharp) の 1 枚あたりと並列時
-npm run bench:launch  # ビルド + Electron 起動から最初のサムネイルまで (10,000 枚)
-npm run bench:scroll  # ビルド + グリッドをホイールでスクロールしたときのフレーム時間
-```
-
-- `bench/library.ts` が 64 px の PNG を枚数分コピーし、mtime を 1 分ずつずらす。
-  タグは DB へ直接シードする (アプリの書き込み経路は測らない)
-- `bench/db.bench.ts` は Vitest で DB を直接叩き、中央値 (3 回) を出す
-- `bench/thumbnail.bench.ts` は `src/main/thumbnail.ts` の実処理を、ノイズ入りの
-  1200x900 PNG と 4000x3000 JPEG で測る (中央値 3 回)
-- `bench/launch.spec.ts` は Playwright で実際の `out/` を起動し、最初のサムネイルが
-  デコードされるまでの実時間を測る
-- `bench/scroll.spec.ts` は同じく起動し、グリッド上でホイールを 40 回転がして
-  フレーム時間を集計する。先頭サムネイルが入れ替わったことを確認してから報告する
-  (スクロールしていないのに「速い」と出るのを防ぐため)
-- `bench/import-warm.spec.ts` は実ライブラリの先頭 N 枚を空の一時ライブラリへ取り込み、
-  登録直後の先読みのあり/なしを交互に測る (`BENCH_IMAGES` / `BENCH_REPS`)。1 画面目の
-  デコードとタグ付けに加え、1 画面分ずつスクロールしたときのデコード待ちも測る。あり/なしは
-  `TAGGEDVIEWER_DISABLE_IMPORT_WARM=1` で同じビルドのまま切り替える。実ライブラリは読むだけ
+以下は撤去前の Electron 版で測った記録 (比較のため残す)。各節のファイルパスは当時のもの。
 
 ### 実測値 (2026-12-03、Windows 11 / ローカル SSD、Node 26)
 
@@ -486,7 +470,7 @@ npm run bench:scroll  # ビルド + グリッドをホイールでスクロー�
 - レンダラーは `ImageGrid` の `rangeChanged` と先頭 48 枚の 2 経路で予約する。
   スクロール中は 250ms まとめて、送信済みのパスは再送しない
 
-**効果は未計測**。`BENCH_LIBRARY=<パス> npm run bench:real:launch` はキャッシュを空にして
+**効果は未計測**。当時の `npm run bench:real:launch` (撤去済み) はキャッシュを空にして
 起動するので、先読みの効果を見るには「起動直後のスクロール」と「一通り表示した後の
 再スクロール」を別々に測る必要がある。次に計測するときはこの 2 条件で取る。
 
@@ -557,19 +541,16 @@ PoC 時点の値と計測条件 (`temp/poc-lib` 6 枚、`test_models` の fp32 /
 
 ## 触るときの注意
 
-- `idx_images_date` は式インデックス。`ORDER BY` の式を変えるならインデックスも合わせる
+- `idx_images_date` は式インデックス (`src-tauri/src/db.rs` の `init_schema`)。`ORDER BY` の
+  式を変えるならインデックスも合わせる
 - `images.extension` は生成列で、`PRAGMA table_info` に出ない。存在確認は `table_xinfo` を使う
-- 拡張子の定義を変えるときは `schema.ts` の `EXTENSION_EXPR` と migration 1 の CREATE TABLE を
-  直し、新しい migration で列と `idx_images_extension` を作り直す (既存ライブラリは古い定義の
-  まま列が残る)
-- 拡張子順の `ORDER BY` は `i.extension` と `i.filepath` の順で書く。式を変えると索引が効かない
-- タグ絞り込みの総件数は一覧クエリの `total` に入っている。ページが空のときは 0 を返すので、
-  `hasMore` の判定は初回ページ (offset 0) でのみ行う
-- `insertImagesBulk` のバッチサイズ (500) を変えると進捗イベントの粒度も変わる
-- 遅延同期のタイマーは `ipc.ts` の `stopBackgroundTasks` で必ず止める (タイマー自体は
-  `ipc/auto-sync-timer.ts`)。ライブラリ切替時に残すと前のライブラリを同期してしまう
+- 拡張子順の `ORDER BY` は `i.extension` と `i.filepath` の順で書く (`db.rs` の `"ext"` 分岐)。
+  式を変えると索引が効かない
+- タグ絞り込みの総件数は一覧クエリの `total` (`COUNT(*) OVER ()`) に入っている。ページが
+  空のときは 0 を返すので、`hasMore` の判定は初回ページ (offset 0) でのみ行う
+- タグ一覧のキャッシュは `db.rs` の `tags_cache`。書き込み側で `invalidate_tags(db)` を呼ぶこと。
+  呼び忘れるとサイドバーの件数が古いままになる
+- スキーマを変えるときは `init_schema` の `user_version` を連番で上げる (既存ライブラリを壊さない)
+- 監視のイベントまとめ待ちは 2 秒 (`watch.rs` の notify-debouncer-full)。短くすると大量の
+  ファイル更新で DB 書き込みが増える
 - 進捗の間引きを外すと、数万枚のライブラリで IPC と DB クエリが増えて逆に遅くなる
-- タグ一覧のキャッシュは書き込み側で `invalidateTagsCache()` を呼ぶこと。呼び忘れると
-  サイドバーの件数が古いままになる
-- Tauri 版では設定やタグの変更は DB のキャッシュ (`tags_cache`) を更新する。Rust の
-  `db.rs` を変えるときは同じ規則を守る

@@ -81,14 +81,17 @@ TAURI_SIGNING_PRIVATE_KEY="$PWD/../temp/taggedviewer-updater.key" \
 cd .. && pwsh -NoProfile -File tools/package-msix.ps1
 ```
 
-`target/release/bundle/nsis/TaggedViewer_2.0.0_x64-setup.exe` (署名 `.sig` 付き) と
-`target/release/bundle/msix/TaggedViewer_2.0.0.0_x64.msix` ができる。
+`src-tauri/target/release/bundle/nsis/TaggedViewer_2.0.0_x64-setup.exe` (署名 `.sig` 付き) と
+`src-tauri/target/release/bundle/msix/TaggedViewer_2.0.0.0_x64.msix` ができる。
 署名鍵が無いときは `createUpdaterArtifacts` を切るか、鍵を用意してからビルドする。
+公開はタグ `v<版>` の push で行い、Release の作成と `latest.json` の更新は Release ワークフローが
+行う。手順は [docs/tauri.md](docs/tauri.md) の「リリース手順」、Store の提出は
+[docs/store.md](docs/store.md) を参照。
 
 ### 起動
 
 ```bash
-TAGGEDVIEWER_POC_MODELS=F:/codes/freebuff/taggedviewer/test_models \
+TAGGEDVIEWER_POC_MODELS=test_models \
   src-tauri/target/release/taggedviewer.exe --library <ライブラリ>
 ```
 
@@ -116,6 +119,7 @@ TAGGEDVIEWER_POC_MODELS=F:/codes/freebuff/taggedviewer/test_models \
 - 構成・DB・IPC: [docs/architecture.md](docs/architecture.md)
 - ビルド・開発・テスト・実測: [docs/tauri.md](docs/tauri.md)
 - 開発時の落とし穴: [docs/pitfalls.md](docs/pitfalls.md)
+- Microsoft Store への提出: [docs/store.md](docs/store.md)
 - 変更履歴: [CHANGELOG.md](CHANGELOG.md)
 - 未完了の作業: [TODO.md](TODO.md)
 - リリース前のオーナー作業: [OWNER_TASKS.md](OWNER_TASKS.md)
