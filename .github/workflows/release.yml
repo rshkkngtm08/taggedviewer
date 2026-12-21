@@ -46,9 +46,12 @@ jobs:
           node poc/tauri/tests/e2e.cjs
         shell: bash
 
-      # ort-sys が target/release に置いた DirectML.dll をバンドル用にコピーする (gitignore 済み)
+      # ort-sys が target/release に置いた DirectML.dll をバンドル用にコピーする (gitignore 済み)。
+      # resources はディレクトリごとバンドルされるので、ここで無ければ失敗させる
       - name: Copy DirectML.dll for bundle
-        run: cp -L poc/tauri/src-tauri/target/release/DirectML.dll poc/tauri/src-tauri/resources/DirectML.dll
+        run: |
+          cp -L poc/tauri/src-tauri/target/release/DirectML.dll poc/tauri/src-tauri/resources/DirectML.dll
+          test -s poc/tauri/src-tauri/resources/DirectML.dll
         shell: bash
 
       # workflow_dispatch ではタグを打たず、Release も作らずにビルドだけ行う

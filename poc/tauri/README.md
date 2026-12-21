@@ -127,7 +127,8 @@ cargo install tauri-cli --version 2.13.1 --locked
 # 3. 一度 Rust をビルドして ort-sys が DirectML.dll を取得する
 cd poc/tauri/src-tauri && cargo build --release && cd ../../../..
 
-# 4. DirectML.dll をバンドル用にコピーする (gitignore 済み)
+# 4. DirectML.dll をバンドル用にコピーする (gitignore 済み。resources はディレクトリごと
+#    バンドルされるので、コピーしないとインストーラに入らない)
 cp -L poc/tauri/src-tauri/target/release/DirectML.dll poc/tauri/src-tauri/resources/DirectML.dll
 
 # 5. リリースビルド + NSIS インストーラ (自動更新の署名鍵を渡す)

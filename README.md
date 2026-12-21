@@ -72,6 +72,7 @@ cd poc/tauri/src-tauri && cargo tauri dev -- -- --library <ライブラリ>
 ```bash
 ./node_modules/.bin/vite build --config poc/tauri/ui/vite.config.ts
 cd poc/tauri/src-tauri && cargo build --release
+# resources はディレクトリごとバンドルされる。DirectML.dll を先にコピーしないとインストーラに入らない
 cp -L target/release/DirectML.dll resources/DirectML.dll
 # 自動更新用の署名鍵 (リポジトリ外の temp/taggedviewer-updater.key など)
 TAURI_SIGNING_PRIVATE_KEY="$PWD/../../../temp/taggedviewer-updater.key" \

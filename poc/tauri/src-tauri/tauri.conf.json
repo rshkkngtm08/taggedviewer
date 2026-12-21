@@ -34,8 +34,7 @@
     "createUpdaterArtifacts": true,
     "icon": ["icons/icon.ico"],
     "resources": {
-      "resources/DirectML.dll": "DirectML.dll",
-      "resources/THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
+      "resources": ""
     },
     "windows": {
       "nsis": {
