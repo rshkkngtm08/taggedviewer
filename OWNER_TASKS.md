@@ -76,9 +76,12 @@ identity は確認済みで、MSIX のマニフェストに反映済み。パッ
 - Actions の「Release」を `main` で `workflow_dispatch` 実行済み (2026-12-21、成功)。この実行では
   タグも Release も作られない。artifact の NSIS (`TaggedViewer_2.0.0_x64-setup.exe` 18.7 MB と
   `.sig`) と MSIX (`TaggedViewer_2.0.0.0_x64.msix` 22.4 MiB、中身とマニフェスト) を確認済み。
-- 残り: `main` の最新コミットに `v2.0.0` タグを push して公開する (ローカルにタグは用意済み。
-  push はまだ)。タグ実行では `release.yml` の `releaseBody` が Release 本文とアプリ内更新バナーの
-  変更点になる。バージョンを上げるときは `poc/tauri/src-tauri/Cargo.toml` と `tauri.conf.json` を揃える。
+- `v2.0.0` タグを push し、Release を公開済み (2026-12-21)。Release は `TaggedViewer v2.0.0`、
+  Latest。資産は `latest.json`・`TaggedViewer_2.0.0_x64-setup.exe` (18.7 MB)・`.sig`・
+  `TaggedViewer_2.0.0.0_x64.msix` (22.4 MiB)。`latest.json` の `notes` に Release 本文が入ることを確認。
+- 残り (オーナー判断): MSIX の審査待ち、自動更新の実機確認 (次の版を出す必要がある)、
+  性能とメモリの再計測。バージョンを上げるときは `poc/tauri/src-tauri/Cargo.toml` と
+  `tauri.conf.json` と `release.yml` の `releaseBody` を揃える。
 
 ## 参考: こちら側 (エージェント) の残りで、あなたの作業が不要なもの
 

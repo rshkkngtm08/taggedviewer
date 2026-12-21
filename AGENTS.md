@@ -97,10 +97,9 @@ npm run test:unit   # lint + typecheck + vitest
   タグ入出力・コピー/移動・Explorer ドラッグ・外部リンク・自動更新・単一インスタンス・
   終了時 DB クローズ・Electron 版データの移行
 - 次にやる: `poc/tauri` の本体構成への移動と Electron 実装の撤去 (別ブランチ)
-- リリースの残り (オーナー判断): MSIX の Store 提出、`v2.0.0` タグの push で公開
-  (2026-12-21 に `main` で `workflow_dispatch` を実行し成功。NSIS と MSIX の artifact を確認済み。
-  手動実行では Release を作らず、`latest.json` はタグ実行のときだけ)、
-  自動更新の実機確認と性能再計測。実機受け入れ試験は 2026-12-19 に OK。
+- `v2.0.0` を公開済み (2026-12-21。タグ push で Release・`latest.json`・MSIX を配信。
+  `latest.json` の `notes` に Release 本文が入る)。残り (オーナー判断): MSIX の審査待ち、
+  自動更新の実機確認 (次の版が必要)、性能とメモリの再計測。実機受け入れ試験は 2026-12-19 に OK。
   コード署名は費用をかけない方針で見送り (NSIS 版は SmartScreen 警告あり)。
   fp16 モデルは GitHub Releases の事前リリース `models-wd14-v1` に置き、初回取得で fp16 を先に
   試して失敗時は fp32 にフォールバックする。手順と詳細は `OWNER_TASKS.md` と `TODO.md`
