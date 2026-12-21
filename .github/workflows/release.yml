@@ -33,7 +33,7 @@ jobs:
         run: npm ci
 
       - name: Build frontend
-        run: ./node_modules/.bin/vite build --config ui/vite.config.ts
+        run: ./node_modules/.bin/vite build --config ui/vite.config.mts
         shell: bash
 
       # E2E は実アプリを起動して WebView2 の CDP (9223) に接続する。

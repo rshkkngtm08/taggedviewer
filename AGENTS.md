@@ -30,7 +30,7 @@
 # Tauri (Rust) — 本体
 cd src-tauri && cargo test          # 単体テスト (画面・実データ不要)
 cd src-tauri && cargo build --release   # リリース exe
-npm run build:ui                    # フロント (vite build --config ui/vite.config.ts)
+npm run build:ui                    # フロント (vite build --config ui/vite.config.mts)
 node tests/e2e.cjs                  # E2E (要 cargo build --release、CDP 9223)
 
 # 共有レンダラーと IPC チャンネル定義のテスト

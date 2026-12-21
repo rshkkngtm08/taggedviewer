@@ -33,7 +33,7 @@ jobs:
 
       # tauri-build は frontendDist を埋め込むので、先にフロントをビルドしておく
       - name: Build frontend
-        run: ./node_modules/.bin/vite build --config ui/vite.config.ts
+        run: ./node_modules/.bin/vite build --config ui/vite.config.mts
         shell: bash
 
       - name: Rust tests

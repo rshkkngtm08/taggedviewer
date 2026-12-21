@@ -49,7 +49,7 @@ export const ScanningProgress = ({ current, total, phase = 'scanning' }: Scannin
             <p className="text-[10px] text-gray-400 mt-1.5">
               {t('gallery.etaLine', {
                 remaining: remaining.toLocaleString(),
-                time: t(eta.key, eta.params),
+                time: t(eta.key, eta.params ?? {}),
               })}
             </p>
           )}

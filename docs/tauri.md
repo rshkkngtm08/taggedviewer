@@ -120,7 +120,7 @@ cd src-tauri && cargo tauri dev -- -- --library <ライブラリ>
 
 ## リリースビルド
 
-前提: Rust (MSVC)、WebView2 Runtime、Node 22 以上 (フロントのビルドのみ)。
+前提: Rust (MSVC)、WebView2 Runtime、Node 22.12 以上 (フロントのビルドのみ)。
 
 ```bash
 # 1. フロント

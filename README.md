@@ -50,7 +50,7 @@
 ### 動作環境
 
 - **OS**: Windows 10/11 (WebView2 Runtime が必要。Windows 11 は標準で入っている)
-- **ビルド時**: Rust (MSVC)、Node.js 22 以上 (フロントのビルドのみ)、Tauri CLI (`cargo install tauri-cli --version 2.13.1 --locked`)
+- **ビルド時**: Rust (MSVC)、Node.js 22.12 以上 (フロントのビルドのみ)、Tauri CLI (`cargo install tauri-cli --version 2.13.1 --locked`)
 
 ### 開発ビルド
 
