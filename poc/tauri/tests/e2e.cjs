@@ -191,6 +191,8 @@ async function main() {
     ...(REAL_MODEL ? {} : { TAGGEDVIEWER_OFFLINE: '1' }),
     ...(process.env.E2E_FORCE_CPU === '1' ? { TAGGEDVIEWER_POC_PROVIDER: 'cpu' } : {}),
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `${process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS ?? ''} --remote-debugging-port=9223`.trim(),
+    // 失敗したときの調査用にアプリのログを stderr へ出す (E2E は失敗時に表示する)
+    TAGGEDVIEWER_DEBUG: '1',
     // 実ユーザーのデータを読まないよう、userData (APPDATA) を一時フォルダに隔離する
     APPDATA: E2E_USER_DATA,
   }
@@ -208,16 +210,27 @@ async function main() {
     children.push(proc)
     return proc
   }
-  const connect = async () => {
+  const connect = async (proc) => {
     let browser
-    for (let i = 0; i < 80 && !browser; i++) {
+    // CI の初回起動は遹いので、最大 60 秒待つ
+    for (let i = 0; i < 240 && !browser; i++) {
+      if (proc.exitCode !== null) break
       try {
         browser = await chromium.connectOverCDP(CDP_URL)
       } catch {
         await sleep(250)
       }
     }
-    if (!browser) throw new Error('CDP connect failed (port 9223)')
+    if (!browser) {
+      const detail = [
+        `exitCode=${proc.exitCode}`,
+        proc.signalCode ? `signal=${proc.signalCode}` : '',
+        logs.trim() ? `stderr tail:\n${logs.slice(-4000)}` : '(no stderr)',
+      ]
+        .filter(Boolean)
+        .join('\n')
+      throw new Error(`CDP connect failed (port 9223)\n${detail}`)
+    }
     let page
     for (let i = 0; i < 80 && !page; i++) {
       for (const p of browser.contexts().flatMap((c) => c.pages())) {
@@ -237,7 +250,7 @@ async function main() {
   let child = spawnApp()
   let browser
   try {
-    const first = await connect()
+    const first = await connect(child)
     browser = first.browser
     const page = first.page
 
@@ -515,7 +528,7 @@ async function main() {
     })
     await sleep(600)
     child = spawnApp()
-    const second = await connect()
+    const second = await connect(child)
     browser = second.browser
     const restartedPage = second.page
     const invoke2 = (channel, ...args) =>
