@@ -78,7 +78,9 @@ v2.0.0 を `main` にマージした。実体は `poc/tauri/`。上から順に�
       (`src-tauri/resources/THIRD_PARTY_NOTICES.md` を同梱)
 - [x] リリース CI (`.github/workflows/release.yml`) を Tauri ビルド・署名・資産差し替えに更新
       (tauri-action で NSIS と latest.json を公開し、MSIX を作成・artifact 保存。
-      タグ実行時は Release に添付。GitHub 上では未実行)
+      タグ実行時は Release に添付。2026-12-21 に `main` で `workflow_dispatch` を実行して成功。
+      手動実行では Release を作らず、NSIS 18.7 MB (+ `.sig`) と MSIX 22.4 MiB の artifact を確認。
+      タグ実行での公開は未実施)
 
 ### 5. テスト・CI
 
@@ -91,7 +93,7 @@ v2.0.0 を `main` にマージした。実体は `poc/tauri/`。上から順に�
 - [x] モデルダウンロードの単体テスト (`.part` とサイズ確認) と userData 移行の単体テスト
 - [x] E2E の追加 (サムネイルの実寸と比率・`high`、設定の永続化、エラー系、単一インスタンス)
 - [x] CI に Windows の Rust テスト (`cargo test` / clippy) と E2E ジョブを追加
-      (`.github/workflows/tauri.yml`。GitHub 上では未実行)
+      (`.github/workflows/tauri.yml`。2026-12-21 に `main` への push で成功)
 - [x] 実モデル推論の opt-in テスト (`E2E_REAL_MODEL=1 node poc/tauri/tests/e2e.cjs`。
       `test_models/` にモデルと `tags.csv` があるとき全画像をタグ付けして確認)
 

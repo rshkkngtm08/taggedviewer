@@ -22,6 +22,12 @@
 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223` を付けて起動する。
 Playwright はこの CDP に接続し、`window.electron.ipcRenderer.invoke` をそのまま呼ぶ。
 
+WebView2 Runtime 150 以降は、管理者権限 (High Integrity) のホストでは
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` を無視する。GitHub の Windows ランナーは管理者で動くため、
+`tauri.yml` と `release.yml` は E2E の前に HKLM ポリシー
+`HKLM\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments` の `taggedviewer.exe` に
+`--remote-debugging-port=9223` を設定する。通常のユーザーで動かす手元では環境変数だけでよい。
+
 ## Tauri: サムネイルの縦横比
 
 サムネイルは長い辺を 256px とし、縦横比を保ったまま 256x256 の正方形の枠に収める

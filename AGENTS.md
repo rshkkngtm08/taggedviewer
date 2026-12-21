@@ -97,8 +97,9 @@ npm run test:unit   # lint + typecheck + vitest
   タグ入出力・コピー/移動・Explorer ドラッグ・外部リンク・自動更新・単一インスタンス・
   終了時 DB クローズ・Electron 版データの移行
 - 次にやる: `poc/tauri` の本体構成への移動と Electron 実装の撤去 (別ブランチ)
-- リリースの残り (オーナー判断): MSIX の Store 提出、リリース CI の実行
-  (`workflow_dispatch` は Release を作らず artifact 保存だけ、タグで公開)、
+- リリースの残り (オーナー判断): MSIX の Store 提出、`v2.0.0` タグの push で公開
+  (2026-12-21 に `main` で `workflow_dispatch` を実行し成功。NSIS と MSIX の artifact を確認済み。
+  手動実行では Release を作らず、`latest.json` はタグ実行のときだけ)、
   自動更新の実機確認と性能再計測。実機受け入れ試験は 2026-12-19 に OK。
   コード署名は費用をかけない方針で見送り (NSIS 版は SmartScreen 警告あり)。
   fp16 モデルは GitHub Releases の事前リリース `models-wd14-v1` に置き、初回取得で fp16 を先に
@@ -108,6 +109,7 @@ npm run test:unit   # lint + typecheck + vitest
 - テスト: `cargo test` 40 件、`cargo clippy --all-targets -- -D warnings`、E2E
   (`node poc/tauri/tests/e2e.cjs`) 44 項目。実モデルは `E2E_REAL_MODEL=1` で 2 項目追加。
   MSIX は `pwsh -NoProfile -File poc/tauri/tools/package-msix.ps1`。CI は `.github/workflows/tauri.yml`
+  (2026-12-21 に main への push で成功)
 - 実測: 現行の NSIS インストーラ (署名付き) は 17.8 MiB (18,691,266 bytes)。PoC 時点の計測は
   インストーラ 16.5 MiB、起動→最初のサムネイル 617 ms、fp16 推論 31〜41 ms/枚。
   詳細は `poc/tauri/README.md`。並列化後の性能・メモリ再計測は実機確認と合わせて実施

@@ -216,4 +216,6 @@ FTS5 が使えない SQLite でも起動は止めず、検索だけ空を返す�
   コードに対するテストとして残っている
 - Tauri 版の CI は `.github/workflows/tauri.yml` (Windows で cargo test / clippy / release build /
   E2E) と `.github/workflows/release.yml` (タグ・手動で NSIS 署名ビルド・MSIX 作成・Release 公開)。
-  どちらも GitHub 上では未実行。Electron 版の `.github/workflows/ci.yml` は移行完了まで残る
+  2026-12-21 に GitHub 上で成功 (`tauri.yml` は main への push、`release.yml` は main での
+  手動実行。手動実行では Release を作らず artifact 保存だけ。タグ実行は未実施)。
+  Electron 版の `.github/workflows/ci.yml` は移行完了まで残る

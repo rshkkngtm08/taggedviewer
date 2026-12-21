@@ -72,12 +72,13 @@ identity は確認済みで、MSIX のマニフェストに反映済み。パッ
 `.github/workflows/release.yml` はタグ `v*` の push か手動実行で、テスト・NSIS ビルド・署名・
 `latest.json`・MSIX 作成・Release 公開を行う。
 
-- `feat/tauri-migration` は `main` にマージ済み (2026-12-21、ローカル。push はまだ)。
-  `main` を push してから次に進む。
-- まず Actions の「Release」を `main` で `workflow_dispatch` 実行し、artifact の NSIS と MSIX を
-  確認する (この実行ではタグを作らず Release も作らない。`latest.json` はタグ実行のときだけ)。
-- 問題なければ `main` に `v2.0.0` タグを push して公開する。バージョンを上げるときは
-  `poc/tauri/src-tauri/Cargo.toml` と `tauri.conf.json` を揃える。
+- `feat/tauri-migration` は `main` にマージして push 済み (2026-12-21)。
+- Actions の「Release」を `main` で `workflow_dispatch` 実行済み (2026-12-21、成功)。この実行では
+  タグも Release も作られない。artifact の NSIS (`TaggedViewer_2.0.0_x64-setup.exe` 18.7 MB と
+  `.sig`) と MSIX (`TaggedViewer_2.0.0.0_x64.msix` 22.4 MiB、中身とマニフェスト) を確認済み。
+- 残り: `main` の最新コミットに `v2.0.0` タグを push して公開する (ローカルにタグは用意済み。
+  push はまだ)。タグ実行では Release 本文が空になる (必要なら先に release.yml に `releaseBody` を
+  足す)。バージョンを上げるときは `poc/tauri/src-tauri/Cargo.toml` と `tauri.conf.json` を揃える。
 
 ## 参考: こちら側 (エージェント) の残りで、あなたの作業が不要なもの
 
