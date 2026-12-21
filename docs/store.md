@@ -106,6 +106,29 @@ pwsh -NoProfile -File poc/tauri/tools/package-msix.ps1
 > inference, which cannot run inside the app container. The app needs no administrator
 > rights and installs no services or drivers.
 
+### 「このバージョンの新機能」の文面 (2.0.0.0 用)
+
+Partner Center の Store 一覧 > 「このバージョンの新機能」に入れる文。プレーンテキスト向け、
+1500 文字の上限に収まる短さにしている。性能は再計測前なので速度の表現は入れない。
+
+日本語 (ja-JP):
+
+```text
+アプリを作り直し、インストーラと初回のダウンロードが小さくなりました。
+- パッケージのサイズが約 22 MB になりました (以前は約 180 MB)
+- 初回のモデルダウンロードが約 185 MB で、以前の半分になりました
+- 画面と機能はこれまでどおりです。既存のライブラリとタグはそのまま使えます
+```
+
+英語 (en-US):
+
+```text
+TaggedViewer is rebuilt, with a much smaller package and a smaller first-time download.
+- The package is now about 22 MB (it was about 180 MB)
+- The first model download is now about 185 MB, half of the earlier size
+- All screens and features work as before. Your existing library and tags carry over
+```
+
 ### 実装済みの前提
 
 - 実行ファイルが `WindowsApps` 配下にあるときは自動更新を無効にする (`ipc.rs` の

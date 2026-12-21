@@ -1,12 +1,13 @@
 # CHANGELOG
 
-## 未リリース (Tauri 2 移行中)
+## 2.0.0 - 2026-12-21
 
 ### 変更
 
-- デスクトップシェルを Electron から Tauri 2 (Rust) へ置き換える作業を `feat/tauri-migration`
-  で開始した。Rust 実装は `poc/tauri/` にあり、既存のライブラリ DB (スキーマ v1) と React UI を
-  そのまま使う。実装済みの範囲とリリースまでの計画は `TODO.md` の「Rust/Tauri化」
+- デスクトップシェルを Electron から Tauri 2 (Rust) へ置き換えた。Rust 実装は `poc/tauri/` に
+  あり、既存のライブラリ DB (スキーマ v1) と React UI をそのまま使う。NSIS インストーラは
+  18,691,266 bytes (1.0.1 は 126 MB)、初回のモデル取得は fp16 優先で約 185 MB。
+  構成の移行 (`poc/tauri` → 本体、Electron 実装の撤去) は別途行う
 - アプリの名前・版・識別子を `TaggedViewer` / `2.0.0` / `com.antigravity.taggedviewer` にした。
   データ置き場所は `%APPDATA%\com.antigravity.taggedviewer` になり、初回起動時に Electron 版の
   前回ライブラリ (`global-settings.json`) とモデル (`models/`) を一度だけ引き継ぐ
